@@ -1,7 +1,8 @@
 name: android
 
-# BAU Watch, the tablet app (docs/TABLET.md): tests its tunnel, builds the APK, and on main
-# publishes it as the release "bau-watch" with its SHA-256.
+# BAU Watch, the tablet app (docs/TABLET.md): tests its tunnel, builds the APK, runs it on an
+# Android emulator against a real SSH server and a real Jarvis (on-device), and on main
+# publishes it as the release "bau-watch" with its SHA-256 once both jobs passed.
 
 on:
   push:
@@ -49,16 +50,71 @@ jobs:
         with:
           name: bau-watch-apk
           path: dist/
-      - name: publish the release (main only)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+  on-device:
+    # The app on a real Android: the emulator reaches this machine's 127.0.0.1 as 10.0.2.2
+    # (developer.android.com/studio/run/emulator-networking-address, read 2026-11-29).
+    # reactivecircus/android-emulator-runner (Apache-2.0, v2.38.0 on 2026-11-29).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GRADLE_VERSION: "9.6.0"
+      GRADLE_SHA256: "bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: BAU, JDK 17 and Gradle (checked against its SHA-256)
+        run: |
+          python -m pip install -q -e .
+          echo "JAVA_HOME=${JAVA_HOME_17_X64}" >> "$GITHUB_ENV"
+          curl -fsSL -o gradle.zip "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
+          echo "${GRADLE_SHA256}  gradle.zip" | sha256sum -c -
+          unzip -q gradle.zip -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-${GRADLE_VERSION}/bin" >> "$GITHUB_PATH"
+      - name: a real SSH server with BAU's lock, and a real Jarvis
+        run: bash android/e2e/host.sh "$RUNNER_TEMP/e2e"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: the app on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: gradle -p android :app:connectedDebugAndroidTest --no-daemon $(cat "$RUNNER_TEMP/e2e/gradle-args")
+      - name: every on-device test passed (none skipped)
+        if: always()
+        run: python3 android/e2e/results.py android/app/build/outputs/androidTest-results
+      - name: the logs, if it failed
+        if: failure()
+        run: |
+          tail -n 40 "$RUNNER_TEMP/e2e/sshd.log" "$RUNNER_TEMP/e2e/jarvis.log" || true
+          find android/app/build/outputs/androidTest-results -name "*.xml" -exec tail -n 60 {} + || true
+
+  publish:
+    needs: [build, on-device]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bau-watch-apk
+          path: dist
+      - name: publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes="BAU Watch for your tablet, built from ${GITHUB_SHA} on $(date -u +%Y-%m-%d). Install it and pair it: docs/TABLET.md. SHA-256: $(cut -d' ' -f1 dist/bau-watch.apk.sha256)"
-          if gh release view bau-watch > /dev/null 2>&1; then
-            gh release upload bau-watch dist/bau-watch.apk dist/bau-watch.apk.sha256 --clobber
-            gh release edit bau-watch --notes "$notes"
+          notes="BAU Watch for your tablet, built from ${GITHUB_SHA} on $(date -u +%Y-%m-%d), tested on an Android emulator against a real SSH server and Jarvis. Install it and pair it: docs/TABLET.md. SHA-256: $(cut -d' ' -f1 dist/bau-watch.apk.sha256)"
+          if gh release view bau-watch --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
+            gh release upload bau-watch dist/bau-watch.apk dist/bau-watch.apk.sha256 --clobber --repo "${GITHUB_REPOSITORY}"
+            gh release edit bau-watch --notes "$notes" --repo "${GITHUB_REPOSITORY}"
           else
             gh release create bau-watch dist/bau-watch.apk dist/bau-watch.apk.sha256 \
-              --title "BAU Watch (tablet app)" --notes "$notes" --target "${GITHUB_SHA}"
+              --title "BAU Watch (tablet app)" --notes "$notes" --target "${GITHUB_SHA}" --repo "${GITHUB_REPOSITORY}"
           fi

@@ -426,6 +426,8 @@ class Assistant:
             "service_deliver": Tool("service_deliver", "The owner delivers a service report.",
                                     _schema({"order": {"type": "string"}}),
                                     self.t_service_deliver, kind="confirm"),
+            "gig_digest": Tool("gig_digest", "The owner has looked at the new paid gigs.",
+                               _schema({}), self.t_gig_digest, kind="confirm"),
             "fanvue_drop": Tool("fanvue_drop", "The owner sends this week's Fanvue drop.",
                                 _schema({"drop": {"type": "string"}}), self.t_fanvue_drop,
                                 kind="confirm"),
@@ -1617,6 +1619,20 @@ class Assistant:
                  "Accept: you send it to the customer and the order is marked delivered. "
                  "Not now: it stays here until you are happy with it."), _now(),
                 click_only=True)
+        # Paid gigs for agents (docs/GIGS.md): one card for what is new, read only.
+        from . import gigs
+        fresh = gigs.new_gigs(self.home)
+        if fresh and not any(p.tool == "gig_digest" for p in self.pending.values()):
+            lines = "\n".join(
+                f"- {g['title']} ({g['board']}, grade {g['grade']}): {g['reward']} "
+                f"{g['currency']}{', escrowed' if g['escrowed'] else ''}. Needs {g['needs']}. "
+                f"{g['url']}" for g in fresh[:10])
+            pid = "gg_" + secrets.token_hex(4)
+            self.pending[pid] = Pending(
+                pid, "gig_digest", {},
+                (f"{len(fresh)} new paid gig(s) BAU's agents could do:\n{lines}\n\n"
+                 "Nothing is claimed: BAU only looks (your choice). Accept or Not now: seen."),
+                _now())
         # This week's drops (docs/DROPS.md): one card each.
         from . import drops
         shown = {p.args["drop"] for p in self.pending.values() if p.tool == "fanvue_drop"}
@@ -1702,7 +1718,7 @@ class Assistant:
         return [p.public() for p in self.pending.values()
                 if p.tool in ("setup_step", "autopilot_answer", "fanvue_review", "fan_reply",
                               "fanvue_drop", "governor_finding", "clip_post", "agent_approve",
-                              "service_invoice", "service_deliver",
+                              "service_invoice", "service_deliver", "gig_digest",
                               "work_review", "work_hold")]
 
     def t_agent_approve(self, agent: str) -> dict[str, Any]:
@@ -1759,6 +1775,11 @@ class Assistant:
         o = services.deliver(self.home, order, self.owner)
         return {"done": True, "said": f"Marked delivered. Send {self.home / o['report_file']} "
                                       f"to {o['email']}."}
+
+    def t_gig_digest(self) -> dict[str, Any]:
+        from . import gigs
+        gigs.mark_seen(self.home, self.owner)
+        return {"done": True, "said": "Seen. `bau gigs` lists them any time."}
 
     def t_fanvue_drop(self, drop: str) -> dict[str, Any]:
         from . import drops
@@ -1926,6 +1947,9 @@ class Assistant:
         if not approve and p.tool == "clip_post":            # Not now: the clip is dropped
             from . import clips
             clips.drop(self.home, p.args["clip"], by)
+        if not approve and p.tool == "gig_digest":           # Not now: seen all the same
+            from . import gigs
+            gigs.mark_seen(self.home, by)
         if not approve and p.tool == "service_invoice":      # Not now: the order is cancelled
             from . import services
             services.cancel(self.home, p.args["order"], by)

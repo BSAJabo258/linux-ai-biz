@@ -83,7 +83,9 @@ class RealSshdTest {
 
     @Test
     void theOwnerSeesTheSameFingerprintTheLaptopPrints() throws Exception {
-        assertEquals(hostFp, Tunnel.hostKey("127.0.0.1", port));
+        String[] seen = Tunnel.hostKey("127.0.0.1", port);
+        assertEquals(hostFp, seen[0]);
+        assertEquals("ecdsa", seen[1]);     // names the file: /etc/ssh/ssh_host_ecdsa_key.pub
     }
 
     @Test

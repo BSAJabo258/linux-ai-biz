@@ -50,7 +50,7 @@ services and reports, and refuses adult content, which its own policy bars.
 | Productized services | `bau services` (2026-11-29): the owner's offer and price, order → PayPal invoice on his Accept → paid → the researcher's report → his delivery card (`docs/SERVICES.md`) | have the order path; no outreach yet |
 | B2B outreach | the commercial email gate: CAN-SPAM classification, list source, suppression, unsubscribe, signed approval (`src/bau/comms/email.py`) | partial: no sending account, no prospect list |
 | Digital products | none | missing (Gumroad facts above) |
-| Paid agent tasks | none | missing; payment is USDC (wallet decision) |
+| Paid agent tasks | `bau gigs` (2026-11-29): the read-only scout of Jobbi's index, agent gigs BAU could do on boards graded B- or better, one card for new ones, nothing claimed (`docs/GIGS.md`) | have the scout; claiming waits on the owner's wallet decision |
 | Grants and contracts | Phoenix step 1 planned: SAM.gov, Grants.gov, USAspending (`docs/PHOENIX.md`) | missing |
 | Sales learning (offers, tests, conversion) | the ledger (`economics.py`), per-mission profit (`bau mission portfolio`) | partial: no experiments, no funnel numbers |
 | Revenue command screen | the world, the task board (`docs/TABLET.md`), `bau money` | partial: Fanvue only |

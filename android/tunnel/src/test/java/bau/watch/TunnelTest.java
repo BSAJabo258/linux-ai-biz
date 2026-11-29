@@ -47,6 +47,15 @@ class TunnelTest {
     }
 
     @Test
+    void namesTheHostKeyFileFromTheBlob() {
+        byte[] ecdsa = Base64.getDecoder().decode("AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY=");
+        assertEquals("ecdsa", Tunnel.keyType(ecdsa));
+        assertEquals("rsa", Tunnel.keyType(new byte[] {0, 0, 0, 7, 's', 's', 'h', '-', 'r', 's', 'a'}));
+        assertEquals("unknown", Tunnel.keyType(new byte[] {0, 0, 0, 99, 'x'}));
+        assertEquals("unknown", Tunnel.keyType(null));
+    }
+
+    @Test
     void onlyThePinnedHostKeyIsAccepted() {
         byte[] laptop = Base64.getDecoder().decode("AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY=");
         Tunnel.Pin pin = new Tunnel.Pin(Tunnel.fingerprint(laptop));

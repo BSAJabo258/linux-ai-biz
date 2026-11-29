@@ -908,6 +908,24 @@ def cmd_youtube(a):
     return EXIT_OK
 
 
+def cmd_gigs(a):
+    """Paid gigs for AI agents, read only (docs/GIGS.md)."""
+    from . import gigs as G
+    home = bau_home()
+    try:
+        if a.gg_cmd == "min":
+            _out(G.set_min(home, a.usd, _human()))
+            return EXIT_OK
+        rec = G.scan(home, force=a.gg_cmd == "scan")
+    except (OSError, ValueError, PermissionError) as e:
+        print(f"bau gigs: {e}", file=sys.stderr)
+        return EXIT_BLOCKED
+    _out({"read_at": rec.get("at"), "in_the_index": rec.get("total"),
+          "kept": rec.get("kept"), "left_out": rec.get("left_out"),
+          "minimum_usd": rec.get("min_usd"), "claims": "none: BAU only looks"})
+    return EXIT_OK
+
+
 def cmd_services(a):
     """Productized services: offers, orders, the order's path (docs/SERVICES.md)."""
     from . import services as SV
@@ -2998,6 +3016,15 @@ def register(sub: argparse._SubParsersAction) -> None:
     w.add_parser("run", help="what the autopilot does: paid orders to the researcher, "
                  "finished reports to your card")
     s.set_defaults(fn=cmd_services)
+
+    s = sub.add_parser("gigs", help="paid gigs for AI agents, read only: what BAU's agents "
+                       "could do (docs/GIGS.md)")
+    w = s.add_subparsers(dest="gg_cmd")
+    w.add_parser("list", help="the last read (at most an hour old)")
+    w.add_parser("scan", help="read the index now")
+    x = w.add_parser("min", help="you: leave out gigs paying less than this")
+    x.add_argument("usd", type=float)
+    s.set_defaults(fn=cmd_gigs)
 
     s = sub.add_parser("station", help="the laptop as Jarvis's operations station "
                        "(docs/LAPTOP-STATION.md)")
