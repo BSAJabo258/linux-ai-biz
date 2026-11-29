@@ -253,5 +253,10 @@ def seed(home: Path, days: int = 7) -> int:
         n += clips.tick(home)                 # campaign clips: new streams cut, on cards
     except Exception:  # noqa: BLE001 - the rest of the autopilot's work goes on
         pass
+    from . import services
+    try:
+        n += services.tick(home)              # service orders: paid → researcher → report card
+    except Exception:  # noqa: BLE001 - the rest of the autopilot's work goes on
+        pass
     from .creator_feed import fill
     return n + fill(home)                     # the creator's posts, while autopost is on

@@ -1,0 +1,120 @@
+"""Productized services (src/bau/services.py, docs/SERVICES.md): an order goes from the owner's
+record to a PayPal invoice on his Accept, to the researcher once paid, to a report card he
+delivers. PayPal is faked (tests/test_paypal.py's FakePayPal); the workstation is real."""
+
+import json
+
+import pytest
+from test_paypal import FakePayPal
+
+from bau import paypal as P
+from bau import services as S
+from bau import workstation as W
+
+OWNER = "human:owner"
+ABOUT = "Family bakery in Austin, TX, wants to know which cafes and offices to sell to"
+
+
+@pytest.fixture
+def pp(home, monkeypatch):
+    fake = FakePayPal()
+    real = P.PayPalClient
+    monkeypatch.setattr(P, "PayPalClient",
+                        lambda h=None: real(home, http=fake, creds=("cid", "sec"), env="sandbox"))
+    return fake
+
+
+@pytest.fixture
+def home(tmp_path):
+    return tmp_path
+
+
+def test_only_the_owner_sets_a_price_and_orders_need_one(home):
+    with pytest.raises(PermissionError):
+        S.set_price(home, "quickstart", "149", "agent:jarvis")
+    with pytest.raises(S.ServiceError, match="no price for quickstart"):
+        S.order(home, "quickstart", "buyer@example.com", ABOUT, OWNER)
+    assert S.set_price(home, "quickstart", "149", OWNER)["price_usd"] == "149.00"
+    with pytest.raises(PermissionError):
+        S.order(home, "quickstart", "buyer@example.com", ABOUT, "agent:jarvis")
+    for email, about, why in (("nope", ABOUT, "email"), ("b@example.com", "x", "researched"),
+                              ("b@example.com", "nude photo shoot market research", "adult")):
+        with pytest.raises(S.ServiceError, match=why):
+            S.order(home, "quickstart", email, about, OWNER)
+    with pytest.raises(S.ServiceError, match="no offer"):
+        S.set_price(home, "mystery", "10", OWNER)
+
+
+def test_an_order_from_invoice_to_delivered(home, pp):
+    from bau.assistant import Assistant
+    S.set_price(home, "quickstart", "149", OWNER)
+    o = S.order(home, "quickstart", "buyer@example.com", ABOUT, OWNER)
+    assert o["status"] == "new" and not pp.invoices          # nothing sent before Accept
+    j = Assistant(home)
+    card = next(c for c in j.setup_waiting() if c["tool"] == "service_invoice")
+    assert "$149.00" in card["summary"] and not card["voice"]  # a click, never by voice
+    out = j.confirm(card["id"], True, OWNER)
+    assert out["done"] and "Invoice sent" in out["result"]["said"]
+    inv = next(iter(pp.invoices.values()))
+    assert inv["status"] == "SENT" and inv["items"][0]["unit_amount"]["value"] == "149.00"
+    assert S.waiting(home, "invoiced")[0]["pay_link"].startswith("https://")
+    # again on the same order: never a second invoice
+    S.send_invoice(home, o["id"], P.PayPalClient(home), OWNER)
+    assert len(pp.invoices) == 1
+
+    assert S.tick(home) == 0                                   # not paid yet: nothing moves
+    inv["status"] = "PAID"                                     # the customer pays
+    assert S.tick(home) == 2                                   # paid, then given to her
+    o = S.orders(home)[0]
+    assert o["status"] == "working" and o["task"].startswith("wt_")
+    st = W._load(home)
+    t = next(t for t in st["tasks"] if t["id"] == o["task"])
+    assert t["role"] == "researcher" and t["kind"] == "research"
+    assert ABOUT in t["objective"] and "name the source of every fact" in t["objective"]
+
+    # the researcher finishes; her checked report comes back as the delivery card
+    t.update(status="done", report="Five opportunities:\n1. Coffee shops near UT (source: ...)")
+    (home / "workstation" / "state.json").write_text(json.dumps(st))
+    assert S.tick(home) == 1
+    o = S.orders(home)[0]
+    assert o["status"] == "report_ready"
+    assert "Five opportunities" in (home / o["report_file"]).read_text()
+    cards = j.setup_waiting()
+    assert not any(c["tool"] == "work_review" for c in cards)  # its own card, not two
+    card = next(c for c in cards if c["tool"] == "service_deliver")
+    assert "Five opportunities" in card["summary"] and "Checked" in card["summary"]
+    out = j.confirm(card["id"], True, OWNER)
+    assert "Send" in out["result"]["said"] and S.orders(home)[0]["status"] == "delivered"
+    assert next(t for t in W._load(home)["tasks"] if t["id"] == o["task"])["seen"]["kept"]
+
+
+def test_not_now_cancels_the_order_and_sends_nothing(home, pp):
+    from bau.assistant import Assistant
+    S.set_price(home, "quickstart", "149", OWNER)
+    S.order(home, "quickstart", "buyer@example.com", ABOUT, OWNER)
+    j = Assistant(home)
+    card = next(c for c in j.setup_waiting() if c["tool"] == "service_invoice")
+    j.confirm(card["id"], False, OWNER)
+    assert S.orders(home)[0]["status"] == "cancelled" and not pp.invoices
+    assert not any(c["tool"] == "service_invoice" for c in j.setup_waiting())
+
+
+def test_a_report_is_delivered_only_when_ready_and_by_the_owner(home, pp):
+    S.set_price(home, "quickstart", "149", OWNER)
+    o = S.order(home, "quickstart", "buyer@example.com", ABOUT, OWNER)
+    with pytest.raises(S.ServiceError, match="not ready"):
+        S.deliver(home, o["id"], OWNER)
+    with pytest.raises(PermissionError):
+        S.deliver(home, o["id"], "agent:jarvis")
+    with pytest.raises(S.ServiceError, match="not an order id"):
+        S.deliver(home, "../../etc/passwd", OWNER)
+
+
+def test_hold_and_the_station_move_nothing(home, pp, monkeypatch):
+    from bau import station
+    S.set_price(home, "quickstart", "149", OWNER)
+    o = S.order(home, "quickstart", "buyer@example.com", ABOUT, OWNER)
+    S.send_invoice(home, o["id"], P.PayPalClient(home), OWNER)
+    next(iter(pp.invoices.values()))["status"] = "PAID"
+    monkeypatch.setattr(station, "is_station", lambda: True)
+    assert S.tick(home) == 0 and S.orders(home)[0]["status"] == "invoiced"

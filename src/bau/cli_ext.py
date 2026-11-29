@@ -908,6 +908,37 @@ def cmd_youtube(a):
     return EXIT_OK
 
 
+def cmd_services(a):
+    """Productized services: offers, orders, the order's path (docs/SERVICES.md)."""
+    from . import services as SV
+    home = bau_home()
+    try:
+        if a.sv_cmd == "offer":
+            who = _human()
+            out = SV.set_price(home, a.offer, a.price, who)
+            AuditLog().append("services.price", who, out)
+            _out(out)
+        elif a.sv_cmd == "order":
+            who = _human()
+            o = SV.order(home, a.offer, a.email, a.about, who)
+            AuditLog().append("services.order", who, {"order": o["id"], "offer": o["offer"]})
+            print(f"Order {o['id']} recorded. Its invoice card is waiting in Jarvis: Accept "
+                  "sends it.")
+        elif a.sv_cmd == "run":
+            print(f"{SV.tick(home)} order(s) moved on.")
+        else:
+            p = SV.prices(home)
+            _out({"offers": {k: {"name": v["name"], "price_usd": p.get(k, "not set"),
+                                 "delivers": v["delivers"]} for k, v in SV.OFFERS.items()},
+                  "orders": [{k: o.get(k) for k in ("id", "name", "email", "price_usd",
+                                                    "status", "note")}
+                             for o in SV.orders(home)]})
+    except (SV.ServiceError, PermissionError, OSError, ValueError) as e:
+        print(e, file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
 def _paypal_sync(home):
     from .paypal import sync_if_due
     return sync_if_due(home)
@@ -2951,6 +2982,22 @@ def register(sub: argparse._SubParsersAction) -> None:
     x = w.add_parser("sync", help="settled PayPal payments into the ledger, once each")
     x.add_argument("--days", type=int, default=30)
     s.set_defaults(fn=cmd_paypal)
+
+    s = sub.add_parser("services", help="productized services: your offers' prices, customer "
+                       "orders, invoice, research, report (docs/SERVICES.md)")
+    w = s.add_subparsers(dest="sv_cmd")
+    w.add_parser("list", help="offers, prices and every order's state")
+    x = w.add_parser("offer", help="you: set an offer's price")
+    x.add_argument("offer")
+    x.add_argument("--price", required=True, help="in US dollars, e.g. 149")
+    x = w.add_parser("order", help="you: record a customer's order (its invoice waits for "
+                     "your Accept)")
+    x.add_argument("offer")
+    x.add_argument("email", help="the customer's email (PayPal sends the invoice there)")
+    x.add_argument("--about", required=True, help="their business and what they want")
+    w.add_parser("run", help="what the autopilot does: paid orders to the researcher, "
+                 "finished reports to your card")
+    s.set_defaults(fn=cmd_services)
 
     s = sub.add_parser("station", help="the laptop as Jarvis's operations station "
                        "(docs/LAPTOP-STATION.md)")
