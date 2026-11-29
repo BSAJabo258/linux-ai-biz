@@ -258,5 +258,10 @@ def seed(home: Path, days: int = 7) -> int:
         n += services.tick(home)              # service orders: paid → researcher → report card
     except Exception:  # noqa: BLE001 - the rest of the autopilot's work goes on
         pass
+    from . import gigs
+    try:
+        gigs.tick(home)                       # paid agent gigs: read the index, hourly
+    except Exception:  # noqa: BLE001 - offline or the feed changed: the rest goes on
+        pass
     from .creator_feed import fill
     return n + fill(home)                     # the creator's posts, while autopost is on
