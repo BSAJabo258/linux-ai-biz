@@ -121,7 +121,7 @@ public class MainActivity extends Activity {
         LinearLayout confirm = new LinearLayout(this);
         confirm.setOrientation(LinearLayout.HORIZONTAL);
         confirm.setVisibility(View.GONE);
-        col.addView(button("Check the laptop", v -> {
+        col.addView(button("Check the computer", v -> {
             String h = host.getText().toString().trim();
             String u = user.getText().toString().trim();
             if (h.isEmpty() || u.isEmpty()) {
