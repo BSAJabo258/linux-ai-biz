@@ -88,6 +88,9 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: gradle -p android :app:connectedDebugAndroidTest --no-daemon $(cat "$RUNNER_TEMP/e2e/gradle-args")
+      - name: every on-device test passed (none skipped)
+        if: always()
+        run: python3 android/e2e/results.py android/app/build/outputs/androidTest-results
       - name: the logs, if it failed
         if: failure()
         run: |

@@ -62,6 +62,7 @@ echo "host checks passed: forced command, no shell, tunnel to the board"
 b64() { base64 -w0 < "$1"; }
 fp="$(ssh-keygen -lf "${OUT}/host.pub" | cut -d' ' -f2)"
 {
+  echo "-Pandroid.testInstrumentationRunnerArguments.require_server=1"
   echo "-Pandroid.testInstrumentationRunnerArguments.host=10.0.2.2"
   echo "-Pandroid.testInstrumentationRunnerArguments.user=${ME}"
   echo "-Pandroid.testInstrumentationRunnerArguments.fp=$(printf '%s' "${fp}" | base64 -w0)"

@@ -47,6 +47,14 @@ public class OnDeviceTest {
         return args().getString("host") != null;
     }
 
+    /** In CI (require_server=1) a missing server fails; elsewhere the test is skipped. */
+    static void needServer() {
+        if ("1".equals(args().getString("require_server"))) {
+            assertTrue("the server's details did not reach the device", haveServer());
+        }
+        assumeTrue(haveServer());
+    }
+
     static String get(String url, String key) throws Exception {
         HttpURLConnection c = (HttpURLConnection) URI.create(url).toURL().openConnection();
         c.setConnectTimeout(10000);
@@ -74,7 +82,7 @@ public class OnDeviceTest {
 
     @Test
     public void theComputersKeyIsShownToCompare() throws Exception {
-        assumeTrue(haveServer());
+        needServer();
         String[] seen = Tunnel.hostKey(args().getString("host"), 22);
         assertEquals(arg("fp"), seen[0]);
         assertEquals("ecdsa", seen[1]);
@@ -82,7 +90,7 @@ public class OnDeviceTest {
 
     @Test
     public void theTunnelReachesJarvisAndHisBoard() throws Exception {
-        assumeTrue(haveServer());
+        needServer();
         try (Tunnel t = Tunnel.open(args().getString("host"), 22, args().getString("user"),
                 arg("priv"), arg("pub"), arg("fp"))) {
             assertTrue(get(t.url("/watch"), null).contains("task board"));
@@ -93,7 +101,7 @@ public class OnDeviceTest {
 
     @Test
     public void anotherComputerIsRefused() throws Exception {
-        assumeTrue(haveServer());
+        needServer();
         try {
             Tunnel.open(args().getString("host"), 22, args().getString("user"), arg("priv"),
                     arg("pub"), "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA").close();
@@ -105,7 +113,7 @@ public class OnDeviceTest {
 
     @Test
     public void theAppShowsTheTaskBoardLive() throws Exception {
-        assumeTrue(haveServer());
+        needServer();
         Context ctx = InstrumentationRegistry.getInstrumentation().getTargetContext();
         ctx.getSharedPreferences("bau-watch", Context.MODE_PRIVATE).edit()
                 .putString("host", args().getString("host")).putString("user", args().getString("user"))
