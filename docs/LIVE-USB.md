@@ -152,6 +152,21 @@ When you want BAU on a laptop's own drive instead of running it from the stick:
    Don't choose **Continue without boot loader**: the laptop could not start BAU. Still
    failing? **Alt+F4** shows the installer's log; a photo of the last lines tells us why.
 
+   **The long erase (hours) and the quick install.** Before encrypting, the normal entry writes
+   random data over the whole drive: on a 1 TB disk that takes hours. To skip it, choose
+   **Install BAU - quick (skips the long erase; old data not wiped)** instead. The drive is
+   still fully encrypted; the difference is that whatever was on it before (old Windows
+   files) stays readable in its unused space, for someone who has the drive, until new
+   files cover it. On a new or blank drive the quick install loses nothing.
+
+   **"There was a problem reading data from the installation media" (or the stick or the
+   ISO "corrupted").** The installer could not read the stick. Sticks from 2026-11-29 on keep
+   USB power saving off during the install (an idle stick could drop out during the long
+   erase). Also: plug the stick and the target disk straight into the PC's own USB ports
+   (the back ones on a desktop), not a hub; write the stick with balenaEtcher or Rufus in
+   **DD Image mode**; and check it with **Utilities > Verify integrity of the boot medium**.
+   Still failing? A photo of the message and of **Alt+F4** (the installer's log) tells us why.
+
    **"Debootstrap Error: Failed to determine the codename for the release."** A stick built
    before 2026-10-14 needs the internet at this step (newer sticks don't). Nothing is lost:
    plug your phone in with a USB cable and turn on **USB tethering** (Settings > Network >

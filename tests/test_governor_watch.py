@@ -3,10 +3,21 @@ the Governor's 10-minute tick also watches the money machine's links and service
 open problem pops up in Jarvis with its fix. Fakes only."""
 
 import os
+import shutil
 import stat
+
+import pytest
 
 from bau.audit import AuditLog
 from bau.governor import Governor
+
+
+@pytest.fixture(autouse=True)
+def roomy_disk(monkeypatch):
+    """These tests are about money and services: the machine running them may have a fuller
+    disk (a test computer read 4% free), which would add a disk card of its own."""
+    monkeypatch.setattr("bau.governor.shutil.disk_usage",
+                        lambda p: shutil._ntuple_diskusage(100, 10, 90))
 
 
 def link(name, ok, found="", fix="do the fix"):
