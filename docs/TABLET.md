@@ -31,9 +31,13 @@ things only:
 
 It gets no shell, no other port and no files.
 
-The app pins your laptop's key on the first connection, after you compare it. A computer
-pretending to be your laptop is refused. It works on your home Wi-Fi only. Nothing on the
-tablet is ever reachable from outside.
+The app pins the computer's key on the first connection, after you compare it. A computer
+pretending to be yours is refused. Nothing on the tablet is ever reachable from outside.
+
+**Where Jarvis runs decides where the tablet works:**
+- **Your laptop:** on the same Wi-Fi.
+- **Your own cloud server:** from anywhere, even when the laptop is off. This was your
+  choice, 2026-11-29; see "When the laptop is off" below.
 
 ## Set it up
 
@@ -61,8 +65,9 @@ network only. It also prints the laptop's address, for example `192.168.1.20`.
    `sudo bau hq allow "ecdsa-sha2-nistp256 …"`. Press **Copy the line**, send it to
    yourself, and type it in the laptop's terminal.
 2. In the app, type the laptop's address and your login name on the laptop. Press
-   **Check the laptop**.
-3. The app shows the laptop's key, starting `SHA256:`. On the laptop, type:
+   **Check the computer**.
+3. The app shows the laptop's key, starting `SHA256:`, and the command to check it, for
+   example:
    ```
    sudo ssh-keygen -lf /etc/ssh/ssh_host_ecdsa_key.pub
    ```
@@ -70,6 +75,44 @@ network only. It also prints the laptop's address, for example `192.168.1.20`.
 
 It opens on the World view. The buttons at the bottom switch views. The screen stays on, and
 if the Wi-Fi drops or the laptop restarts, it reconnects by itself within 15 seconds.
+
+## When the laptop is off: your cloud server
+
+Jarvis can't run on the tablet itself: his models need a real computer. To use BAU Watch
+when the laptop is off, Jarvis runs on your own small cloud server, which is always on.
+
+1. **Set up the server** with `docs/CLOUD-VM.md`. It keeps only SSH open (key login), and
+   Jarvis runs there for good on the server itself. On a small server he uses hosted models
+   (your Claude or Z.ai keys, `docs/KEYS.md`) instead of the laptop's local one.
+2. **Allow the tablet there.** In the app press **Pair again**, then **Copy the line**, and
+   type it on the server (after `ssh bauadmin@YOUR_SERVER_IP`):
+   ```
+   sudo bau hq allow "ecdsa-sha2-nistp256 ..."
+   ```
+   The tablet's key may do the same two things as on the laptop: open Jarvis's screens and
+   read his address. Nothing else.
+3. **In the app**, type the server's address and `bauadmin`, then press **Check the
+   computer**. It shows the server's key and which file to compare it with, for example:
+   ```
+   sudo ssh-keygen -lf /etc/ssh/ssh_host_ecdsa_key.pub
+   ```
+   Press **It matches** only if every character is the same.
+
+It works from any network: home Wi-Fi, mobile data, anywhere.
+
+## How it was tested
+
+Every build runs the app on an Android emulator (Android 14), on GitHub's machines
+(`.github/workflows/android.yml`). The emulator connects to a real OpenSSH server that lets
+the tablet's key in only with BAU's own lock line, and to a real Jarvis server with a job on
+his board:
+- Android's own crypto makes the key and signs in;
+- the computer's key is shown with its type, and a different key is refused;
+- the tunnel reaches the task board and Jarvis's data;
+- the app itself opens with the board live.
+
+The release is published only after that passes. What it does not prove: your tablet's own
+Android version, or your server's network. You test those the first time you use it.
 
 ## Good to know
 

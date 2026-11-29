@@ -18,7 +18,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The tablet's one way in to Jarvis (docs/TABLET.md): an SSH tunnel to the laptop that BAU
+ * The tablet's one way in to Jarvis (docs/TABLET.md): an SSH tunnel to the laptop or the
+ * owner's cloud server (docs/CLOUD-VM.md), the one BAU
  * already allows for a station (src/bau/station.py, {@code bau hq allow}). The laptop lets this
  * key do two things only: forward to Jarvis's port 127.0.0.1:8766, and run {@code bau jarvis
  * url}, which prints Jarvis's address with his key. No shell, no other port.
@@ -71,11 +72,29 @@ public final class Tunnel implements AutoCloseable {
         return m.find() ? m.group(1) : null;
     }
 
+    /** The key file's short type ("ecdsa", "rsa", "ed25519") from a host key blob. */
+    public static String keyType(byte[] blob) {
+        if (blob == null || blob.length < 4) {
+            return "unknown";
+        }
+        int n = ((blob[0] & 0xff) << 24) | ((blob[1] & 0xff) << 16) | ((blob[2] & 0xff) << 8)
+                | (blob[3] & 0xff);
+        if (n <= 0 || n > 64 || blob.length < 4 + n) {
+            return "unknown";
+        }
+        String t = new String(blob, 4, n, StandardCharsets.US_ASCII);
+        if (t.startsWith("ecdsa-sha2-")) {
+            return "ecdsa";
+        }
+        return "ssh-rsa".equals(t) ? "rsa" : "ssh-ed25519".equals(t) ? "ed25519" : "unknown";
+    }
+
     /**
-     * The laptop's host key fingerprint, read without signing in, for the owner to compare
-     * with what the laptop prints. Nothing is trusted yet.
+     * The computer's host key, read without signing in, for the owner to compare with what
+     * the computer prints: [0] its fingerprint, [1] its type ({@link #keyType}), which names
+     * the file to check ({@code /etc/ssh/ssh_host_<type>_key.pub}). Nothing is trusted yet.
      */
-    public static String hostKey(String host, int port) throws JSchException {
+    public static String[] hostKey(String host, int port) throws JSchException {
         Pin pin = new Pin(null);
         Session s = session(new JSch(), host, port, "bau-watch", pin);
         try {
@@ -87,7 +106,7 @@ public final class Tunnel implements AutoCloseable {
         } finally {
             s.disconnect();
         }
-        return pin.seen;
+        return new String[] {pin.seen, pin.seenType};
     }
 
     /**
@@ -184,6 +203,7 @@ public final class Tunnel implements AutoCloseable {
     static final class Pin implements HostKeyRepository {
         final String pinned;
         String seen;
+        String seenType;
 
         Pin(String pinned) {
             this.pinned = pinned;
@@ -192,6 +212,7 @@ public final class Tunnel implements AutoCloseable {
         @Override
         public int check(String host, byte[] key) {
             seen = fingerprint(key);
+            seenType = keyType(key);
             return pinned != null && pinned.equals(seen) ? OK : (pinned == null ? NOT_INCLUDED : CHANGED);
         }
 

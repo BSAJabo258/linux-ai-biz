@@ -46,8 +46,8 @@ public class MainActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private volatile Tunnel tunnel;
     private volatile boolean watching;
-    private WebView web;
-    private TextView status;
+    WebView web;                 // package-private: the on-device test reads its page title
+    TextView status;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -91,11 +91,12 @@ public class MainActivity extends Activity {
         watching = false;
         LinearLayout col = column();
         col.addView(text("BAU Watch", 24, CYAN));
-        col.addView(text("Watch Jarvis's world, the workstation and the task board. This tablet "
-                + "reaches the laptop through an encrypted tunnel that can open Jarvis's screens "
-                + "and nothing else. Home Wi-Fi only.", 15, DIM));
+        col.addView(text("Watch Jarvis's world, the workstation and the task board, and answer "
+                + "his cards. This tablet reaches the computer Jarvis runs on (your laptop on "
+                + "the same Wi-Fi, or your cloud server from anywhere) through an encrypted "
+                + "tunnel that can open Jarvis's screens and nothing else.", 15, DIM));
 
-        col.addView(text("1. Allow this tablet on the laptop", 18, INK));
+        col.addView(text("1. Allow this tablet on that computer", 18, INK));
         String pub = key();
         String line = "sudo bau hq allow \"" + pub + "\"";
         TextView cmd = text(line, 13, INK);
@@ -106,12 +107,14 @@ public class MainActivity extends Activity {
         col.addView(button("Copy the line", v -> {
             ClipboardManager cb = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             cb.setPrimaryClip(ClipData.newPlainText("bau hq allow", line));
-            toast("Copied. Send it to yourself and type it in the laptop's terminal.");
+            toast("Copied. Send it to yourself and type it in that computer's terminal.");
         }));
 
-        col.addView(text("2. The laptop", 18, INK));
-        EditText host = field("Laptop address, e.g. 192.168.1.20", prefs.getString("host", ""));
-        EditText user = field("Your login name on the laptop", prefs.getString("user", ""));
+        col.addView(text("2. The computer", 18, INK));
+        EditText host = field("Its address, e.g. 192.168.1.20 or your server's IP",
+                prefs.getString("host", ""));
+        EditText user = field("Your login name there (bauadmin on the cloud server)",
+                prefs.getString("user", ""));
         col.addView(host);
         col.addView(user);
         TextView said = text("", 15, INK);
@@ -122,19 +125,20 @@ public class MainActivity extends Activity {
             String h = host.getText().toString().trim();
             String u = user.getText().toString().trim();
             if (h.isEmpty() || u.isEmpty()) {
-                said.setText("Type the laptop's address and your login name first.");
+                said.setText("Type the computer's address and your login name first.");
                 return;
             }
-            said.setText("Asking the laptop for its key…");
+            said.setText("Asking the computer for its key…");
             confirm.setVisibility(View.GONE);
             new Thread(() -> {
                 try {
-                    String fp = Tunnel.hostKey(h, 22);
+                    String[] seen = Tunnel.hostKey(h, 22);
+                    String fp = seen[0];
                     ui.post(() -> {
-                        said.setText("The laptop's key is\n\n" + fp + "\n\nOn the laptop, type:\n"
-                                + "sudo ssh-keygen -lf /etc/ssh/ssh_host_ecdsa_key.pub\n"
-                                + "and compare. Only press \"It matches\" if every character "
-                                + "is the same.");
+                        said.setText("Its key is\n\n" + fp + "\n\nOn that computer, type:\n"
+                                + "sudo ssh-keygen -lf /etc/ssh/ssh_host_" + seen[1]
+                                + "_key.pub\nand compare. Only press \"It matches\" if every "
+                                + "character is the same.");
                         confirm.removeAllViews();
                         confirm.addView(button("It matches", b -> {
                             prefs.edit().putString("host", h).putString("user", u)
@@ -143,14 +147,15 @@ public class MainActivity extends Activity {
                         }));
                         confirm.addView(button("It does not match", b -> {
                             said.setText("Not trusted. Check the address: this is not your "
-                                    + "laptop, or someone is in between.");
+                                    + "computer, or someone is in between.");
                             confirm.setVisibility(View.GONE);
                         }));
                         confirm.setVisibility(View.VISIBLE);
                     });
                 } catch (Exception e) {
-                    ui.post(() -> said.setText("The laptop did not answer: " + e.getMessage()
-                            + "\nIs it on, on the same Wi-Fi, with sudo bau hq on done?"));
+                    ui.post(() -> said.setText("It did not answer: " + e.getMessage()
+                            + "\nThe laptop: is it on, on the same Wi-Fi, with sudo bau hq on "
+                            + "done? The cloud server: is the address right?"));
                 }
             }).start();
         }));
