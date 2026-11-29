@@ -420,6 +420,12 @@ class Assistant:
             "clip_post": Tool("clip_post", "The owner posts a campaign clip to YouTube Shorts.",
                               _schema({"clip": {"type": "string"}}), self.t_clip_post,
                               kind="confirm"),
+            "service_invoice": Tool("service_invoice", "The owner sends a service order's "
+                                    "PayPal invoice.", _schema({"order": {"type": "string"}}),
+                                    self.t_service_invoice, kind="confirm"),
+            "service_deliver": Tool("service_deliver", "The owner delivers a service report.",
+                                    _schema({"order": {"type": "string"}}),
+                                    self.t_service_deliver, kind="confirm"),
             "fanvue_drop": Tool("fanvue_drop", "The owner sends this week's Fanvue drop.",
                                 _schema({"drop": {"type": "string"}}), self.t_fanvue_drop,
                                 kind="confirm"),
@@ -1583,6 +1589,34 @@ class Assistant:
                      "options": [[k, v] for k, v in PRIVACY.items()]},
                     {"name": "kids", "label": "Made for kids?",
                      "options": [["no", "No, not made for kids (GTA 6 is rated M)"]]}]})
+        # Service orders (docs/SERVICES.md): the invoice waits for his Accept, then the report.
+        from . import services
+        shown = {p.args["order"] for p in self.pending.values()
+                 if p.tool in ("service_invoice", "service_deliver")}
+        for o in services.waiting(self.home, "new"):
+            if o["id"] in shown:
+                continue
+            pid = "si_" + secrets.token_hex(4)
+            self.pending[pid] = Pending(
+                pid, "service_invoice", {"order": o["id"]},
+                (f"New order: {o['name']} for {o['email']}, ${o['price_usd']}.\n{o['about']}\n\n"
+                 "Accept: PayPal emails the customer an invoice with the pay link (once). "
+                 "When it is paid, the researcher starts by herself. Not now: the order is "
+                 "cancelled."), _now(), click_only=True)
+        for o in services.waiting(self.home, "report_ready"):
+            if o["id"] in shown:
+                continue
+            report = (self.home / o["report_file"]).read_text()[:3000]
+            pid = "sd_" + secrets.token_hex(4)
+            self.pending[pid] = Pending(
+                pid, "service_deliver", {"order": o["id"]},
+                (f"Report ready for {o['email']} ({o['name']}, paid ${o['price_usd']}).\n"
+                 + ("Checked: every fact is backed by what her tools found."
+                    if o.get("checked") else "Not checked: read every fact before it goes out.")
+                 + f"\n\n{report}\n\nThe file: {self.home / o['report_file']}\n"
+                 "Accept: you send it to the customer and the order is marked delivered. "
+                 "Not now: it stays here until you are happy with it."), _now(),
+                click_only=True)
         # This week's drops (docs/DROPS.md): one card each.
         from . import drops
         shown = {p.args["drop"] for p in self.pending.values() if p.tool == "fanvue_drop"}
@@ -1633,7 +1667,7 @@ class Assistant:
                 _now(), click_only=True)
         shown = {p.args.get("task") for p in self.pending.values() if p.tool == "work_review"}
         for t in W.delivered_unseen(self.home):
-            if t["id"] in shown:
+            if t["id"] in shown or "service order" in t.get("source", ""):  # its own card
                 continue
             pid = "wr_" + secrets.token_hex(4)
             self.pending[pid] = Pending(
@@ -1668,6 +1702,7 @@ class Assistant:
         return [p.public() for p in self.pending.values()
                 if p.tool in ("setup_step", "autopilot_answer", "fanvue_review", "fan_reply",
                               "fanvue_drop", "governor_finding", "clip_post", "agent_approve",
+                              "service_invoice", "service_deliver",
                               "work_review", "work_hold")]
 
     def t_agent_approve(self, agent: str) -> dict[str, Any]:
@@ -1711,6 +1746,19 @@ class Assistant:
         return {"done": True, "open": item["campaign_url"],
                 "said": f"It's up: {url}. Submit that link in the campaign within 30 minutes: "
                         f"{item['campaign_url']}"}
+
+    def t_service_invoice(self, order: str) -> dict[str, Any]:
+        from . import services
+        from .paypal import PayPalClient
+        o = services.send_invoice(self.home, order, PayPalClient(self.home), self.owner)
+        return {"done": True, "said": f"Invoice sent to {o['email']}. The researcher starts "
+                                      "when PayPal says it is paid."}
+
+    def t_service_deliver(self, order: str) -> dict[str, Any]:
+        from . import services
+        o = services.deliver(self.home, order, self.owner)
+        return {"done": True, "said": f"Marked delivered. Send {self.home / o['report_file']} "
+                                      f"to {o['email']}."}
 
     def t_fanvue_drop(self, drop: str) -> dict[str, Any]:
         from . import drops
@@ -1878,6 +1926,9 @@ class Assistant:
         if not approve and p.tool == "clip_post":            # Not now: the clip is dropped
             from . import clips
             clips.drop(self.home, p.args["clip"], by)
+        if not approve and p.tool == "service_invoice":      # Not now: the order is cancelled
+            from . import services
+            services.cancel(self.home, p.args["order"], by)
         if not approve and p.tool == "fanvue_drop":          # Not now: skipped this week
             from . import drops
             drops.skip(self.home, p.args["drop"], by)
