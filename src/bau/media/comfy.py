@@ -86,6 +86,7 @@ from typing import Any
 
 from ..audit import AuditLog
 from ..virtual_creator import MINOR_REFERENCE
+from . import sdcpp
 
 BASE = "http://127.0.0.1:8188"
 MODEL = "sd_xl_base_1.0.safetensors"
@@ -129,10 +130,11 @@ def under_20(scores: dict[str, float]) -> float:
     return round(sum(float(scores.get(g, 0.0)) for g in YOUNG_GROUPS), 6)
 
 
-def age_scores(path: Path) -> dict[str, float]:
-    """Run the age model in ComfyUI's Python on the desktop (no PyTorch inside BAU)."""
-    run = subprocess.run([str(AGE_PYTHON), "-I", str(Path(__file__).with_name("agecheck_run.py")),
-                          str(AGE_DIR), str(path)], capture_output=True, text=True, timeout=600)
+def age_scores(path: Path, python: Path = AGE_PYTHON, model: Path = AGE_DIR) -> dict[str, float]:
+    """Run the age model in ComfyUI's Python on the desktop (no PyTorch inside BAU), or in the
+    processor engine's own Python on the laptop (sdcpp.py)."""
+    run = subprocess.run([str(python), "-I", str(Path(__file__).with_name("agecheck_run.py")),
+                          str(model), str(path)], capture_output=True, text=True, timeout=600)
     if run.returncode != 0:
         raise OSError((run.stderr or run.stdout).strip()[-300:] or "the age model did not run")
     return json.loads(run.stdout)
@@ -338,20 +340,37 @@ def draw(home: Path, prompt: str, name: str, seed: int | None = None, base: str 
          opener: Any = None, wait: float = 2.0, max_wait: float | None = None,
          max_line: float = IN_LINE,
          checker: Any = None, negative: str = NEGATIVE, lane: str = "sfw",
-         face: Path | None = None, lora: str | None = None, **size: int) -> dict[str, Any]:
+         face: Path | None = None, lora: str | None = None, engine: str | None = None,
+         render: Any = None, **size: int) -> dict[str, Any]:
     """Draw one picture into BAU_HOME/artifacts/media/NAME.png and record where it came from.
     ``face``: the creator's locked face picture, used on the safe-for-work lane. ``max_wait``:
-    seconds of drawing (by lane when not given); ``max_line``: seconds in ComfyUI's line."""
+    seconds of drawing (by lane when not given); ``max_line``: seconds in ComfyUI's line.
+    ``engine``: "comfy" or "laptop" (sdcpp.py, the processor); by default ComfyUI when it
+    answers, else the laptop engine when it is installed. ``render``: the laptop engine's
+    drawing function (tests pass a fake)."""
     if not LOCAL.match(base):
         raise ComfyError("pictures are drawn only by a model server on this computer")
     if not NAME.match(name or ""):
         raise ComfyError("a picture name is lowercase letters, digits, dot, dash")
     if m := MINOR_REFERENCE.search(prompt):
         raise ComfyError(f"refers to minors ({m.group(0)!r}); BAU never draws that")
-    opener = opener or urllib.request.urlopen
     seed = random.randrange(2**32) if seed is None else int(seed)
     if lane not in ("sfw", "explicit"):
         raise ComfyError("the lane is sfw or explicit")
+    engine = engine or pick_engine(base, opener)
+    if engine == "laptop":
+        if lane != "sfw" or face is not None or lora:
+            raise ComfyError("the processor engine draws the sfw lane only, without the face "
+                             "lock; the explicit lane and the face lock need ComfyUI")
+        try:
+            png = (render or sdcpp.render)(prompt, negative, seed, **size)
+        except sdcpp.LaptopError as e:
+            raise ComfyError(str(e)) from e
+        return _keep(home, name, png, seed, prompt, lane, None, None,
+                     checker or (lambda p: age_scores(p, sdcpp.HOME / sdcpp.AGE_PYTHON,
+                                                      sdcpp.HOME / sdcpp.AGE_DIR)),
+                     sdcpp.NAME, sdcpp.GENERATOR)
+    opener = opener or urllib.request.urlopen
     face_sha = None
     if face is not None and lane == "sfw":
         face_sha = hashlib.sha256(Path(face).read_bytes()).hexdigest()
@@ -378,13 +397,33 @@ def draw(home: Path, prompt: str, name: str, seed: int | None = None, base: str 
     q = urllib.parse.urlencode({k: images[0].get(k, "") for k in ("filename", "subfolder",
                                                                    "type")})
     png = _call(opener, f"{base}/view?{q}", raw=True)
+    model = CHROMA if lane == "explicit" else MODEL
+    return _keep(home, name, png, seed, prompt, lane, face_sha, lora, checker or age_scores,
+                 model, "ComfyUI (local)")
+
+
+def pick_engine(base: str, opener: Any) -> str:
+    """ComfyUI when it answers (the desktop), else the processor engine if it is installed."""
+    if opener is not None:
+        return "comfy"
+    try:
+        _call(urllib.request.urlopen, f"{base}/system_stats", timeout=5)
+        return "comfy"
+    except OSError:
+        return "laptop" if sdcpp.ready() else "comfy"
+
+
+def _keep(home: Path, name: str, png: bytes, seed: int, prompt: str, lane: str,
+          face_sha: str | None, lora: str | None, checker: Any, model: str,
+          generator: str) -> dict[str, Any]:
+    """The age check, then the media folder, the provenance record and the audit row."""
     audit = AuditLog(home / "audit" / "chain.jsonl")
     rejected = home / "artifacts" / "rejected"
     rejected.mkdir(parents=True, exist_ok=True)
     held = rejected / f"{name}.png"                 # stays here unless the age check passes
     held.write_bytes(png)
     try:
-        young = under_20((checker or age_scores)(held))
+        young = under_20(checker(held))
     except Exception as e:  # noqa: BLE001 - any failure means the picture is not kept
         audit.append("media.rejected", "bau", {"file": held.name, "why": "age check failed"})
         raise ComfyError(f"the age check could not run ({e}); the picture was not kept") from e
@@ -396,8 +435,7 @@ def draw(home: Path, prompt: str, name: str, seed: int | None = None, base: str 
     media.mkdir(parents=True, exist_ok=True)
     out = media / f"{name}.png"
     shutil.move(held, out)
-    model = CHROMA if lane == "explicit" else MODEL
-    prov = {"ai_generated": True, "generator": "ComfyUI (local)", "model": model, "lane": lane,
+    prov = {"ai_generated": True, "generator": generator, "model": model, "lane": lane,
             "seed": seed,
             "face_lock": ({"adapter": "ip-adapter-plus-face_sdxl_vit-h", "face_sha256": face_sha,
                            "weight": FACE_WEIGHT} if face_sha else None),
