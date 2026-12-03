@@ -260,7 +260,7 @@ def test_the_page_shows_them_when_jarvis_opens():
     assert "setup_waiting()" in text
     page = (Path(__file__).resolve().parents[1] / "src/bau/ui/jarvis.html").read_text()
     assert ('/^(setup_step|autopilot_answer|fanvue_review|fan_reply|fanvue_drop|'
-            'governor_finding|clip_post|agent_approve|work_review|work_hold)$/'
+            'governor_finding|clip_post|agent_approve|work_review|work_hold|upgrade_decide)$/'
             '.test(showing.tool) ? "Accept"') in page
     # typed boxes on cards come filled in from Fanvue's advice, and the greeting never takes
     # the keyboard from them

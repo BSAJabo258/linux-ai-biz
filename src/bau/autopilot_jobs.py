@@ -133,7 +133,19 @@ def handlers(home: Path, sc: Any = None, gh: Any = None) -> dict[str, A.Handler]
         dest.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_json(dest, proposal)
         A._audit(home, "proposed", "autopilot", {"task": task["id"], "repo": d.get("repo")})
-        return {"ok": True, "evidence": f"adoption proposal saved to {dest}"}
+        # The owner's Upgrade Center card (upgrades.py): what the autopilot knows is filled
+        # in; Jarvis completes the rest with propose_upgrade. Approving is the owner's alone.
+        from . import upgrades
+        up = upgrades.propose(home, {
+            "kind": "tool", "title": f"Adopt {d.get('repo')}",
+            "source_url": f"https://github.com/{d.get('repo')}" if d.get("repo") else "",
+            "current_version": "none", "proposed_version": str(d.get("commit") or ""),
+            "licence": str(d.get("licence") or ""),
+            "testing": "its own tests passed in the autopilot's sandbox"},
+            "process:autopilot", origin=task["id"])
+        return {"ok": True, "evidence": f"adoption proposal saved to {dest}; upgrade "
+                                        f"proposal {up['id']} waits for Jarvis's details "
+                                        "and the owner's decision"}
 
     def learn(task: dict[str, Any]) -> dict[str, Any]:
         """Write a short, honest lesson from recent autopilot work to Memory Lane."""
