@@ -105,12 +105,93 @@ autopilot without a confirm card for each step. It says yes only when all of the
   sign, approve, or touch money, passwords or keys;
 - it says nothing about minors;
 - the worker has 25 health or more;
-- you have approved that agent folder once (`bau agents approve <name>`).
+- you have approved that agent folder once (`bau agents approve <name>`);
+- your autonomy list (below) says PRE_APPROVED for that kind of work, and its limits hold.
 
 Anything else waits for you, exactly as before. A failed job comes back as a retry and an
 interrupted one as "continue"; a job you cancelled, or one waiting for your approval, never
 comes back by itself. A task that waited only because the folder was
 not approved yet goes on by itself once you approve it.
+
+## Your autonomy list (2026-12-03)
+
+You decide what the manager may approve without you. Each kind of work has one setting:
+
+| Setting | What happens |
+|---|---|
+| **PRE APPROVED** | the manager starts it alone, inside your limits; no card |
+| **ASK ME** | it waits on a card for your Accept (Jarvis, the workstation, the tablet) |
+| **FORBIDDEN** | it is refused; no card is made, so nothing can let it through |
+
+Edit it on the tablet: **Workstation**, then **Autonomy list**. Pick the setting, fill in the
+limits you want, and press **SAVE** on that row. From a terminal:
+
+```bash
+bau workstation autonomy                        # the list as it is now
+bau workstation set draft --mode PRE_APPROVED --daily-limit 5 --min-quality 80
+bau workstation set research --deadline-hours 48 --agents researcher
+bau workstation set publishing --mode FORBIDDEN
+```
+
+Limits on a PRE APPROVED row (leave a box empty for no limit):
+
+- **A day:** how many the manager approves alone each day. The next one waits on a card.
+- **Quality %:** the worker's share of finished work that passed the check. Under it, or with
+  no checked work yet, the task waits on a card.
+- **Deadline h:** every new task of this kind gets a deadline this many hours away.
+- **Agents:** only these workers; the others' tasks wait on a card.
+
+What stays the same, whatever the list says:
+
+- Anything about minors is always FORBIDDEN.
+- Payments, passwords and keys, purchases, deleting, installing and signing can only be
+  ASK ME or FORBIDDEN. Money going out still needs your signed `bau approve` on the laptop.
+- Posting and sending can only be ASK ME or FORBIDDEN here. Pre-approved posting stays your
+  own switches: Fanvue autopost (`bau fanvue autopost`) and fan-chat auto-send
+  (`bau fanvue chat auto on`).
+- The manager only decides whether a task may *start*. Every tool the agent then uses still
+  goes through the gateway, which stops at every post, payment and send.
+
+The list starts as the manager worked before: research, drafts, reviews, organising, fixes,
+tests and retries are PRE APPROVED; everything else is ASK ME. Every change and every refusal
+is written to the audit log, and the last 20 changes show under the list.
+
+## Deadlines and three strikes (2026-12-03)
+
+A task can have a deadline: from the list's **Deadline h**, or when you assign it. If the
+deadline passes before the task ran, it ends as **expired**. That is never the worker's fault
+(the queue was long, a card waited, the model was slow), so it costs no strike. **EXTEND** on
+the task (or `bau workstation extend TASK --hours 24`) gives it a new deadline and reopens it.
+
+A **strike** is a task the worker ran and failed by itself, or whose result failed the check:
+
+| Strikes (last 30 days) | What happens |
+|---|---|
+| 1 | a warning; the reason goes with its next task as coaching |
+| 2 | probation: every task it gets waits for your yes |
+| 3 | it retires to the graveyard and a successor takes over its open tasks |
+
+No strike when the failure came from outside the worker: no network, a service or model not
+answering, HOLD, a budget or rate limit. Its automatic retry of the same task adds no strike
+either. Health (above) still moves as before; the strikes come on top.
+
+Each worker's card shows its record, worked out from checked results only, so nothing an agent
+says about itself moves it: **xp** (10 per delivered and checked task), **reliability** (its
+checked share), **reputation** (that share, less 15 per strike), its strikes and what its model
+calls cost.
+
+## Your console
+
+On each worker's card, or from a terminal (only you; each one is written to the audit log):
+
+| Button | Command | What it does |
+|---|---|---|
+| SUSPEND | `bau workstation suspend ROLE --why "..."` | stops it at once (for example after a security problem); its tasks wait |
+| RESTORE / CLEAR STRIKES | `bau workstation restore ROLE` | lifts the suspension and clears its strikes |
+| REPLACE | `bau workstation replace ROLE --why "..."` | retires it now; a successor takes over its tasks |
+| EXTEND (on a task) | `bau workstation extend TASK --hours N` | moves the deadline |
+
+`bau workstation show` lists every worker's record and strikes and the open tasks.
 
 ## Finished is not the same as checked
 

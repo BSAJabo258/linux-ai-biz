@@ -1621,6 +1621,44 @@ def cmd_agents(a):
     return EXIT_OK
 
 
+def cmd_workstation(a):
+    from . import autonomy
+    from . import workstation as W
+    try:
+        if a.ws_cmd == "show":
+            v = W.view(None)
+            _out({"workers": [{k: w[k] for k in ("id", "name", "health", "mood", "record",
+                                                 "strikes", "suspended")} for w in v["workers"]],
+                  "tasks": [{k: t[k] for k in ("id", "role", "state", "deadline", "objective")}
+                            for t in v["tasks"]]})
+        elif a.ws_cmd == "autonomy":
+            _out([{k: r[k] for k in ("id", "name", "mode", "modes", "daily_limit",
+                                     "min_quality", "deadline_hours", "agents")}
+                  for r in autonomy.view(None)["rows"]])
+        elif a.ws_cmd == "set":
+            fields = {k: getattr(a, k) for k in ("daily_limit", "min_quality",
+                                                 "deadline_hours", "agents")
+                      if getattr(a, k) is not None}
+            for k, v in fields.items():
+                if v in ("none", "off", ""):
+                    fields[k] = None
+            _out(autonomy.set_rule(None, a.category, _human(), mode=a.mode,
+                                   audit=AuditLog(), **fields))
+            W.refresh(None)
+        elif a.ws_cmd == "suspend":
+            _out(W.suspend(W.bau_home(), a.role, _human(), a.why or ""))
+        elif a.ws_cmd == "restore":
+            _out(W.restore(W.bau_home(), a.role, _human()))
+        elif a.ws_cmd == "replace":
+            _out(W.replace(W.bau_home(), a.role, _human(), a.why or ""))
+        elif a.ws_cmd == "extend":
+            _out(W.extend(W.bau_home(), a.task, a.hours, _human()))
+    except (KeyError, ValueError, PermissionError) as e:
+        print(f"workstation: {str(e).strip(chr(39))}", file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
 def cmd_video(a):
     from .assistant import load_env_file
     from .media.higgsfield import HiggsfieldError
@@ -3089,6 +3127,31 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("--needs", action="append", metavar="TOOL",
                    help="a tool the job cannot be done without (repeat)")
     s.set_defaults(fn=cmd_agents)
+
+    s = sub.add_parser("workstation", help="the AI workstation: workers, strikes, deadlines and "
+                       "your autonomy list (docs/WORKSTATION.md)")
+    w = s.add_subparsers(dest="ws_cmd", required=True)
+    w.add_parser("show", help="each worker's health, record and strikes, and the open tasks")
+    w.add_parser("autonomy", help="your autonomy list: what the manager approves without you")
+    x = w.add_parser("set", help="you: change one row of the autonomy list")
+    x.add_argument("category", help="a row id from `bau workstation autonomy`")
+    x.add_argument("--mode", choices=["PRE_APPROVED", "ASK_ME", "FORBIDDEN"])
+    x.add_argument("--daily-limit", help="how many a day it may approve alone (none: no limit)")
+    x.add_argument("--min-quality", help="lowest checked-work share in percent (none: off)")
+    x.add_argument("--deadline-hours", help="deadline for each new task (none: no deadline)")
+    x.add_argument("--agents", help="comma-separated agent names (none: every agent)")
+    x = w.add_parser("suspend", help="you: stop a worker at once until you restore it")
+    x.add_argument("role")
+    x.add_argument("--why")
+    x = w.add_parser("restore", help="you: lift a suspension and clear a worker's strikes")
+    x.add_argument("role")
+    x = w.add_parser("replace", help="you: retire a worker now; a successor takes its tasks")
+    x.add_argument("role")
+    x.add_argument("--why")
+    x = w.add_parser("extend", help="you: move a task's deadline (reopens an expired task)")
+    x.add_argument("task")
+    x.add_argument("--hours", type=int, required=True)
+    s.set_defaults(fn=cmd_workstation)
 
     s = sub.add_parser("keys", help="bring your API keys from another computer (names only shown)")
     w = s.add_subparsers(dest="keys_cmd", required=True)

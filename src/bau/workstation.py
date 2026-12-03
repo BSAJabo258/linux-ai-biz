@@ -45,6 +45,16 @@ EXTERNAL = re.compile(
 # never run again by itself.
 RETRY = "Retry after failure: "
 OPEN = {"queued", "approved", "waiting_owner", "running", "review"}
+# Three strikes (the owner's ask, 2026-12-03): a strike is a task the worker itself ran and
+# failed, or whose result failed the check, within STRIKE_DAYS. Strike 1 is a warning with
+# the diagnosis passed to its next task; strike 2 puts it on probation (every task waits for
+# the owner); strike 3 retires it and a successor takes over. A failure caused by something
+# outside the worker (network, no model, a service down, HOLD, a budget) is never a strike.
+STRIKES_TO_RETIRE = 3
+STRIKE_DAYS = 30
+BLOCKER = re.compile(
+    r"network|offline|timed? ?out|connection|refused|unreachable|unavailable|no approved "
+    r"model|not ready|\bhold\b|budget|rate.?limit|\b50[234]\b", re.I)
 NAMES = ("Nova", "Iris", "Juno", "Vera", "Sable", "Lark", "Rune", "Mica", "Echo",
          "Onyx", "Tess", "Wren", "Kite", "Marlow", "Indigo", "Remy")
 
@@ -151,36 +161,85 @@ def _approval(role: str, home: Path) -> tuple[str, str]:
     return AF.approval(a, home), ""
 
 
-def manager_review(task: dict[str, Any], worker: dict[str, Any], home: Path) -> dict[str, Any]:
-    """The productivity manager's decision. It can only say yes to low-risk internal work."""
+def active_strikes(worker: dict[str, Any], now: dt.datetime | None = None) -> list[dict]:
+    since = (now or dt.datetime.now(dt.UTC)) - dt.timedelta(days=STRIKE_DAYS)
+    cleared = worker.get("strikes_cleared") or ""
+    return [s for s in worker.get("strikes") or []
+            if s.get("at", "") > max(cleared, since.isoformat(timespec="seconds"))]
+
+
+def quality(worker: dict[str, Any]) -> int | None:
+    """Its share of finished work that was delivered and checked, in percent (None: none yet).
+    Only the workstation's reading of the job log writes these counts, never the agent."""
+    st = worker.get("stats") or {}
+    done = int(st.get("delivered", 0)) + int(st.get("failed", 0))
+    return round(100 * int(st.get("delivered", 0)) / done) if done else None
+
+
+def manager_review(task: dict[str, Any], worker: dict[str, Any], home: Path,
+                   used_today: int = 0) -> dict[str, Any]:
+    """The productivity manager's decision. It can only say yes to low-risk internal work,
+    and only where the owner's autonomy list (autonomy.py) says PRE_APPROVED."""
+    from . import autonomy
     text = task.get("objective", "")
-    if MINOR_REFERENCE.search(text):
-        return {"approved": False, "reason": "refers to minors"}
+    cat = autonomy.classify(text, str(task.get("kind", "")))
+    rule = autonomy.load(home)["rules"][cat]
+    name = autonomy.categories()[cat]["name"]
+
+    def no(reason: str, **extra: Any) -> dict[str, Any]:
+        return {"approved": False, "reason": reason, "category": cat, **extra}
+
+    if cat == "minors" or MINOR_REFERENCE.search(text):
+        return no("refers to minors", forbidden=True)
+    if rule["mode"] == "FORBIDDEN":
+        return no(f"forbidden by your autonomy list: {name}", forbidden=True)
+    if worker.get("suspended"):
+        return no(f"suspended by the owner: {worker['suspended'].get('why') or 'no reason'}")
     if EXTERNAL.search(text):
-        return {"approved": False,
-                "reason": "outside effect (posting, money, legal, keys or deletion) keeps "
-                          "the owner's approval"}
+        return no("outside effect (posting, money, legal, keys or deletion) keeps "
+                  "the owner's approval")
     if task.get("kind") not in LOW_RISK:
-        return {"approved": False, "reason": f"not a low-risk kind: {task.get('kind')}"}
+        return no(f"not a low-risk kind: {task.get('kind')}")
     if worker.get("health", 0) < LOW_HEALTH:
-        return {"approved": False, "reason": "health is below the work threshold; rest first"}
+        return no("health is below the work threshold; rest first")
     state, why = _approval(worker["role"], home)
     if state != "approved":
-        return {"approved": False,
-                "reason": (f"agent folder {worker['role']} is {state}; the owner must run "
-                           f"`bau agents approve {worker['role']}` once") +
-                          (f" ({why})" if why else "")}
-    return {"approved": True, "reason": "low-risk internal work; productivity manager approved"}
+        return no((f"agent folder {worker['role']} is {state}; the owner must run "
+                   f"`bau agents approve {worker['role']}` once") + (f" ({why})" if why else ""))
+    if rule["mode"] == "ASK_ME":
+        return no(f"ask me: your autonomy list says {name} waits for you")
+    if len(active_strikes(worker)) >= STRIKES_TO_RETIRE - 1:
+        return no("ask me: on probation after 2 strikes, every task waits for your yes")
+    if rule["agents"] and worker["role"] not in rule["agents"]:
+        return no(f"ask me: {worker['role']} is not on your list for {name}")
+    if rule["min_quality"] is not None:
+        q = quality(worker)
+        if q is None or q < rule["min_quality"]:
+            share = "not known yet" if q is None else f"{q}%"
+            return no(f"ask me: its checked-work share is {share}, under your "
+                      f"{rule['min_quality']}% for {name}")
+    if rule["daily_limit"] is not None and used_today >= rule["daily_limit"]:
+        return no(f"ask me: today's {rule['daily_limit']} pre-approved {name.lower()} are used")
+    return {"approved": True, "category": cat,
+            "reason": "low-risk internal work; productivity manager approved"}
 
 
 def _new_task(st: dict[str, Any], role: str, objective: str, kind: str, source: str,
-              source_job: str = "") -> dict[str, Any] | None:
+              source_job: str = "", home: Path | None = None,
+              deadline_hours: int | None = None) -> dict[str, Any] | None:
     if any(t.get("source_job") == source_job and t["status"] in OPEN
            for t in st["tasks"] if source_job):
         return None
     t = {"id": "wt_" + secrets.token_hex(4), "role": role, "objective": objective[:1200],
          "kind": kind, "source": source, "source_job": source_job, "status": "queued",
-         "created": _now(), "finished": "", "result": "", "manager": {}}
+         "created": _now(), "finished": "", "result": "", "manager": {}, "deadline": ""}
+    if deadline_hours is None and home is not None:
+        from . import autonomy
+        deadline_hours = autonomy.load(home)["rules"][autonomy.classify(objective, kind)][
+            "deadline_hours"]
+    if deadline_hours:
+        t["deadline"] = (dt.datetime.now(dt.UTC) + dt.timedelta(hours=int(deadline_hours))
+                         ).isoformat(timespec="seconds")
     st["tasks"].append(t)
     return t
 
@@ -195,7 +254,8 @@ def _outcome(job: Any) -> tuple[str, int, str] | None:
     return None
 
 
-def _job_task(st: dict[str, Any], job: Any, role: str, kind: str) -> None:
+def _job_task(st: dict[str, Any], job: Any, role: str, kind: str,
+              home: Path | None = None) -> None:
     objective = (job.objective or job.next_action or "continue the last task")[:1200]
     if objective.startswith(RETRY):
         return       # a retry failed too: it waits for the owner, not for a third try
@@ -205,7 +265,7 @@ def _job_task(st: dict[str, Any], job: Any, role: str, kind: str) -> None:
         objective = "Continue from the log: " + objective
         if job.remaining_steps:
             objective += " (steps: " + ", ".join(job.remaining_steps[:12]) + ")"
-    _new_task(st, role, objective, kind, "job log", job.job_id)
+    _new_task(st, role, objective, kind, "job log", job.job_id, home=home)
 
 
 def process_jobs(st: dict[str, Any], home: Path, now: str) -> None:
@@ -261,9 +321,9 @@ def process_jobs(st: dict[str, Any], home: Path, now: str) -> None:
         # A failure is retried and an interrupted job continued, but a job the owner
         # cancelled, or one waiting for the owner's approval, is never picked up again here.
         if job.status in ("FAILED", "ROLLED_BACK"):
-            _job_task(st, job, role, "retry")
+            _job_task(st, job, role, "retry", home)
         elif job.status in ("PAUSED", "INTERRUPTED", "WAITING_FOR_NETWORK"):
-            _job_task(st, job, role, "continue")
+            _job_task(st, job, role, "continue", home)
         _event(st, "failed" if delta < -15 else "stalled", worker,
                f"{text}: {job.objective[:120]}", job=job.job_id)
     st["seen_jobs"] = list(seen)[-MAX_SEEN:]
@@ -330,14 +390,29 @@ def decay(st: dict[str, Any], now: str, home: Path) -> None:
             w["last_tick"] = now
 
 
+def _used_today(st: dict[str, Any], category: str) -> int:
+    today = _now()[:10]
+    return sum(1 for t in st["tasks"]
+               if (t.get("manager") or {}).get("category") == category
+               and (t.get("manager") or {}).get("approved")
+               and str(t.get("manager", {}).get("reason", "")).endswith("manager approved")
+               and str(t.get("manager", {}).get("at", ""))[:10] == today)
+
+
 def review(st: dict[str, Any], home: Path) -> None:
+    from . import autonomy
+    rules = autonomy.load(home)["rules"]
     for t in st["tasks"]:
         # A task parked only because its agent folder was not approved yet is looked at
         # again, so the owner's one `bau agents approve` lets the work go on by itself.
-        # So is one parked only to let its worker rest: rested, it goes on.
+        # So is one parked only to let its worker rest: rested, it goes on. So is one held
+        # by the autonomy list, a probation or a suspension: the owner's change applies.
         reason = str((t.get("manager") or {}).get("reason", ""))
         parked = t["status"] == "waiting_owner" and reason.startswith(
-            ("agent folder ", "health is below"))
+            ("agent folder ", "health is below", "ask me: ", "suspended by the owner"))
+        if t["status"] == "waiting_owner" and not parked and rules[autonomy.classify(
+                t["objective"], str(t.get("kind", "")))]["mode"] == "FORBIDDEN":
+            parked = True                    # forbidden since it was held: no card for it
         if t["status"] != "queued" and not parked:
             continue
         worker = _living(st, t["role"])
@@ -345,9 +420,52 @@ def review(st: dict[str, Any], home: Path) -> None:
             t["status"] = "blocked"
             t["manager"] = {"approved": False, "reason": "no living worker for this role"}
             continue
-        decision = manager_review(t, worker, home)
-        t["manager"] = decision
+        decision = manager_review(t, worker, home,
+                                  _used_today(st, autonomy.classify(
+                                      t["objective"], str(t.get("kind", "")))))
+        t["manager"] = {**decision, "at": _now()}
+        if decision.get("forbidden"):
+            t.update(status="refused", finished=_now(), result=decision["reason"])
+            _event(st, "refused", worker, f"refused: {t['objective'][:120]}", task=t["id"])
+            _audit(home, "refused", "process:workstation",
+                   {"task": t["id"], "category": decision.get("category"),
+                    "reason": decision["reason"]})
+            continue
         t["status"] = "approved" if decision["approved"] else "waiting_owner"
+
+
+def deadlines(st: dict[str, Any], home: Path, now: str) -> None:
+    """A task whose deadline passes before it ran ends as expired: not the worker's fault
+    (the queue, a held card, a slow model), so no strike; the owner can extend it."""
+    for t in st["tasks"]:
+        if t.get("deadline") and t["status"] in ("queued", "approved", "waiting_owner") \
+                and t["deadline"] < now:
+            t.update(status="expired", finished=now, result="its deadline passed before it ran")
+            _event(st, "expired", _living(st, t["role"]),
+                   f"deadline passed: {t['objective'][:120]}", task=t["id"])
+            _audit(home, "expired", "process:workstation", {"task": t["id"]})
+
+
+def strike(st: dict[str, Any], worker: dict[str, Any], home: Path, task: dict[str, Any],
+           why: str) -> int:
+    """One strike for a task the worker failed by itself. Returns its active strikes."""
+    now = _now()
+    worker.setdefault("strikes", []).append({"at": now, "task": task["id"], "why": why[:300]})
+    n = len(active_strikes(worker))
+    _audit(home, "strike", "process:workstation",
+           {"worker": worker["id"], "task": task["id"], "strikes": n, "why": why[:300]})
+    if n >= STRIKES_TO_RETIRE:
+        _event(st, "strike", worker, f"strike {n} of 3: retired ({why[:140]})", task=task["id"])
+        _retire(st, worker, home, now, f"three strikes: {why[:160]}")
+    elif n == STRIKES_TO_RETIRE - 1:
+        _event(st, "strike", worker, f"strike {n} of 3: on probation, every task now waits "
+               f"for your yes ({why[:120]})", task=task["id"])
+    else:
+        # The diagnosis goes with its next task, as coaching.
+        worker["coaching"] = (f"Your last task did not pass: {why[:240]}. Check each fact with "
+                              "a tool result before you finish.")
+        _event(st, "strike", worker, f"strike {n} of 3: warning ({why[:140]})", task=task["id"])
+    return n
 
 
 def reap(st: dict[str, Any], home: Path, now: str) -> None:
@@ -364,13 +482,14 @@ def refresh(home: Path | None = None, now: dt.datetime | None = None) -> dict[st
     decay(st, stamp, home)
     process_jobs(st, home, stamp)
     reap(st, home, stamp)
+    deadlines(st, home, stamp)
     review(st, home)
     _save(home, st)
     return st
 
 
 def assign(home: Path, role: str, objective: str, by: str, kind: str = "review",
-           source_note: str = "") -> dict[str, Any]:
+           source_note: str = "", deadline_hours: int | None = None) -> dict[str, Any]:
     """Put one piece of work in a role's inbox. The manager reviews it at once."""
     if not by.startswith(("human:", "process:autopilot")):
         raise PermissionError("only the owner or the autopilot assigns work")
@@ -383,7 +502,8 @@ def assign(home: Path, role: str, objective: str, by: str, kind: str = "review",
     if _living(st, role) is None:
         raise ValueError(f"no living worker for {role}")
     _new_task(st, role, objective, kind, f"assigned by {by}" + (f" {source_note}"
-                                                                 if source_note else ""))
+                                                                 if source_note else ""),
+              home=home, deadline_hours=deadline_hours)
     review(st, home)
     _save(home, st)
     t = st["tasks"][-1]
@@ -445,7 +565,9 @@ def run_shift(home: Path | None = None, audit: Any = None, runner: Callable[...,
                 def runner(name: str, objective: str, mission_id: str, job: Any) -> Any:
                     return AF.run(name, objective, home, audit, mission_id=mission_id, job=job,
                                   jarvis=_boss(home))
-            checked = run_checked(home, task["role"], task["objective"],
+            coach = worker.pop("coaching", None)     # strike 1's diagnosis, used once
+            objective = f"{coach}\n\n{task['objective']}" if coach else task["objective"]
+            checked = run_checked(home, task["role"], objective,
                                   f"workstation:{task['id']}", runner)
             status, text = checked["status"], checked["report"] or ""
             ok = checked["verified"]
@@ -476,6 +598,14 @@ def run_shift(home: Path | None = None, audit: Any = None, runner: Callable[...,
             worker["stats"]["failed"] += 1
             worker["health"] = max(0, int(worker["health"]) - 20)
             _event(st, "failed", worker, f"shift failed: {e}"[:180], task=task["id"])
+        why = str(task.get("result") or "")
+        said = f"{why} {task.get('report') or ''}"   # the checker's reason and the run's words
+        # One task, one strike: its automatic retry or continuation does not add another.
+        if (task["status"] == "review" or task["status"] == "failed"
+                and not BLOCKER.search(said)) and task["kind"] not in ("retry", "continue") \
+                and _living(st, worker["role"]) is worker:
+            strike(st, worker, home, task, ("its result failed the check: " if
+                                            task["status"] == "review" else "") + why)
         worker["status"] = "idle"
         worker["last_tick"] = _now()
         _audit(home, "shift", by, {"task": task["id"], "role": task["role"],
@@ -490,6 +620,12 @@ def run_shift(home: Path | None = None, audit: Any = None, runner: Callable[...,
 
 def view_from(st: dict[str, Any], home: Path) -> dict[str, Any]:
     tasks = [t for t in st["tasks"] if t["status"] in OPEN]
+    cost: dict[str, float] = {}               # model spend per worker since it was hired
+    hired = {w["role"]: w.get("hired_at", "") for w in st["workers"]}
+    for j in JobStore(home).all():
+        role = _role(j.agent)
+        if role in hired and (j.updated_at or "") >= hired[role]:
+            cost[role] = cost.get(role, 0.0) + float(j.cost_usd or 0)
     for t in tasks:
         t["manager"] = t.get("manager") or {}
     graveyard = [{"id": w["id"], "name": w["name"], "role": w["role"],
@@ -498,18 +634,22 @@ def view_from(st: dict[str, Any], home: Path) -> dict[str, Any]:
                  for w in st["graveyard"][-10:]]
     return {"auto": True, "manager": {
                 "name": "Productivity manager", "mode": "autopilot",
-                "note": "approves low-risk internal work; posting, money, legal, keys and "
-                        "deletion keep the owner's approval"},
+                "note": "approves low-risk internal work your autonomy list pre-approves; "
+                        "posting, money, legal, keys and deletion keep the owner's approval"},
             "workers": [{"id": w["id"], "name": w["name"], "role": w["role"],
                          "generation": w["generation"], "health": w["health"],
                          "mood": _mood(w["health"]), "status": w["status"],
                          "stats": w["stats"], "last_job": w["last_job"],
+                         "record": record(w, cost.get(w["role"], 0.0)),
+                         "suspended": w.get("suspended") or {},
+                         "strikes": active_strikes(w),
                          "inherited": w.get("inherited") or {},
                          "tasks": [t["id"] for t in tasks if t["role"] == w["role"]]}
                         for w in st["workers"]],
             "tasks": [{"id": t["id"], "role": t["role"], "objective": t["objective"],
                        "kind": t["kind"], "source": t["source"], "state": t["status"],
                        "manager": t.get("manager", {}), "created": t["created"],
+                       "deadline": t.get("deadline", ""),
                        "inherited_from": t.get("inherited_from", "")} for t in tasks],
             "graveyard": graveyard,
             "floor": floor(home, st["workers"]),
@@ -602,6 +742,10 @@ def owner_decide(home: Path, task_id: str, by: str, yes: bool) -> dict[str, Any]
         raise KeyError(f"no held work {task_id}")
     if MINOR_REFERENCE.search(t["objective"]):
         raise PermissionError("refers to minors")
+    from . import autonomy
+    if yes and autonomy.load(home)["rules"][autonomy.classify(
+            t["objective"], str(t.get("kind", "")))]["mode"] == "FORBIDDEN":
+        raise PermissionError("forbidden by your autonomy list; change the list first")
     if yes:
         t.update(status="approved", manager={"approved": True, "reason": f"approved by {by}"})
     else:
@@ -612,3 +756,97 @@ def owner_decide(home: Path, task_id: str, by: str, yes: bool) -> dict[str, Any]
     _audit(home, "owner_decided", by, {"task": task_id, "yes": bool(yes)})
     return t
 
+
+
+def _owner_only(by: str) -> None:
+    if not str(by).startswith("human:"):
+        raise PermissionError("only the owner runs the workstation console")
+
+
+def _worker_for(st: dict[str, Any], role: str) -> dict[str, Any]:
+    w = _living(st, role)
+    if w is None:
+        raise KeyError(f"no living worker for {role!r}")
+    return w
+
+
+def suspend(home: Path, role: str, by: str, why: str = "") -> dict[str, Any]:
+    """The owner stops a worker at once (for example after a security problem): it gets no
+    work until restored; its approved tasks go back to the manager, which holds them."""
+    _owner_only(by)
+    st = refresh(home)
+    w = _worker_for(st, role)
+    w["suspended"] = {"by": by, "at": _now(), "why": " ".join(why.split())[:300]}
+    for t in st["tasks"]:
+        if t["role"] == role and t["status"] == "approved":
+            t["status"] = "queued"
+    review(st, home)
+    _event(st, "suspended", w, f"suspended by you: {w['suspended']['why'] or 'no reason'}")
+    _save(home, st)
+    _audit(home, "suspended", by, {"worker": w["id"], "why": w["suspended"]["why"]})
+    return w
+
+
+def restore(home: Path, role: str, by: str) -> dict[str, Any]:
+    """The owner lifts a suspension and clears the worker's strikes (they stay in its log)."""
+    _owner_only(by)
+    st = refresh(home)
+    w = _worker_for(st, role)
+    w.pop("suspended", None)
+    w.pop("coaching", None)
+    w["strikes_cleared"] = _now()
+    review(st, home)
+    _event(st, "restored", w, "restored by you: strikes cleared")
+    _save(home, st)
+    _audit(home, "restored", by, {"worker": w["id"]})
+    return w
+
+
+def replace(home: Path, role: str, by: str, why: str = "") -> dict[str, Any]:
+    """The owner retires a worker now; a successor inherits its open tasks, as at 0 health."""
+    _owner_only(by)
+    st = refresh(home)
+    w = _worker_for(st, role)
+    _retire(st, w, home, _now(), "replaced by the owner" + (f": {why[:200]}" if why else ""))
+    review(st, home)
+    _save(home, st)
+    _audit(home, "replaced", by, {"worker": w["id"], "why": why[:200]})
+    return _living(st, role) or {}
+
+
+def extend(home: Path, task_id: str, hours: int, by: str) -> dict[str, Any]:
+    """The owner moves a task's deadline; an expired task is reopened for the manager."""
+    _owner_only(by)
+    hours = int(hours)
+    if not 1 <= hours <= 24 * 90:
+        raise ValueError("hours must be between 1 and 2160")
+    st = refresh(home)
+    t = next((t for t in st["tasks"] if t["id"] == task_id), None)
+    if t is None:
+        raise KeyError(f"no task {task_id}")
+    if t["status"] not in OPEN | {"expired"}:
+        raise ValueError(f"task {task_id} is {t['status']}; only open or expired tasks move")
+    t["deadline"] = (dt.datetime.now(dt.UTC) + dt.timedelta(hours=hours)
+                     ).isoformat(timespec="seconds")
+    if t["status"] == "expired":
+        t.update(status="queued", finished="", result="", manager={})
+    review(st, home)
+    _event(st, "extended", _living(st, t["role"]), f"deadline moved by you: {t['objective'][:120]}",
+           task=task_id)
+    _save(home, st)
+    _audit(home, "extended", by, {"task": task_id, "deadline": t["deadline"]})
+    return t
+
+
+def record(worker: dict[str, Any], cost_usd: float = 0.0) -> dict[str, Any]:
+    """Its score sheet, from checked outcomes only: experience is 10 per delivered and
+    checked task; reliability its checked-work share; reputation that share less 15 per
+    active strike. Nothing an agent says about itself moves these numbers."""
+    stats = worker.get("stats") or {}
+    q = quality(worker)
+    strikes = len(active_strikes(worker))
+    return {"xp": 10 * int(stats.get("delivered", 0)),
+            "delivered": int(stats.get("delivered", 0)), "failed": int(stats.get("failed", 0)),
+            "reliability": q, "strikes": strikes,
+            "reputation": None if q is None else max(0, q - 15 * strikes),
+            "cost_usd": round(cost_usd, 4), "suspended": bool(worker.get("suspended"))}

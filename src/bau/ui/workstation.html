@@ -114,6 +114,17 @@ input{flex:1}input:focus,select:focus{border-color:var(--cyan);outline:none}
 body.fs{padding:10px}
 body.fs #office{min-height:calc(100vh - 230px)}
 @media(max-width:900px){main{grid-template-columns:1fr}#office{min-height:420px}.span{grid-column:auto}#floor{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* The autonomy list (the owner, 2026-12-03): what the manager may approve without him. */
+#autonomy table{width:100%;border-collapse:collapse;font-size:12px}
+#autonomy th{color:var(--dim);font-weight:normal;text-align:left;font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:4px}
+#autonomy td{border-top:1px solid var(--line);padding:5px 4px;vertical-align:middle}
+#autonomy input,#autonomy select{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;font:inherit;font-size:12px;padding:4px;width:100%}
+#autonomy input.n{width:5.5em}
+#autonomy tr.protected td:first-child{color:var(--amber)}
+#autonomy .PRE_APPROVED{color:var(--green)}#autonomy .FORBIDDEN{color:var(--red)}
+.record{color:var(--dim);font-size:11px;margin-top:4px}.record b{color:var(--ink)}
+.console{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}.console .chip{padding:3px 8px;font-size:10px}
+.badge.suspended{color:var(--red);border-color:var(--red)}
 </style>
 </head>
 <body>
@@ -153,6 +164,12 @@ body.fs #office{min-height:calc(100vh - 230px)}
     <h2 id="l-h">Lineage · death and succession</h2>
     <div class="note">A worker at zero health retires. The next generation inherits the open work and a brief from the logs. Nothing is deleted.</div>
     <div id="tombstones"></div>
+  </section>
+  <section class="panel span" id="autonomy" aria-labelledby="au-h">
+    <h2 id="au-h">Autonomy list · what the manager approves without you</h2>
+    <p class="why" id="au-note"></p>
+    <div style="overflow-x:auto"><table><thead><tr><th>Work</th><th>Setting</th><th>A day</th><th>Quality %</th><th>Deadline h</th><th>Agents</th><th></th></tr></thead><tbody id="au-rows"></tbody></table></div>
+    <div id="au-msg" role="status" aria-live="polite"></div>
   </section>
   <section class="panel span" aria-labelledby="a-h">
     <h2 id="a-h">Assign work</h2>
@@ -296,6 +313,21 @@ function render(s) {
     const task = s.tasks.find(t => t.role === w.role);
     meta.appendChild(el("div", "doing", task ? task.objective : "waiting for work"));
     if (w.inherited && w.inherited.from) { const b = el("span", "badge", "from " + w.inherited.from + " · " + (w.inherited.tasks || 0) + " inherited"); meta.appendChild(b); }
+    const r = w.record || {};
+    const rec = el("div", "record");
+    rec.appendChild(document.createTextNode("xp ")); rec.appendChild(el("b", null, r.xp || 0));
+    rec.appendChild(document.createTextNode(" · reliability ")); rec.appendChild(el("b", null, r.reliability == null ? "—" : r.reliability + "%"));
+    rec.appendChild(document.createTextNode(" · reputation ")); rec.appendChild(el("b", null, r.reputation == null ? "—" : r.reputation));
+    rec.appendChild(document.createTextNode(" · strikes ")); rec.appendChild(el("b", null, (r.strikes || 0) + "/3"));
+    rec.appendChild(document.createTextNode(" · cost $" + (r.cost_usd || 0)));
+    meta.appendChild(rec);
+    if (w.suspended && w.suspended.at) meta.appendChild(el("span", "badge suspended", "suspended: " + (w.suspended.why || "by you")));
+    const con = el("div", "console");
+    const act = (label, action, ask) => { const b = el("button", "chip", label); b.type = "button"; b.onclick = () => admin({ action, role: w.role }, ask); con.appendChild(b); };
+    if (w.suspended && w.suspended.at) act("RESTORE", "restore"); else act("SUSPEND", "suspend", "Why suspend " + w.name + "?");
+    if (!(w.suspended && w.suspended.at) && r.strikes) act("CLEAR STRIKES", "restore");
+    act("REPLACE", "replace", "Retire " + w.name + " now? A successor takes her open tasks. Why?");
+    meta.appendChild(con);
     card.appendChild(meta); desks.appendChild(card);
   }
   const role = $("role"), old = role.value; role.textContent = "";
@@ -308,7 +340,8 @@ function render(s) {
     const row = el("div", "task"), grow = el("div", "grow");
     grow.appendChild(el("div", "obj", t.objective));
     const why = t.manager && t.manager.reason ? t.manager.reason : "waiting for the productivity manager";
-    grow.appendChild(el("div", "why", t.role + " · " + why));
+    grow.appendChild(el("div", "why", t.role + " · " + why + (t.deadline ? " · due " + new Date(t.deadline).toLocaleString() : "")));
+    if (t.deadline) { const b = el("button", "chip", "EXTEND"); b.type = "button"; b.onclick = () => { const h = prompt("Move the deadline to how many hours from now?", "24"); if (h) admin({ action: "extend", task: t.id, hours: parseInt(h, 10) }); }; grow.appendChild(b); }
     row.appendChild(grow); row.appendChild(el("div", "state " + t.state, t.state)); tasks.appendChild(row);
   }
   const tombs = $("tombstones"); tombs.textContent = "";
@@ -467,6 +500,40 @@ document.addEventListener("fullscreenchange", () => {
   const on = !!document.fullscreenElement;
   document.body.classList.toggle("fs", on); $("full").textContent = on ? "EXIT FULL SCREEN" : "FULL SCREEN";
 });
+// ---- the owner's console and the autonomy list (both act as the owner, behind his key)
+async function admin(body, ask) {
+  if (ask) { const why = prompt(ask, ""); if (why === null) return; body.why = why; }
+  try { const r = await apiJson("/api/workstation/admin", body); say(r.error ? r.error : "Done: " + r.done, r.error ? "bad" : "good"); load(); }
+  catch (e) { say(e.message, "bad"); }
+}
+function auRow(r) {
+  const tr = el("tr", r.group === "protected" ? "protected" : ""), cell = (n) => { const td = el("td"); td.appendChild(n); tr.appendChild(td); return n; };
+  cell(el("span", null, r.name + (r.group === "protected" ? " · protected" : "")));
+  const mode = cell(el("select")); mode.className = r.mode; mode.setAttribute("aria-label", r.name + " setting");
+  for (const m of r.modes) mode.appendChild(new Option(m.replace("_", " "), m));
+  mode.value = r.mode; mode.onchange = () => { mode.className = mode.value; };
+  const num = (v, label) => { const i = cell(el("input", "n")); i.type = "number"; i.min = "0"; i.value = v == null ? "" : v; i.placeholder = "—"; i.setAttribute("aria-label", r.name + " " + label); return i; };
+  const pre = r.modes.includes("PRE_APPROVED");
+  const day = num(r.daily_limit, "a day"), q = num(r.min_quality, "quality"), dl = num(r.deadline_hours, "deadline hours");
+  const ag = cell(el("input")); ag.value = (r.agents || []).join(", "); ag.placeholder = "all"; ag.setAttribute("aria-label", r.name + " agents");
+  if (!pre) { day.disabled = q.disabled = ag.disabled = true; }
+  const save = cell(el("button", "chip", "SAVE")); save.type = "button";
+  save.onclick = async () => {
+    const body = { category: r.id, mode: mode.value, deadline_hours: dl.value === "" ? null : dl.value };
+    if (pre) Object.assign(body, { daily_limit: day.value === "" ? null : day.value, min_quality: q.value === "" ? null : q.value, agents: ag.value });
+    try { const x = await apiJson("/api/autonomy", body); $("au-msg").textContent = x.error ? x.error : r.name + ": saved."; $("au-msg").className = x.error ? "bad" : "good"; if (!x.error) { renderAutonomy(x); load(); } }
+    catch (e) { $("au-msg").textContent = e.message; $("au-msg").className = "bad"; }
+  };
+  return tr;
+}
+function renderAutonomy(a) {
+  $("au-note").textContent = a.note + " Protected rows can only be ASK ME or FORBIDDEN; money out still needs your signed approval on the laptop.";
+  const body = $("au-rows"); body.textContent = "";
+  for (const r of a.rows) body.appendChild(auRow(r));
+}
+async function loadAutonomy() {
+  try { renderAutonomy(await apiJson("/api/autonomy")); } catch (e) { $("au-msg").textContent = e.message; $("au-msg").className = "bad"; }
+}
 async function load() {
   try { render(await apiJson("/api/workstation")); }
   catch (e) { $("msg").textContent = e.message; $("msg").className = "bad"; }
@@ -484,7 +551,7 @@ $("assign").onsubmit = async (ev) => {
   try { const t = await apiJson("/api/workstation/assign", { role: $("role").value, objective }); $("objective").value = ""; $("msg").textContent = t.manager && t.manager.approved ? "Productivity manager approved it. It will run on the next shift." : "Held: " + (t.manager ? t.manager.reason : "the manager did not approve it"); $("msg").className = t.manager && t.manager.approved ? "good" : "bad"; load(); }
   catch (e) { $("msg").textContent = e.message; $("msg").className = "bad"; }
 };
-load(); setInterval(() => { if (!document.hidden) load(); }, 4000);   // during a shift too: she walks to her desk
+load(); loadAutonomy(); setInterval(() => { if (!document.hidden) load(); }, 4000);   // during a shift too: she walks to her desk
 loadWaiting(); setInterval(() => { if (!document.hidden) loadWaiting(); }, 15000);
 </script>
 </body>

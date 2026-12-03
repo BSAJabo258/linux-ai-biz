@@ -288,6 +288,8 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
                 self._json(200, assistant.activity.since(since))
             elif path == "/api/workstation":
                 self._json(200, screen.workstation_view(assistant))
+            elif path == "/api/autonomy":
+                self._json(200, screen.autonomy_view(assistant))
             elif path == "/api/godseye/world":
                 self._json(200, screen.godseye_world())
             elif path == "/api/toolbox":
@@ -441,6 +443,10 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
                 self._json(200, screen.workstation_assign(
                     assistant, str(data.get("role", "")), str(data.get("objective", "")),
                     str(data.get("kind", ""))))
+            elif self.path == "/api/autonomy":
+                self._json(200, screen.autonomy_set(assistant, data))
+            elif self.path == "/api/workstation/admin":
+                self._json(200, screen.workstation_admin(assistant, data))
             elif self.path == "/api/ws/stage":
                 with lock:
                     self._json(200, screen.stage_write(

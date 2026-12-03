@@ -142,6 +142,52 @@ def workstation_assign(asst: Any, role: str, objective: str, kind: str = "") -> 
     return t
 
 
+def autonomy_view(asst: Any) -> dict[str, Any]:
+    from .. import autonomy
+    return autonomy.view(asst.home)
+
+
+def autonomy_set(asst: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """The owner changes one row of the autonomy list from the page (his key, his login)."""
+    from .. import autonomy
+    from .. import workstation as W
+    fields = {k: data[k] for k in ("daily_limit", "min_quality", "agents", "deadline_hours")
+              if k in data}
+    try:
+        rule = autonomy.set_rule(asst.home, str(data.get("category", "")), asst.owner,
+                                 mode=str(data.get("mode") or "") or None, audit=asst.audit,
+                                 **fields)
+        W.refresh(asst.home)                # held or pre-approved work follows the new list
+    except (KeyError, ValueError, PermissionError) as e:
+        return {"error": str(e).strip("'\"")[:300]}
+    asst.activity.emit("workstation", "done", f"Autonomy list: {data.get('category')} set")
+    return {"rule": rule, **autonomy.view(asst.home)}
+
+
+def workstation_admin(asst: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """The owner's console: suspend, restore, replace a worker; extend a task's deadline."""
+    from .. import workstation as W
+    act, role, why = str(data.get("action", "")), str(data.get("role", "")), \
+        str(data.get("why", ""))
+    try:
+        if act == "suspend":
+            out = W.suspend(asst.home, role, asst.owner, why)
+        elif act == "restore":
+            out = W.restore(asst.home, role, asst.owner)
+        elif act == "replace":
+            out = W.replace(asst.home, role, asst.owner, why)
+        elif act == "extend":
+            out = W.extend(asst.home, str(data.get("task", "")), int(data.get("hours", 0)),
+                           asst.owner)
+        else:
+            return {"error": "action must be suspend, restore, replace or extend"}
+    except (KeyError, ValueError, TypeError, PermissionError) as e:
+        return {"error": str(e).strip("'\"")[:300]}
+    asst.activity.emit("workstation", "done", f"Console: {act} {role or data.get('task')}")
+    return {"done": act, "result": {k: out.get(k) for k in ("id", "name", "role", "status",
+                                                             "deadline") if k in out}}
+
+
 def workstation_shift(asst: Any, max_tasks: int = 1) -> dict[str, Any]:
     from .. import workstation as W
     asst.activity.emit("workstation", "start", "Productivity manager starting a shift")

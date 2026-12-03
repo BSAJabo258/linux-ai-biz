@@ -99,11 +99,17 @@ def _set_health(home, n):
     W._save(home, st)
 
 
+def down(role, objective, mission_id, job):
+    """Fails because of something outside the worker: health drops, but no strike."""
+    return SimpleNamespace(status="FAILED", final_text="connection refused", steps=1,
+                           cost_usd=0.0, injection_flags=0, tool_calls=[], evidence=[])
+
+
 def test_a_worker_that_keeps_failing_dies_and_its_successor_inherits(home):
     approve(home)
     for _ in range(3):
         W.assign(home, "helper", "draft a caption", "human:owner", kind="draft")
-        W.run_shift(home, runner=bad)
+        W.run_shift(home, runner=down)
     assert helper(W.refresh(home))["health"] == 25          # 3 failed jobs at -25 each
     _set_health(home, 10)
     t = W.assign(home, "helper", "draft one more caption", "human:owner", kind="draft")
