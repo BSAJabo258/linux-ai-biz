@@ -9,7 +9,7 @@ import yaml
 from bau import money
 
 ALL_UP = {"pictures_running": True, "pictures_installed": True, "autopilot_timer": True,
-          "fanvue_keys": True, "face_ready": True}
+          "fanvue_keys": True, "face_ready": True, "pictures_laptop": False}
 
 
 def probe(**over):

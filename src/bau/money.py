@@ -27,6 +27,9 @@ def _probe(what: str) -> Any:
         return setup_steps._answers("http://127.0.0.1:8188/system_stats")
     if what == "pictures_installed":
         return setup_steps.pictures_installed()
+    if what == "pictures_laptop":
+        from .media import sdcpp
+        return sdcpp.ready()
     if what == "autopilot_timer":
         return bool(setup_steps._probe("autopilot"))
     if what == "face_ready":
@@ -76,9 +79,10 @@ def links(home: Path, probe: Probe | None = None) -> list[dict[str, Any]]:
     add("boss model (writes captions, runs the agents)", ok, found,
         "approve a local model after its benchmark, then: bau team set --boss MODEL (docs/TEAM.md)")
     running = bool(probe("pictures_running"))
-    add("pictures (ComfyUI on this computer)", running,
-        "running" if running else ("installed, not running" if probe("pictures_installed")
-                                   else "not set up"),
+    laptop = not running and bool(probe("pictures_laptop"))   # starts for each picture
+    add("pictures (ComfyUI on this computer)", running or laptop,
+        "running" if running else "ready on the processor (starts for each picture)" if laptop
+        else ("installed, not running" if probe("pictures_installed") else "not set up"),
         "sudo systemctl start bau-pictures.service" if probe("pictures_installed")
         else "press Accept on the 'Set up pictures on this computer' card in Jarvis")
     if prof_path is not None:

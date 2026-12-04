@@ -30,7 +30,8 @@ class Box:
         self.facts = {"nvidia": nvidia, "driver": driver, "pictures": pictures,
                       "search": search, "update": update, "autopilot": autopilot,
                       "room": False, "explicit": False, "video": False,
-                      "pictures_installed": pictures, "pictures_running": pictures}
+                      "pictures_installed": pictures, "pictures_running": pictures,
+                      "pictures_cpu": False}
         self.opened = []
 
     def probe(self, what):
@@ -139,7 +140,8 @@ def test_without_a_screen_the_card_says_do_it_at_the_desktop(box, monkeypatch):
 
 def test_the_shipped_setup_scripts_are_the_installers_own():
     root = Path(__file__).resolve().parents[1]
-    for name in ("bau-pictures-setup.sh", "bau-search-setup.sh", "bau-video-setup.sh"):
+    for name in ("bau-pictures-setup.sh", "bau-search-setup.sh", "bau-video-setup.sh",
+                 "bau-pictures-cpu-setup.sh"):
         assert (root / "src/bau/data/setup" / name).read_text() == \
             (root / "installer" / name).read_text()
         assert S.script(name).exists()
@@ -435,3 +437,16 @@ def test_pictures_installed_but_stopped_get_a_start_card(tmp_path):
     S.run("pictures_start", b.home, probe=b.probe, terminal=b.terminal, owner="human:owner")
     assert b.opened[-1][1] == "sudo systemctl start bau-pictures.service"
     assert "pictures_start" not in ids(Box(tmp_path / "x", driver=False, pictures=True))
+
+
+def test_without_an_nvidia_card_the_processor_pictures_card_shows(tmp_path):
+    # The owner's laptop (Intel graphics only, 2026-12-03): pictures on the processor instead.
+    laptop = Box(tmp_path / "a", nvidia=False)
+    assert "pictures_cpu" in ids(laptop) and "pictures" not in ids(laptop)
+    S.run("pictures_cpu", laptop.home, probe=laptop.probe, terminal=laptop.terminal,
+          owner="human:owner")
+    assert laptop.opened[-1][1].startswith("sudo bash ")
+    assert laptop.opened[-1][1].endswith("bau-pictures-cpu-setup.sh")
+    laptop.facts["pictures_cpu"] = True                         # installed: the card goes
+    assert "pictures_cpu" not in ids(laptop)
+    assert "pictures_cpu" not in ids(Box(tmp_path / "b", nvidia=True, driver=True))

@@ -41,6 +41,52 @@ It takes a while and ends with **Local pictures are running on 127.0.0.1:8188**.
 by itself at every boot, and only this computer can reach it. It refuses to run on the live
 stick, because there it would be gone at the next restart.
 
+## On the laptop: pictures without a graphics card (2026-12-03)
+
+The laptop has no NVIDIA card, so ComfyUI cannot draw there. Instead the processor draws,
+with stable-diffusion.cpp (free, MIT licence), the same SDXL model shrunk to 8 bits, a 4-step
+speed-up (SDXL-Lightning) and a small fast decoder (TAESD-XL).
+
+Measured on your laptop on 2026-12-03, one 768×768 picture with Jarvis's chat model still
+running:
+
+| How | Time | Memory |
+|---|---|---|
+| this setup | 6 min 26 s | 3.7 GB |
+| with the full decoder | 12 min 7 s | 3.7 GB |
+| on the Intel graphics chip | failed: the chat model holds its memory | |
+
+**It switches itself on and off** (your ask): the picture program starts for one picture and
+closes when the picture is saved, so its memory goes straight back to the chat model. Nothing
+stays running between pictures and nothing listens on the network.
+
+Every picture still gets the same checks: nothing about minors, the age check before it is
+kept, the picture record and the audit row. This engine draws safe-for-work pictures (levels
+0 and 1) only, and **without the face lock** for now.
+
+Set it up once, in a terminal (or press Accept on the **Set up pictures on the processor**
+card in Jarvis):
+
+```bash
+sudo bash /opt/bau-payload/bau-pictures-cpu-setup.sh
+```
+
+It builds the program (about 15 minutes), downloads and checks about 9 GB, converts the model
+and sets up the age check. When ComfyUI answers (the desktop), BAU uses ComfyUI; otherwise it
+uses this. `bau money` shows the pictures link as "ready on the processor".
+
+**The age check throws many of these pictures away.** Three real pictures on 2026-12-03 scored
+0.13, 0.10 and 0.101 "under 20" (the limit is 0.10). The last went through BAU's own code end
+to end with her real profile prompt (25 years old): drawn in 410 s, the age check ran on the
+laptop, the picture was moved to `artifacts/rejected` and the audit chain says
+`media.rejected`. Nothing young-looking is kept, but most pictures may be lost.
+
+One reason: the 4-step speed-up needs "cfg 1", and at cfg 1 stable-diffusion.cpp does not use
+the negative prompt at all (`src/api/generation_program.cpp`, line 314, at the pinned commit).
+So BAU's "child, young-looking, ..." negative has no effect on this engine; only the prompt
+check and the age check protect it. Raising cfg (which brings the negative back) or adding
+older-looking details to her profile are not tried yet.
+
 ## Make pictures
 
 ```bash

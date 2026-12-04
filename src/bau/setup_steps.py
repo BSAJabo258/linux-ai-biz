@@ -53,6 +53,12 @@ STEPS = (
     Step("pictures", "Set up pictures on this computer",
          "ComfyUI and the picture model (about 10 GB download, once). A terminal opens; type "
          "your password."),
+    Step("pictures_cpu", "Set up pictures on the processor",
+         "This computer has no NVIDIA card, so pictures are drawn by the processor: about 6 "
+         "minutes each, the picture program starting for each picture and closing after it, "
+         "so the chat model keeps its memory. It builds the free program and downloads the "
+         "picture model and the age check (about 9 GB, once, checked file by file). Every "
+         "picture still gets the age check. A terminal opens; type your password."),
     Step("pictures_start", "Start the picture maker",
          "Pictures are set up on this computer but not running, so nothing new can be drawn "
          "or posted. This starts it (no download). A terminal opens; type your password."),
@@ -160,6 +166,9 @@ def _probe(what: str) -> object:
         return _answers("http://127.0.0.1:8188/system_stats")
     if what == "pictures_installed":
         return pictures_installed()
+    if what == "pictures_cpu":
+        from .media import sdcpp
+        return sdcpp.ready()
     if what == "search":
         return _answers("http://127.0.0.1:8888/")
     if what == "autopilot":
@@ -222,6 +231,8 @@ def _done(step: str, home: Path, probe: Probe) -> bool | None:
         return None if not probe("nvidia") else bool(probe("driver"))
     if step == "pictures":
         return None if not (probe("nvidia") and probe("driver")) else bool(probe("pictures"))
+    if step == "pictures_cpu":            # no NVIDIA card: the processor engine (sdcpp.py)
+        return None if probe("nvidia") or probe("pictures") else bool(probe("pictures_cpu"))
     if step == "pictures_start":          # installed, but not answering (money.py's link)
         if not (probe("nvidia") and probe("driver")) or not probe("pictures_installed"):
             return None
@@ -336,6 +347,8 @@ def _command(step: str, home: Path) -> str:
         return "sudo bau-gpu-setup"
     if step == "pictures":
         return f"sudo bash {q(str(script('bau-pictures-setup.sh')))}"
+    if step == "pictures_cpu":
+        return f"sudo bash {q(str(script('bau-pictures-cpu-setup.sh')))}"
     if step == "pictures_start":
         return "sudo systemctl start bau-pictures.service"
     if step == "room":
