@@ -202,8 +202,12 @@ def test_earnings_come_into_the_ledger_once_in_dollars_with_refunds(tmp_path):
 
 
 def test_the_money_tool_reads_fanvue_first_once_connected(tmp_path, monkeypatch):
+    import datetime as dt
+
     from bau.assistant import Assistant
-    fake = FakeFanvue(earnings=[{"data": [{"date": "2026-11-02T10:00:00Z", "gross": 999,
+    # Yesterday: the money tool counts the last 30 days, and a fixed date aged out (2026-12-03).
+    day = (dt.datetime.now(dt.UTC) - dt.timedelta(days=1)).strftime("%Y-%m-%dT10:00:00Z")
+    fake = FakeFanvue(earnings=[{"data": [{"date": day, "gross": 999,
                                            "net": 799, "source": "subscription",
                                            "transactionOrderId": "t1"}],
                                  "nextCursor": None}])
