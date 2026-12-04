@@ -440,6 +440,12 @@ class Assistant:
             "work_hold": Tool("work_hold", "The owner lets held workstation work go on.",
                               _schema({"task": {"type": "string"}}), self.t_work_hold,
                               kind="confirm"),
+            "upgrade_decide": Tool("upgrade_decide", "The owner decides on a proposed upgrade.",
+                                   _schema({"proposal": {"type": "string"},
+                                            "shown": {"type": "string"},
+                                            "decision": {"type": "string"},
+                                            "note": {"type": "string"}}),
+                                   self.t_upgrade_decide, kind="confirm"),
             "fanvue_review": Tool("fanvue_review", "The owner approves a drafted picture.",
                                   _schema({"item": {"type": "string"}}),
                                   self.t_fanvue_approve, kind="confirm")}
@@ -627,6 +633,18 @@ class Assistant:
                  "Use it to find the code behind a behaviour before proposing a change.",
                  _schema({"query": {"type": "string"}, "path": {"type": "string"}},
                          ["query"]), self.t_self_search),
+            Tool("propose_upgrade", "Write or revise an upgrade proposal for the owner: a tool, "
+                 "model, module, skill, quantization or workstation facility. Give kind and "
+                 "every field you know (title, source_url, current_version, proposed_version, "
+                 "licence, purpose, overlap, benefits, architecture, dependencies, resources, "
+                 "storage, security, data_access, cost, implementation, testing, acceptance, "
+                 "failure_handling, rollback; models also model_size, quantization, speed, "
+                 "memory, benchmark; facilities also backend_service, interface, "
+                 "manager_agent, staff_roles, procedures, training, data_events, monitoring). "
+                 "Only facts you read or measured; it says what is still missing. It becomes "
+                 "the owner's card; you can never approve or install it.",
+                 _schema({"fields": {"type": "object"}, "proposal": {"type": "string"}},
+                         ["fields"]), self.t_propose_upgrade, kind="act"),
             Tool("self_propose", "Propose a change to my own code: give every changed file's "
                  "full new text and why. This writes only in a private lab copy, never in the "
                  "live repository. Run self_test next, then self_diff, then ask the owner to "
@@ -1715,11 +1733,31 @@ class Assistant:
                  "Accept: you approve it and it runs on the next shift (RUN SHIFT runs it "
                  "now). Posting, paying or sending still asks you again. Not now: dropped."),
                 _now(), click_only=True)
+        # Upgrade proposals (the owner's rule, 2026-12-03): one card each, bound to the
+        # fingerprint it shows; a revised proposal replaces its card.
+        from . import upgrades
+        now_m = time.monotonic()
+        want = {u["id"]: u for u in upgrades.waiting(self.home)
+                if now_m - self.setup_snoozed.get("upgrade:" + u["id"], -1e9) >= SETUP_SNOOZE_S}
+        for pid, p in list(self.pending.items()):
+            if p.tool == "upgrade_decide" and (p.args.get("proposal") not in want or
+                                               want[p.args["proposal"]]["fingerprint"]
+                                               != p.args.get("shown")):
+                del self.pending[pid]
+        shown = {p.args.get("proposal") for p in self.pending.values()
+                 if p.tool == "upgrade_decide"}
+        for u in want.values():
+            if u["id"] not in shown:
+                pid = "ug_" + secrets.token_hex(4)
+                self.pending[pid] = Pending(
+                    pid, "upgrade_decide", {"proposal": u["id"], "shown": u["fingerprint"]},
+                    upgrades.presentation(u), _now(), form=upgrades.card_form(u),
+                    click_only=True)
         return [p.public() for p in self.pending.values()
                 if p.tool in ("setup_step", "autopilot_answer", "fanvue_review", "fan_reply",
                               "fanvue_drop", "governor_finding", "clip_post", "agent_approve",
                               "service_invoice", "service_deliver", "gig_digest",
-                              "work_review", "work_hold")]
+                              "work_review", "work_hold", "upgrade_decide")]
 
     def t_agent_approve(self, agent: str) -> dict[str, Any]:
         from . import agentfolders as AF
@@ -1730,6 +1768,22 @@ class Assistant:
         from . import workstation as W
         W.mark_seen(self.home, task, self.owner, True)
         return {"done": True, "said": "Filed as good."}
+
+    def t_propose_upgrade(self, fields: dict[str, Any], proposal: str = "") -> dict[str, Any]:
+        from . import upgrades
+        if not isinstance(fields, dict):
+            raise ValueError("fields must be an object")
+        p = upgrades.propose(self.home, fields, "jarvis", proposal or None)
+        return {"proposal": p["id"], "status": p["status"], "missing": p["problems"],
+                "next": "the owner's card shows it" if not p["problems"] else
+                        "fill in what is missing with propose_upgrade and the proposal id"}
+
+    def t_upgrade_decide(self, proposal: str, shown: str, decision: str,
+                         note: str = "") -> dict[str, Any]:
+        from . import upgrades
+        p = upgrades.decide(self.home, proposal, decision, self.owner, shown, note)
+        return {"done": True, "said": f"{p['presentation'].get('title', proposal)}: "
+                                      f"{p['status'].replace('_', ' ')}."}
 
     def t_work_hold(self, task: str) -> dict[str, Any]:
         from . import workstation as W
@@ -1956,6 +2010,8 @@ class Assistant:
         if not approve and p.tool == "fanvue_drop":          # Not now: skipped this week
             from . import drops
             drops.skip(self.home, p.args["drop"], by)
+        if not approve and p.tool == "upgrade_decide":       # Not now: asked again later
+            self.setup_snoozed["upgrade:" + p.args["proposal"]] = time.monotonic()
         if not approve and p.tool == "work_hold":            # Not now on held work = dropped
             from . import workstation as W
             try:
@@ -2007,6 +2063,20 @@ class Assistant:
                 f[key] = {"error": f"{type(e).__name__}: {e}"[:200]}
         from . import update
         f["update"] = update.last(update.STATE)     # read at call time (tests point it away)
+        try:                                         # the Upgrade Center: waiting, and what changed
+            from . import upgrades
+            week = (dt.datetime.now(dt.UTC) - dt.timedelta(days=7)).isoformat()
+            ups = upgrades.all_(self.home)
+            f["upgrades"] = {
+                "waiting_for_you": [u["presentation"].get("title", u["id"])
+                                    for u in upgrades.waiting(self.home)],
+                "changed_this_week": [{"title": u["presentation"].get("title", u["id"]),
+                                       "status": u["status"]}
+                                      for u in ups if u.get("updated", "") >= week
+                                      and u["status"] in ("installed", "integrated", "active",
+                                                          "failed", "disabled")]}
+        except Exception as e:  # noqa: BLE001 - one broken source must not silence it
+            f["upgrades"] = {"error": f"{type(e).__name__}: {e}"[:200]}
         try:                                         # God's Eye: sky, big quakes, brand safety
             from .spatial import world_now
             f["world"] = world_now(self.home)

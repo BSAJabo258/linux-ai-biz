@@ -1355,6 +1355,32 @@ def _passphrase(name: str) -> str:
         raise KeyFileError("no passphrase given, so nothing was imported") from None
 
 
+def cmd_upgrades(a):
+    from . import upgrades as U
+    try:
+        if a.up_cmd == "list":
+            _out([{"id": p["id"], "kind": p["kind"], "status": p["status"],
+                   "title": p["presentation"].get("title", ""), "missing": len(p["problems"]),
+                   "fingerprint": p["fingerprint"][:12]} for p in U.all_(None)])
+        elif a.up_cmd == "show":
+            print(U.presentation(U.load(U.bau_home(), a.proposal)))
+        elif a.up_cmd == "decide":
+            p = U.load(U.bau_home(), a.proposal)
+            if not p["fingerprint"].startswith(a.fingerprint) or len(a.fingerprint) < 12:
+                raise PermissionError("give the first 12 characters of the fingerprint "
+                                      "`bau upgrades show` printed: it proves what you read")
+            p = U.decide(None, a.proposal, a.decision, _human(), p["fingerprint"], a.note or "")
+            _out({"id": p["id"], "status": p["status"]})
+        elif a.up_cmd == "record":
+            p = U.record(None, a.proposal, a.stage, a.result == "passed", a.evidence,
+                         _human())
+            _out({"id": p["id"], "status": p["status"]})
+    except (KeyError, ValueError, PermissionError) as e:
+        print(f"upgrades: {str(e).strip(chr(39))}", file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
 def cmd_keys(a):
     from . import keys as K
     etc = Path(a.etc) if a.etc else K.ETC
@@ -3164,6 +3190,25 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("names", nargs="+")
     x.add_argument("--etc", help=argparse.SUPPRESS)
     s.set_defaults(fn=cmd_keys)
+
+    s = sub.add_parser("upgrades", help="the Upgrade Center: Jarvis proposes, you decide each "
+                       "stage (docs/UPGRADES.md)")
+    w = s.add_subparsers(dest="up_cmd", required=True)
+    w.add_parser("list", help="every proposal and its status")
+    x = w.add_parser("show", help="one proposal's full presentation and fingerprint")
+    x.add_argument("proposal")
+    x = w.add_parser("decide", help="you: approve, reject, request changes, defer or disable")
+    x.add_argument("proposal")
+    x.add_argument("decision", choices=["approve", "reject", "changes", "defer", "disable"])
+    x.add_argument("--fingerprint", required=True,
+                   help="the first 12 characters `bau upgrades show` printed")
+    x.add_argument("--note")
+    x = w.add_parser("record", help="you: what really happened at an approved stage")
+    x.add_argument("proposal")
+    x.add_argument("stage", choices=["install", "integrate", "activate"])
+    x.add_argument("result", choices=["passed", "failed"])
+    x.add_argument("--evidence", required=True, help="test output, commit or benchmark")
+    s.set_defaults(fn=cmd_upgrades)
 
     s = sub.add_parser("pack", help="the BAU Pack: models and keys from a USB stick "
                                     "(docs/PACK.md)")
