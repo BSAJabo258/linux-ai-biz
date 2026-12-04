@@ -198,15 +198,49 @@ def _probe(what: str) -> object:
     raise ValueError(what)
 
 
+def _screen(run: Callable[..., object] = subprocess.run) -> dict[str, str] | None:
+    """Where a window can open. Jarvis as a service has no DISPLAY of its own (the owner's
+    laptop, 2026-12-03: every password card said "no screen", again and again), but the
+    owner may be signed in at this computer's own screen as the same account. Only that: an
+    active, local (not remote) X11 session of this very user, read from loginctl."""
+    if os.environ.get("DISPLAY"):
+        return {}
+    import getpass
+    me = getpass.getuser()
+    try:
+        out = run(["loginctl", "list-sessions", "--no-legend"], capture_output=True,
+                  text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in out.splitlines():
+        sid = line.split()[0] if line.split() else ""
+        try:
+            got = run(["loginctl", "show-session", sid, "-p", "Name", "-p", "Type", "-p",
+                       "Active", "-p", "Remote", "-p", "Display"], capture_output=True,
+                      text=True, timeout=10).stdout
+        except (OSError, subprocess.SubprocessError):
+            continue
+        f = dict(x.split("=", 1) for x in got.splitlines() if "=" in x)
+        if (f.get("Name") == me and f.get("Type") == "x11" and f.get("Active") == "yes"
+                and f.get("Remote") == "no" and f.get("Display", "").startswith(":")):
+            env = {"DISPLAY": f["Display"]}
+            auth = Path.home() / ".Xauthority"
+            if auth.is_file():
+                env["XAUTHORITY"] = str(auth)
+            return env
+    return None
+
+
 def _terminal(title: str, command: str) -> bool:
     """A terminal window on the owner's screen running the command; False without one."""
     term = shutil.which("xfce4-terminal")
-    if not term or not os.environ.get("DISPLAY"):
+    screen = _screen()
+    if not term or screen is None:
         return False
     wrapped = (f"{command}; echo; read -r -p 'Done. Press Enter to close this window. ' _")
     subprocess.Popen([term, "--title", title, "-x", "bash", "-c", wrapped],
                      start_new_session=True, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL)
+                     stderr=subprocess.DEVNULL, env={**os.environ, **screen})
     return True
 
 
@@ -621,7 +655,9 @@ def run(step: str, home: Path, probe: Probe | None = None,
         return connect_in_jarvis("fanvue", home, owner)
     cmd = _command(step, home)
     if not (terminal or _terminal)(f"BAU setup: {BY_ID[step].title}", cmd):
-        return {"error": ("No screen here to open a terminal on. Do this at the desktop, "
-                          f"in a terminal: {cmd}")}
-    return {"started": True, "said": "A terminal window opened. Follow it there; this card "
-                                     "goes away once the step is done."}
+        return {"error": ("No screen here to open a terminal on (nobody is signed in at this "
+                          "computer's own screen). Sign in there, or type this in a terminal "
+                          f"on it: {cmd}")}
+    return {"started": True, "said": "A terminal window opened on this computer's screen. "
+                                     "Follow it there; this card goes away once the step is "
+                                     "done."}
