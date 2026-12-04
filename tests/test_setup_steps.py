@@ -128,14 +128,56 @@ def test_accept_opens_a_terminal_for_password_steps(box):
     assert "sudo bash" in box.opened[-1][1] and "bau-search-setup.sh" in box.opened[-1][1]
 
 
-def test_without_a_screen_the_card_says_do_it_at_the_desktop(box, monkeypatch):
+def test_without_a_screen_the_card_says_where_to_type_it(box, monkeypatch):
     """Jarvis for good is a service with no screen, and the laptop's tunnel key has no shell:
-    a password step is done at the desktop's own terminal."""
+    with nobody signed in at the computer's own screen, the card gives the exact command."""
     monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.setattr(S, "_screen", lambda: None)
     out = S.run("nvidia", box.home, probe=box.probe)
     cmd = S._command("nvidia", box.home)
-    assert out["error"].endswith(f"Do this at the desktop, in a terminal: {cmd}")
-    assert "sudo bau-gpu-setup" in cmd and "laptop" not in out["error"]
+    assert out["error"].endswith(f"type this in a terminal on it: {cmd}")
+    assert "sudo bau-gpu-setup" in cmd
+
+
+class Sessions:
+    """Plays loginctl: list-sessions, then show-session per id."""
+
+    def __init__(self, **sessions):
+        self.sessions, self.calls = sessions, []
+
+    def __call__(self, cmd, **kw):
+        import subprocess
+        self.calls.append(cmd)
+        if cmd[1] == "list-sessions":
+            out = "".join(f"{sid} 1000 x seat0 1 user - no -\n" for sid in self.sessions)
+        else:
+            out = "".join(f"{k}={v}\n" for k, v in self.sessions[cmd[2]].items())
+        return subprocess.CompletedProcess(cmd, 0, out, "")
+
+
+def test_a_service_opens_the_window_on_the_owners_own_screen(monkeypatch):
+    # The owner's laptop, 2026-12-03: Jarvis runs as a service (no DISPLAY) while he is
+    # signed in at its screen as the same account; every password card said "no screen".
+    import getpass
+    monkeypatch.delenv("DISPLAY", raising=False)
+    me = getpass.getuser()
+    own = {"Name": me, "Type": "x11", "Active": "yes", "Remote": "no", "Display": ":0"}
+    assert S._screen(Sessions(**{"2": own}))["DISPLAY"] == ":0"
+
+
+@pytest.mark.parametrize("change", [{"Name": "someone-else"}, {"Remote": "yes"},
+                                    {"Active": "no"}, {"Type": "tty"}, {"Display": ""}])
+def test_never_another_users_remote_or_idle_screen(monkeypatch, change):
+    import getpass
+    monkeypatch.delenv("DISPLAY", raising=False)
+    own = {"Name": getpass.getuser(), "Type": "x11", "Active": "yes", "Remote": "no",
+           "Display": ":0"}
+    assert S._screen(Sessions(**{"2": {**own, **change}})) is None
+
+
+def test_a_screen_of_its_own_is_used_as_it_is(monkeypatch):
+    monkeypatch.setenv("DISPLAY", ":1")
+    assert S._screen(Sessions()) == {}
 
 
 def test_the_shipped_setup_scripts_are_the_installers_own():
