@@ -1647,6 +1647,23 @@ def cmd_agents(a):
     return EXIT_OK
 
 
+def cmd_selflab(a):
+    from . import selfmod as S
+    try:
+        if a.path:
+            _out(S.set_repo(a.path, _human(), audit=AuditLog()))
+        else:
+            r = S.repo()
+            _out({"repo": str(r) if r else None,
+                  "uses": str(S.SelfLab().root),
+                  "note": None if r else "not set: Jarvis works on the installed copy, which "
+                  "cannot open pull requests; set it with `bau selflab repo PATH`"})
+    except (S.SelfModError, PermissionError) as e:
+        print(f"selflab: {e}", file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
 def cmd_workstation(a):
     from . import autonomy
     from . import workstation as W
@@ -3153,6 +3170,13 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("--needs", action="append", metavar="TOOL",
                    help="a tool the job cannot be done without (repeat)")
     s.set_defaults(fn=cmd_agents)
+
+    s = sub.add_parser("selflab", help="which code Jarvis's self lab works on "
+                       "(docs/SELF-MODIFICATION.md)")
+    w = s.add_subparsers(dest="selflab_cmd", required=True)
+    x = w.add_parser("repo", help="show it, or you: point it at your git checkout")
+    x.add_argument("path", nargs="?")
+    s.set_defaults(fn=cmd_selflab)
 
     s = sub.add_parser("workstation", help="the AI workstation: workers, strikes, deadlines and "
                        "your autonomy list (docs/WORKSTATION.md)")

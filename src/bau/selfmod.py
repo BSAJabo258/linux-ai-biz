@@ -126,6 +126,45 @@ def _changeable(rel: str) -> str:
     return raw
 
 
+def _repo_file(home: Path | None) -> Path:
+    from .home import bau_home
+    return (home or bau_home()) / "config" / "selflab.yaml"
+
+
+def repo(home: Path | None = None) -> Path | None:
+    """The git checkout the owner pointed the lab at (`bau selflab repo PATH`), if it is
+    still one; else None, and the lab uses the installed code it runs from."""
+    import yaml
+    try:
+        raw = (yaml.safe_load(_repo_file(home).read_text()) or {}).get("repo")
+    except (OSError, ValueError, AttributeError):
+        return None
+    p = Path(str(raw or ""))
+    return p if p.is_absolute() and (p / ".git").exists() and \
+        (p / "src" / "bau" / "__init__.py").is_file() else None
+
+
+def set_repo(path: str, by: str, home: Path | None = None,
+             audit: AuditLog | None = None) -> dict[str, Any]:
+    """The owner's choice (2026-12-06): Jarvis's self lab reads, tests, applies and opens
+    pull requests from this git checkout instead of the installed copy."""
+    import yaml
+
+    from .home import bau_home
+    if not str(by).startswith("human:"):
+        raise PermissionError("only the owner chooses which code Jarvis works on")
+    p = Path(path).expanduser().resolve()
+    if not (p / ".git").exists() or not (p / "src" / "bau" / "__init__.py").is_file():
+        raise SelfModError(f"{p} is not a git checkout of BAU (needs .git and src/bau)")
+    f = _repo_file(home)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(yaml.safe_dump({"repo": str(p), "set_by": by,
+                                 "set_at": datetime.now(UTC).isoformat(timespec="seconds")}))
+    (audit or AuditLog((home or bau_home()) / "audit" / "chain.jsonl")).append(
+        "selfmod.repo_set", by, {"repo": str(p)})
+    return {"repo": str(p), "next": "restart Jarvis so his self lab uses it"}
+
+
 class SelfLab:
     def __init__(self, root: Path | None = None, home: Path | None = None,
                  audit: AuditLog | None = None,
@@ -133,7 +172,7 @@ class SelfLab:
                                   subprocess.CompletedProcess] | None = None,
                  cmd: Callable[[list[str], Path], subprocess.CompletedProcess] | None = None):
         from .home import bau_home
-        self.root = (root or Path(__file__).resolve().parents[2]).resolve()
+        self.root = (root or repo(home) or Path(__file__).resolve().parents[2]).resolve()
         self.home = (home or bau_home()) / "selflab"
         self.audit = audit or AuditLog((home or bau_home()) / "audit" / "chain.jsonl")
         self.runner = runner or self._run

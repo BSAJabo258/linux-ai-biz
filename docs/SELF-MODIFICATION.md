@@ -38,8 +38,17 @@ write the repository, install a package, restart a service or run a shell.
    own working folder and branch are not touched), pushed, and opened as a **draft** pull
    request. It is refused if main changed those files since the test: propose again. Jarvis
    never pushes to main and never merges. You review it, wait for CI, and merge it yourself.
-   It needs this computer's code to be a git checkout with `gh` signed in (`gh auth login`);
-   if `gh` fails after the push, asking again opens the pull request without pushing again.
+   It needs a git checkout with `gh` signed in (`gh auth login`) for the account Jarvis runs
+   as. Jarvis normally runs from the installed copy, which is not a checkout, so point his
+   lab at yours once, at a terminal, then restart Jarvis:
+
+   ```bash
+   bau selflab repo ~/src/linux-ai-biz     # you: his lab works on this checkout
+   bau selflab repo                        # shows which code his lab uses
+   ```
+
+   From then on he reads, tests and applies against that checkout too. If `gh` fails after
+   the push, asking again opens the pull request without pushing again.
 
 ## Boundaries
 

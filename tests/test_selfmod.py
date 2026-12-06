@@ -355,3 +355,20 @@ def test_jarvis_stages_the_pull_request_for_the_owner(repo, tmp_path):
     assert "never main" in a.pending[staged["pending_id"]].summary
     with pytest.raises(PermissionError):
         a.confirm(staged["pending_id"], True, "jarvis")
+
+
+@needs_git
+def test_the_owner_points_the_lab_at_a_git_checkout(cloned, tmp_path):
+    from bau import selfmod
+    repo, _ = cloned
+    home = tmp_path / "home"
+    assert selfmod.repo(home) is None                          # default: the installed copy
+    with pytest.raises(PermissionError):
+        selfmod.set_repo(str(repo), "jarvis", home)
+    with pytest.raises(SelfModError, match="not a git checkout"):
+        selfmod.set_repo(str(tmp_path), "human:owner", home)
+    selfmod.set_repo(str(repo), "human:owner", home)
+    assert SelfLab(home=home).root == repo.resolve()
+    assert '"selfmod.repo_set"' in (home / "audit" / "chain.jsonl").read_text()
+    shutil.rmtree(repo / ".git")                               # gone: back to the default
+    assert selfmod.repo(home) is None
