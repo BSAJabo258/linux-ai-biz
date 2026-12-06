@@ -189,6 +189,17 @@ footer{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:cente
    the mic stay usable while a card waits (the owner, 2026-11-09). */
 #confirm{position:fixed;right:16px;bottom:118px;display:none;z-index:25;pointer-events:none;max-width:calc(100vw - 32px)}
 #confirm.show{display:block}
+#cam{position:fixed;left:16px;bottom:118px;display:none;z-index:24;max-width:calc(100vw - 32px)}
+#cam.show{display:block}
+#cam .box{width:min(420px,calc(100vw - 32px));box-sizing:border-box;background:var(--solid);border:1px solid var(--green);padding:18px}
+#cam h2{margin:0 0 10px;font-size:12px;letter-spacing:.3em;color:var(--green);text-transform:uppercase;font-weight:600}
+#camvid,#camimg{width:100%;max-height:34vh;background:#000;object-fit:contain;margin:0 0 10px;display:block}
+#cam label{display:block;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim);margin:0 0 4px}
+#camq{display:block;width:100%;box-sizing:border-box;border:1px solid var(--line);color:var(--ink);background:var(--field);padding:10px 12px;font:inherit;font-size:15px}
+#camnote{font-size:12px;color:var(--dim);margin:8px 0 12px}
+#cam .btns{display:flex;gap:10px;justify-content:flex-end}
+#cam button{font:inherit;letter-spacing:.2em;text-transform:uppercase;font-size:12px;padding:10px 16px;cursor:pointer;background:none;border:1px solid var(--dim);color:var(--ink)}
+#camsend{border-color:var(--green)!important;color:var(--green)!important}#camsend[disabled]{opacity:.35;cursor:not-allowed}
 #confirm .box{pointer-events:auto;width:min(420px,calc(100vw - 32px));box-sizing:border-box;background:var(--solid);border:1px solid var(--amber);
   box-shadow:0 0 24px rgba(255,179,64,.2);padding:18px;max-height:calc(100vh - 190px);overflow-y:auto}
 #confirm h2{margin:0 0 10px;font-size:12px;letter-spacing:.3em;color:var(--amber);text-transform:uppercase;font-weight:600}
@@ -531,6 +542,8 @@ code.cmd{display:block;background:var(--field);border:1px solid var(--line);padd
     <button class="chip" id="c-av" title="Jarvis's face: her photo (once drawn), the anime avatar, or the glass core">AVATAR ON</button>
     <button class="chip" id="c-geo" title="The sacred-geometry tapestry behind Jarvis: on or off">TAPESTRY ON</button>
     <button class="chip" id="c-theme" title="Light or dark">THEME</button>
+    <button class="chip" id="c-cam" title="Show Jarvis something: take a photo, then Send">CAMERA</button>
+    <button class="chip" id="c-notice" title="Jarvis watches the camera on this computer only and greets you when you sit down">NOTICE ME OFF</button>
     <button class="chip" id="c-help" title="Keyboard keys" aria-label="Keyboard keys">?</button>
   </div>
 </header>
@@ -565,6 +578,11 @@ code.cmd{display:block;background:var(--field);border:1px solid var(--line);padd
 </footer>
 <div class="hint" id="hint">Type to talk · Hold the mic to speak · Enter to send</div>
 <div id="wake"><div><h1>JARVIS</h1><p>Tap or press any key to wake</p><button class="go-world" id="wake-world">Open the operations world</button></div></div>
+<div id="cam" role="dialog" aria-modal="false" aria-labelledby="cam-title"><div class="box"><h2 id="cam-title">Show Jarvis</h2>
+  <video id="camvid" autoplay playsinline muted></video><img id="camimg" alt="The photo you took" hidden>
+  <label for="camq">Your question</label><input id="camq" maxlength="500" placeholder="What do you see? / Read this receipt">
+  <p class="dim" id="camnote">Nothing leaves this computer until you press Send. Then this one photo goes to Claude.</p>
+  <div class="btns"><button id="camclose" title="Close the camera">Close</button><button id="camsnap" title="Take the photo">Take photo</button><button id="camsend" title="Send this photo to Jarvis" disabled>Send</button></div></div></div>
 <div id="confirm" role="alertdialog" aria-modal="false" aria-labelledby="confirm-title"><div class="box" tabindex="-1"><h2 id="confirm-title">Waiting for your confirmation</h2><video id="cvid" controls playsinline></video><img id="cimg" alt="The picture this post will carry"><pre id="csum"></pre><div id="cform"></div><p id="cneed"></p><p id="cnote"></p>
   <div class="btns"><button id="no" data-key="Esc" title="Not now (Esc)">Not now</button><button id="yes" title="Confirm">Confirm</button></div></div></div>
 <div id="mcbox" class="overlay" role="dialog" aria-label="Mission Control"><div class="box">
@@ -625,8 +643,8 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls;
   if (text != null) n.textContent = String(text); return n; };
 
-async function api(path, body, ctype) {
-  const opt = { method: body === undefined ? "GET" : "POST", headers: { "X-Jarvis-Key": KEY } };
+async function api(path, body, ctype, extra) {
+  const opt = { method: body === undefined ? "GET" : "POST", headers: { "X-Jarvis-Key": KEY, ...(extra || {}) } };
   if (body !== undefined) {
     if (ctype) { opt.headers["Content-Type"] = ctype; opt.body = body; }
     else { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
@@ -637,9 +655,9 @@ async function api(path, body, ctype) {
 }
 // The JSON endpoints. Anything that isn't Jarvis's JSON (the codespace connection gave up on
 // a slow answer, the server stopped, a reload) becomes a plain sentence, not a parse error.
-async function apiJson(path, body, ctype) {
+async function apiJson(path, body, ctype, extra) {
   let r;
-  try { r = await api(path, body, ctype); }
+  try { r = await api(path, body, ctype, extra); }
   catch (e) {
     if (/expired/.test(e.message)) throw e;
     throw new Error("Lost the connection to Jarvis. Check the terminal running 'bau jarvis', then ask again.");
@@ -2822,6 +2840,7 @@ function handle(r, you) {
 }
 async function ask(text) {
   text = (text || "").trim(); if (!text || busy) return;
+  if (LOOK_ASK.test(text)) { logLine("owner", text); openCam(text); return; }
   busy = true; stopSpeaking(); logLine("owner", text); caption("", text); setState("thinking");
   try { handle(await settle(await apiJson("/api/ask", { text })), text); }
   catch (e) { caption(e.message); setState("idle"); }
@@ -4164,6 +4183,78 @@ addEventListener("keydown", (e) => {
   // the chat). No single-letter shortcuts: the buttons and the mouse do those.
   if (e.key.length === 1) $("text").focus();
 });
+
+// ---------------------------------------------------------------- camera (the owner's ask 2026-12-06)
+// Look: the owner takes one photo and presses Send; only then does it go to Jarvis (/api/look),
+// who sends it to Claude. Notice me: motion on this computer only, never a photo sent anywhere.
+const LOOK_ASK = /\b(what do you see|what can you see|can you see (me|this)|look at (this|me)|read (this|the) (paper|page|document|receipt|invoice|letter|bill))\b/i;
+let camStream = null, camUsers = new Set(), camBlob = null, camUrl = "";
+async function camOn(who) {
+  if (!camStream) camStream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  camUsers.add(who); return camStream;
+}
+function camOff(who) { camUsers.delete(who);
+  if (!camUsers.size && camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; } }
+function camClear() { if (camUrl) URL.revokeObjectURL(camUrl); camUrl = ""; camBlob = null;
+  $("camimg").hidden = true; $("camvid").hidden = false; $("camsnap").textContent = "Take photo"; $("camsend").disabled = true; }
+async function openCam(question) {
+  camClear(); $("camq").value = question || ""; $("cam").classList.add("show");
+  try { $("camvid").srcObject = await camOn("look"); }
+  catch (e) { closeCam(); caption("I can't open the camera: the browser said no or no camera is free. Allow the camera for this page and try again."); return; }
+  $("camsnap").focus();
+}
+function closeCam() { $("cam").classList.remove("show"); $("camvid").srcObject = null; camClear(); camOff("look"); }
+function snap() {
+  if (camBlob) { camClear(); return; }                 // Retake
+  const v = $("camvid"); if (!v.videoWidth) return;
+  const k = Math.min(1, 1280 / v.videoWidth), c = document.createElement("canvas");
+  c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+  c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+  c.toBlob((b) => { if (!b) return; camBlob = b; camUrl = URL.createObjectURL(b); $("camimg").src = camUrl;
+    $("camimg").hidden = false; $("camvid").hidden = true; $("camsnap").textContent = "Retake"; $("camsend").disabled = false; $("camsend").focus(); },
+    "image/jpeg", 0.85);
+}
+async function sendLook() {
+  if (!camBlob || busy) return;
+  const q = $("camq").value.trim() || "What do you see?", photo = camBlob;
+  closeCam(); busy = true; stopSpeaking(); logLine("owner", "[photo] " + q); caption("", q); setState("thinking");
+  try { handle(await settle(await apiJson("/api/look", photo, "image/jpeg", { "X-Question": encodeURIComponent(q) })), q); }
+  catch (e) { caption(e.message); setState("idle"); }
+  busy = false;
+}
+$("c-cam").onclick = () => $("cam").classList.contains("show") ? closeCam() : openCam("");
+$("camclose").onclick = closeCam; $("camsnap").onclick = snap; $("camsend").onclick = sendLook;
+$("camq").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); camBlob ? sendLook() : snap(); } });
+
+// Notice me: a 64x48 picture every second, compared with the one before. Nobody moving for
+// AWAY_S, then movement = the owner sat down: wake the page (its briefing) or say welcome back.
+const AWAY_S = 180, MOVED = 12;   // seconds of stillness; mean pixel change (0-255) that counts
+let noticeOn = false, noticeTimer = null, prevPx = null, stillSince = performance.now(), away = false;
+try { noticeOn = localStorage.getItem("jarvis-notice") === "1"; } catch (e) {}
+function paintNotice() { $("c-notice").textContent = noticeOn ? "NOTICE ME ON" : "NOTICE ME OFF"; $("c-notice").classList.toggle("on", noticeOn); }
+function noticeTick(v, g) {
+  if (!v.videoWidth) return;
+  g.drawImage(v, 0, 0, 64, 48); const d = g.getImageData(0, 0, 64, 48).data, px = new Uint8Array(64 * 48);
+  let diff = 0;
+  for (let i = 0; i < px.length; i++) { px[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3; if (prevPx) diff += Math.abs(px[i] - prevPx[i]); }
+  const moved = prevPx && diff / px.length > MOVED; prevPx = px; const now = performance.now();
+  if (!moved) { if (now - stillSince > AWAY_S * 1000) away = true; return; }
+  stillSince = now;
+  if (away) { away = false; if (!woke) wake(); else if (!busy && STATE === "idle") { caption("Welcome back."); speak("Welcome back."); } }
+}
+async function noticeStart() {
+  if (noticeTimer) return;
+  let s; try { s = await camOn("notice"); }
+  catch (e) { noticeOn = false; paintNotice(); caption("I can't open the camera to notice you. Allow the camera for this page."); return; }
+  const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.srcObject = s; v.play().catch(() => {});
+  const c = document.createElement("canvas"); c.width = 64; c.height = 48; const g = c.getContext("2d", { willReadFrequently: true });
+  prevPx = null; stillSince = performance.now(); away = false;
+  noticeTimer = setInterval(() => noticeTick(v, g), 1000);
+}
+function noticeStop() { clearInterval(noticeTimer); noticeTimer = null; prevPx = null; camOff("notice"); }
+$("c-notice").onclick = () => { noticeOn = !noticeOn; try { localStorage.setItem("jarvis-notice", noticeOn ? "1" : "0"); } catch (e) {}
+  paintNotice(); if (noticeOn) { caption("I'll watch for you on this computer only. The camera light stays on while this is on."); noticeStart(); } else noticeStop(); };
+paintNotice(); if (noticeOn) noticeStart();
 
 // ---------------------------------------------------------------- wake + briefing
 let woke = false, wokeAt = 0;

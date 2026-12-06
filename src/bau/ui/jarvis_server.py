@@ -35,6 +35,7 @@ from .server import allowed_hosts_from_env, bind_address
 MAX_JSON = 64 * 1024
 MAX_EDIT_JSON = 256 * 1024     # only for saving a stage draft edited on screen
 MAX_AUDIO = 8 * 1024 * 1024
+MAX_PHOTO = 2 * 1024 * 1024     # one camera photo for /api/look (assistant.LOOK_MAX_BYTES)
 QUICK_REPLY = 15        # seconds a request waits for an answer before it becomes a job
 MAX_JOBS = 50
 
@@ -125,7 +126,7 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Permissions-Policy", "microphone=(self)")
+            self.send_header("Permissions-Policy", "microphone=(self), camera=(self)")
             self.send_header("Content-Security-Policy",
                              "default-src 'none'; script-src 'unsafe-inline'; "
                              "style-src 'unsafe-inline'; connect-src 'self'; "
@@ -360,6 +361,18 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
                     return
                 text = voice.listen(audio, self.headers.get("Content-Type") or "audio/webm")
                 self._json(200 if text is not None else 503, {"text": text})
+                return
+            if self.path == "/api/look":
+                # The owner pressed Send under his photo: that click is the consent.
+                photo = self._body(MAX_PHOTO)
+                if photo is None:
+                    return
+                if (self.headers.get("Content-Type") or "") != "image/jpeg":
+                    self._send(415, b"JPEG only", "text/plain")
+                    return
+                question = urllib.parse.unquote(self.headers.get("X-Question") or "")
+                self._json(*answer(lambda: {**asdict(assistant.look(photo, question)),
+                                            "state": state()}))
                 return
             raw = self._body(MAX_EDIT_JSON if self.path == "/api/ws/stage" else MAX_JSON)
             if raw is None:

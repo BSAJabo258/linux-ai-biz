@@ -75,6 +75,7 @@ class AnthropicProvider(Provider):
     Anthropic's recommended model instead of failing the job."""
 
     provider_id = "anthropic"
+    sees_images = True                 # Jarvis's look: a camera photo as an image block
 
     def __init__(self, model: str = "claude-opus-5-5", effort: str = "high",
                  client: Any = None, fallbacks: bool = True):
