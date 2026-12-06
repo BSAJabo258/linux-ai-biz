@@ -1633,6 +1633,21 @@ def cmd_agents(a):
             r = AF.readiness(a.name, None, a.needs or (), jarvis=pick_model())
             _out(r)
             return EXIT_OK if r["ready"] else EXIT_BLOCKED
+        elif a.agents_cmd == "team":
+            from . import coordinator
+            from .assistant import load_env_file, pick_model
+            load_env_file()
+            model = pick_model()
+            plan = coordinator.pick(None, a.needs or (), lead=a.lead, jarvis=model)
+            if not a.run:
+                _out(plan)
+                return EXIT_OK if plan["team"] else EXIT_BLOCKED
+            audit = AuditLog()
+            out = coordinator.run(None, plan, a.task, "", lambda name, task, mid, job=None:
+                                  AF.run(name, task, None, audit, jarvis=model, job=job))
+            _out(out)
+            return EXIT_OK if out["verified"] else \
+                EXIT_BLOCKED if out["status"] == "NOT_READY" else EXIT_REVIEW
         elif a.agents_cmd == "run":
             from dataclasses import asdict
 
@@ -3147,6 +3162,13 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("--from", dest="start_from", default="producer")
     x = w.add_parser("add-skill", help="bring in a downloaded skill folder (text only)")
     x.add_argument("folder")
+    x = w.add_parser("team", help="the smallest ready team of agents for a job, each inside "
+                     "its own budget (--run to give it the job)")
+    x.add_argument("task")
+    x.add_argument("--needs", action="append", metavar="TOOL",
+                   help="a tool the job cannot be done without (repeat)")
+    x.add_argument("--lead", help="the agent that leads and writes the final answer")
+    x.add_argument("--run", action="store_true", help="give the team the job now")
     x = w.add_parser("ready", help="is an agent equipped for a job before it starts: folder, "
                      "approval, tools, the services they need, connectors, model, HOLD")
     x.add_argument("name")
