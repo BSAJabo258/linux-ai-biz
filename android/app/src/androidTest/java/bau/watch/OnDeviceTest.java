@@ -141,4 +141,35 @@ public class OnDeviceTest {
             assertFalse(url.get().contains(args().getString("host")));   // only the tunnel's end
         }
     }
+
+    @Test
+    public void fullScreenHidesTheBarsAndIsRemembered() {
+        // The owner, 2026-12-06: the workstation full screen on the tablet. No server needed:
+        // a paired-looking app shows its watch screen and tries to connect in the background.
+        Context ctx = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        ctx.getSharedPreferences("bau-watch", Context.MODE_PRIVATE).edit()
+                .putString("host", "192.0.2.1").putString("user", "nobody")
+                .putString("pin", "SHA256:x").putString("priv", "x").putString("pub", "x")
+                .putBoolean("full", false).commit();
+        try (ActivityScenario<MainActivity> sc = ActivityScenario.launch(MainActivity.class)) {
+            sc.onActivity(a -> {
+                assertEquals(android.view.View.VISIBLE, a.bar.getVisibility());
+                assertEquals(android.view.View.GONE, a.exitFull.getVisibility());
+                a.setFull(true);
+                assertEquals(android.view.View.GONE, a.bar.getVisibility());
+                assertEquals(android.view.View.VISIBLE, a.exitFull.getVisibility());
+            });
+        }
+        assertTrue(ctx.getSharedPreferences("bau-watch", Context.MODE_PRIVATE)
+                .getBoolean("full", false));
+        try (ActivityScenario<MainActivity> sc = ActivityScenario.launch(MainActivity.class)) {
+            sc.onActivity(a -> {
+                assertEquals(android.view.View.GONE, a.bar.getVisibility());   // remembered
+                a.exitFull.performClick();
+                assertEquals(android.view.View.VISIBLE, a.bar.getVisibility());
+            });
+        }
+        assertFalse(ctx.getSharedPreferences("bau-watch", Context.MODE_PRIVATE)
+                .getBoolean("full", true));
+    }
 }

@@ -597,6 +597,7 @@ code.cmd{display:block;background:var(--field);border:1px solid var(--line);padd
     <button class="act" id="w-to-desk" title="The AI workstation: workers, health, every task, what just happened">Workstation</button>
     <button class="act" id="w-to-mc" title="Mission Control">Mission Control</button>
     <span class="w-gap"></span>
+    <button class="act" id="w-full" aria-pressed="false" title="Fill the whole screen, the browser's own bars too (Esc to leave)">Full screen</button>
     <button class="act" id="world-close" data-key="Esc" title="Back to Jarvis (Esc)">Back to Jarvis</button>
   </nav>
   <div id="hqview" aria-label="The neon headquarters: every panel shows only real records"><div class="hq-stage">
@@ -4055,7 +4056,22 @@ $("w-floor").onclick = (e) => { if (W_DRAG && W_DRAG.moved) return; const [px, p
   const mx = (px - W_VIEW.x) / W_VIEW.z, my = (py - W_VIEW.y) / W_VIEW.z;
   const hit = W_HITS.slice().reverse().find(([hx, hy, w, h]) => mx >= hx && mx <= hx + w && my >= hy && my <= hy + h);
   W_SEL = hit ? hit[4] : null; worldInfo(W_SEL); loadList(); if (REDUCED && OPS) drawWorld(0); };
-function closeWorld() { W_GEN++; overlay("worldbox", false); clearInterval(worldTimer); cancelAnimationFrame(worldAnim); }
+function closeWorld() { W_GEN++; overlay("worldbox", false); clearInterval(worldTimer); cancelAnimationFrame(worldAnim);
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
+// Real full screen (the owner, 2026-12-06: "I still don't see AI workstation fullscreen"): the
+// world, its Workstation tab included, covered only the page; now the browser's bars go too.
+// In the tablet app (Android's WebView, "; wv)") the app's own Full screen button does it.
+if (/; wv\)/.test(navigator.userAgent)) $("w-full").hidden = true;
+$("w-full").onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else document.documentElement.requestFullscreen().catch(e => {
+    $("w-full").title = "Full screen is not allowed here: " + e.message; });
+};
+document.addEventListener("fullscreenchange", () => {
+  const on = !!document.fullscreenElement;
+  $("w-full").textContent = on ? "Exit full screen" : "Full screen";
+  $("w-full").setAttribute("aria-pressed", String(on));
+});
 $("c-world").onclick = async () => { if ($("worldbox").classList.contains("show")) { closeWorld(); return; }
   const gen = ++W_GEN; overlay("worldbox", true); await loadWorld();
   if (gen !== W_GEN) return;                                                                  // closed while it was loading

@@ -10,6 +10,11 @@ answer Jarvis from it. Four views, one tap apart:
 | **Tasks** | the task board: every job moving from Waiting to Working to Done (or Your review, or Stopped) as it really happens; a job that just moved glows for a moment |
 | **Jarvis** | Jarvis himself: talk to him, see the briefing, answer his cards |
 
+**Full screen** (the button beside the views) hides Android's own bars and the app's buttons,
+so the world or the workstation fills the whole tablet. A swipe from the edge shows Android's
+bars for a moment; **Exit full screen** in the top corner brings the buttons back. The app
+remembers it the next time you open it.
+
 **Confirming from the tablet.** Jarvis's Accept / Not now cards work from the tablet:
 posting, drops, clips, held work, setup steps. It is Jarvis's own page behind his own key,
 the same as on the laptop.

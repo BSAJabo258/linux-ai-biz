@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -14,6 +15,8 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -48,6 +51,8 @@ public class MainActivity extends Activity {
     private volatile boolean watching;
     WebView web;                 // package-private: the on-device test reads its page title
     TextView status;
+    LinearLayout bar;            // the app's buttons; hidden in full screen
+    Button exitFull;             // the one button left in full screen
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -66,6 +71,15 @@ public class MainActivity extends Activity {
         super.onResume();
         if (watching && (tunnel == null || !tunnel.isConnected())) {
             connect();
+        }
+    }
+
+    /** Android shows its bars again after a dialog or the app switcher; full screen stays. */
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && watching && prefs.getBoolean("full", false)) {
+            setFull(true);
         }
     }
 
@@ -201,7 +215,7 @@ public class MainActivity extends Activity {
         });
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
 
-        LinearLayout bar = new LinearLayout(this);
+        bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackgroundColor(Color.argb(200, 8, 11, 18));
@@ -215,15 +229,55 @@ public class MainActivity extends Activity {
         status = text("connecting…", 13, DIM);
         status.setPadding(18, 0, 18, 0);
         bar.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
+        bar.addView(button("Full screen", b -> setFull(true)));
         bar.addView(button("Pair again", b -> {
             prefs.edit().remove("pin").apply();
+            setFull(false);
             showSetup();
         }));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         root.addView(bar, lp);
+        exitFull = button("Exit full screen", b -> setFull(false));
+        exitFull.setAlpha(0.6f);
+        root.addView(exitFull, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END));
         setContentView(root);
+        setFull(prefs.getBoolean("full", false));
         connect();
         ui.postDelayed(this::watchdog, 15000);
+    }
+
+    /**
+     * Full screen (the owner, 2026-12-06): the page fills the whole tablet. Android's status and
+     * navigation bars and the app's own buttons go; a swipe from the edge shows Android's bars
+     * for a moment, and "Exit full screen" in the corner brings everything back. Remembered.
+     */
+    @SuppressWarnings("deprecation")             // the flags are the only way before Android 11
+    void setFull(boolean on) {
+        prefs.edit().putBoolean("full", on).apply();
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController c = getWindow().getInsetsController();
+            if (c != null) {
+                if (on) {
+                    c.setSystemBarsBehavior(
+                            WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    c.hide(WindowInsets.Type.systemBars());
+                } else {
+                    c.show(WindowInsets.Type.systemBars());
+                }
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(on
+                    ? View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION : 0);
+        }
+        if (bar != null) {
+            bar.setVisibility(on ? View.GONE : View.VISIBLE);
+        }
+        if (exitFull != null) {
+            exitFull.setVisibility(on ? View.VISIBLE : View.GONE);
+        }
     }
 
     private boolean local(Uri u) {
