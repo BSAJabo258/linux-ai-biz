@@ -492,3 +492,47 @@ def test_without_an_nvidia_card_the_processor_pictures_card_shows(tmp_path):
     laptop.facts["pictures_cpu"] = True                         # installed: the card goes
     assert "pictures_cpu" not in ids(laptop)
     assert "pictures_cpu" not in ids(Box(tmp_path / "b", nvidia=True, driver=True))
+
+
+def test_under_the_service_the_window_is_started_by_the_owners_session(monkeypatch):
+    # The owner's desktop (2026-12-06): Jarvis's service has NoNewPrivileges=yes and the
+    # window he opened inherited it, so sudo in it refused to run.
+    import subprocess
+    monkeypatch.setattr(S, "_screen", lambda: {"DISPLAY": ":0"})
+    monkeypatch.setattr(S.shutil, "which", lambda n: f"/usr/bin/{n}")
+    monkeypatch.setenv("BAU_HOME", "/var/lib/bau")
+    started, called = [], []
+
+    def call(argv, **kw):
+        called.append(argv)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+    assert S._terminal("t", "sudo bau update now", start=lambda a, **k: started.append(a),
+                       barred=lambda: True, call=call)
+    (argv,) = called
+    assert not started                                   # never our own child
+    assert argv[:3] == ["/usr/bin/systemd-run", "--user", "--quiet"]
+    assert "--setenv=DISPLAY=:0" in argv and "--setenv=BAU_HOME=/var/lib/bau" in argv
+    assert argv[argv.index("--") + 1] == "/usr/bin/xfce4-terminal"
+    failed = S._terminal("t", "x", start=lambda a, **k: None, barred=lambda: True,
+                         call=lambda a, **k: subprocess.CompletedProcess(a, 1, "", "no bus"))
+    assert failed is False                               # the card gives the command instead
+
+
+def test_outside_the_service_the_window_opens_as_before(monkeypatch):
+    monkeypatch.setattr(S, "_screen", lambda: {"DISPLAY": ":0"})
+    monkeypatch.setattr(S.shutil, "which", lambda n: f"/usr/bin/{n}")
+    started = []
+    assert S._terminal("t", "x", start=lambda a, **k: started.append(a), barred=lambda: False,
+                       call=lambda *a, **k: 1 / 0)
+    assert started[0][0] == "/usr/bin/xfce4-terminal"
+
+
+def test_no_new_privileges_is_read_from_the_process():
+    import subprocess
+    import sys
+    if not S.shutil.which("setpriv"):
+        pytest.skip("no setpriv here")
+    code = "from bau.setup_steps import _no_new_privs as f; print(f())"
+    out = subprocess.run(["setpriv", "--no-new-privs", sys.executable, "-c", code],
+                         capture_output=True, text=True).stdout.strip()
+    assert out == "True"
