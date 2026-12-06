@@ -177,6 +177,7 @@ layers:
     in_bau:
       - {path: src/bau/sandbox.py, does: runs untrusted code in a locked-down container}
       - {path: src/bau/scout, does: finds and safely inspects open-source projects; never runs them}
+      - {path: src/bau/selfmod.py, does: "Jarvis proposes and tests changes to his own code; on the owner's Accept applies one, or opens it as a draft pull request on a jarvis/ branch (self_pr)"}
     tools:
       - {name: Claude Code, plan: direct, why: "Already how BAU is built: branch, tests, pull request, owner merges."}
       - {name: OpenHands, plan: later, why: "An open coding agent that could take bounded jobs in the sandbox."}
@@ -184,7 +185,7 @@ layers:
     rules:
       - Proposing a change and deploying it are separate; deploying is the owner's merge.
       - Every change runs the full test suite and the secret scan first.
-    next: "Let Jarvis open a draft pull request for a bounded fix; the owner reviews and merges."
+    next: "Let Jarvis read the CI result of his own draft pull request and propose a fix when it fails."
     build: 8
 
   - id: intelligence
