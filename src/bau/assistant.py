@@ -111,7 +111,7 @@ TOOL_NODE = {"system_status": "watchdog", "night_report": "chief", "missions": "
              "usage_today": "usage",
              "self_status": "producer", "self_read": "producer", "self_search": "producer",
              "self_propose": "producer", "self_test": "producer", "self_diff": "producer",
-             "self_apply": "producer",
+             "self_apply": "producer", "self_pr": "producer",
              "agents": "strategist", "ask_agent": "strategist", "ask_thinker": "strategist",
              "hold_everything": "watchdog", "release_hold": "watchdog"}
 TOOL_WORDS = {"draft_stage": "Drafting the next step", "find_tools": "Searching GitHub",
@@ -122,7 +122,8 @@ TOOL_WORDS = {"draft_stage": "Drafting the next step", "find_tools": "Searching 
               "watch_video": "Watching the video",
               "self_search": "Searching my own code", "self_propose": "Writing a code change",
               "self_test": "Running my own tests", "self_diff": "Showing the code diff",
-              "self_apply": "Applying the code change"}
+              "self_apply": "Applying the code change",
+              "self_pr": "Opening a draft pull request"}
 CONVERSATION_WAITS = (3, 6, 12)    # seconds between retries of a busy hosted model
 CONVERSATION_TIMEOUT = 60          # seconds one hosted model call may take in conversation
 
@@ -674,6 +675,12 @@ class Assistant:
                  "an install and service restart to go live.",
                  _schema({"proposal": {"type": "string"}}, ["proposal"]),
                  self.t_self_apply, kind="confirm", stage=self._stage_self_apply),
+            Tool("self_pr", "Put one tested self-modification on the owner's screen to open "
+                 "as a DRAFT pull request on GitHub instead of applying it here. Only the "
+                 "owner's Accept pushes it, to a new jarvis/ branch, never main; the owner "
+                 "reviews and merges. You never merge.",
+                 _schema({"proposal": {"type": "string"}}, ["proposal"]),
+                 self.t_self_pr, kind="confirm", stage=self._stage_self_pr),
             Tool("agents", "The owner's agents: each is a folder with instructions, skills, "
                  "allowed tools and a brain (small = free local model, strong = Claude). "
                  "Shows which are approved by the owner.", _schema(), self.t_agents),
@@ -1238,6 +1245,12 @@ class Assistant:
 
     def _stage_self_apply(self, proposal: str) -> dict[str, Any]:
         return self.selflab.card(proposal)
+
+    def t_self_pr(self, proposal: str) -> dict[str, Any]:
+        return self.selflab.open_pr(proposal, self.owner)
+
+    def _stage_self_pr(self, proposal: str) -> dict[str, Any]:
+        return self.selflab.pr_card(proposal)
 
     def t_agents(self) -> list[dict[str, Any]]:
         from . import agentfolders as AF

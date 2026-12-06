@@ -32,6 +32,14 @@ write the repository, install a package, restart a service or run a shell.
    presses Accept, the changed files are written into the working repository, but only if
    the tests passed and the base files have not changed since the proposal. It still needs
    an install and a service restart to go live.
+6. **Or a draft pull request.** Instead of applying it here, `self_pr` puts a card on your
+   screen with the whole diff and the reason. On Accept, the tested change is committed on a
+   new branch `jarvis/sm_<id>`, made from GitHub's main branch in a throwaway checkout (your
+   own working folder and branch are not touched), pushed, and opened as a **draft** pull
+   request. It is refused if main changed those files since the test: propose again. Jarvis
+   never pushes to main and never merges. You review it, wait for CI, and merge it yourself.
+   It needs this computer's code to be a git checkout with `gh` signed in (`gh auth login`);
+   if `gh` fails after the push, asking again opens the pull request without pushing again.
 
 ## Boundaries
 
@@ -48,7 +56,8 @@ write the repository, install a package, restart a service or run a shell.
 - At most 12 files, 200 KB each, 1 MB total.
 - Existing tests are never rewritten; a proposal may add a new `tests/test_*.py` only, so the
   self-test cannot be made easier by the change it is checking.
-- No shell, `pip`, `git push`, service restart, or network tool.
+- No shell, `pip`, service restart, or network tool. The only `git push` is a `jarvis/`
+  branch for a draft pull request, on your Accept (step 6).
 - Only a `human:` identity can apply. The model can never approve its own change.
 - A failed, missing or stale test blocks the apply.
 - Every propose, test and apply is written to the audit chain.
@@ -63,7 +72,7 @@ same rule as money, posting and agent-folder approval.
 ## Commands Jarvis can use
 
 `self_status`, `self_read`, `self_search`, `self_propose`, `self_diff` (no card);
-`self_test` and `self_apply` (each a card you Accept).
+`self_test`, `self_apply` and `self_pr` (each a card you Accept).
 
 The live service cannot see these tools until the changed package is installed and
 `bau-jarvis.service` is restarted by the owner.
