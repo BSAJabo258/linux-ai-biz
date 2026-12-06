@@ -231,16 +231,49 @@ def _screen(run: Callable[..., object] = subprocess.run) -> dict[str, str] | Non
     return None
 
 
-def _terminal(title: str, command: str) -> bool:
-    """A terminal window on the owner's screen running the command; False without one."""
+def _no_new_privs() -> bool:
+    """Is this process barred from gaining privileges (systemd's NoNewPrivileges=)?"""
+    try:
+        return any(line.split()[1:] == ["1"] for line in
+                   Path("/proc/self/status").read_text().splitlines()
+                   if line.startswith("NoNewPrivs:"))
+    except OSError:
+        return False
+
+
+def _terminal(title: str, command: str, start: Callable[..., object] = subprocess.Popen,
+              barred: Callable[[], bool] = _no_new_privs,
+              call: Callable[..., object] = subprocess.run) -> bool:
+    """A terminal window on the owner's screen running the command; False without one.
+
+    Jarvis as a service runs with NoNewPrivileges=yes, and a window he starts inherits it:
+    sudo in it refused to run (the owner's desktop, 2026-12-06: "The 'no new privileges' flag
+    is set, which prevents sudo from running as root"). So there the owner's own user
+    manager starts the window (systemd-run --user), as if he had opened it himself."""
     term = shutil.which("xfce4-terminal")
     screen = _screen()
     if not term or screen is None:
         return False
     wrapped = (f"{command}; echo; read -r -p 'Done. Press Enter to close this window. ' _")
-    subprocess.Popen([term, "--title", title, "-x", "bash", "-c", wrapped],
-                     start_new_session=True, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, env={**os.environ, **screen})
+    argv = [term, "--title", title, "-x", "bash", "-c", wrapped]
+    env = {**os.environ, **screen}
+    if barred():
+        run = shutil.which("systemd-run")
+        if not run:
+            return False                  # sudo cannot work in our own child: say the command
+        env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+        keep = {k: v for k, v in env.items()
+                if k in ("DISPLAY", "XAUTHORITY", "PATH") or k.startswith("BAU_")}
+        try:                              # returns once the window's unit has started
+            r = call([run, "--user", "--quiet", "--collect",
+                      *[f"--setenv={k}={v}" for k, v in sorted(keep.items())], "--", *argv],
+                     env=env, capture_output=True, text=True, timeout=30,
+                     stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return getattr(r, "returncode", 1) == 0
+    start(argv, start_new_session=True, stdout=subprocess.DEVNULL,
+          stderr=subprocess.DEVNULL, env=env)
     return True
 
 
