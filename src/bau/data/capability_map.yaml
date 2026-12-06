@@ -153,6 +153,7 @@ layers:
       - {path: src/bau/agentfolders.py, does: "agents as folders: AGENT.md + skills, approved by the owner, a brain each"}
       - {path: src/bau/governor.py, does: watchdog that can hold or quarantine, never approve}
       - {path: src/bau/usage.py, does: per-model token and dollar meter with the owner's daily limits}
+      - {path: src/bau/coordinator.py, does: "the smallest ready team for a job's tools, each agent inside its own budget; `bau agents team`"}
     tools:
       - {name: Pydantic AI, plan: later, why: "Tools that wait for approval match BAU's stage-then-click rule; the first framework to try if BAU's own loop runs out of room."}
       - {name: Claude Agent SDK (Python), plan: later, why: "Claude's own agent loop with skills; only with its shell and file tools locked down."}
@@ -165,7 +166,7 @@ layers:
     rules:
       - Each agent has its own budget, tools and permissions; none can approve.
       - A simple job gets one agent; teams only when the job needs them.
-    next: "A coordinator that hands each job to the smallest set of agent folders, inside each one's budget."
+    next: "Let the workstation's shifts hand a task to a team when its worker lacks a tool."
     build: 7
 
   - id: coding
