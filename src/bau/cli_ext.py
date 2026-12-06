@@ -1647,6 +1647,30 @@ def cmd_agents(a):
     return EXIT_OK
 
 
+def cmd_practice(a):
+    from . import practice as P
+    try:
+        if a.practice_cmd == "list":
+            _out(P.tasks())
+        elif a.practice_cmd == "record":
+            _out(P.record())
+        elif a.practice_cmd == "run":
+            from . import agentfolders as AF
+            from .assistant import load_env_file, pick_model
+            load_env_file()
+            model, audit = pick_model(), AuditLog()
+            rows = P.run(None, lambda name, task, mid, job=None: AF.run(
+                name, task, None, audit, jarvis=model, mission_id=mid, job=job),
+                agent=a.agent, task_id=a.task)
+            _out(rows)
+            return EXIT_OK if all(r["passed"] for r in rows) else \
+                EXIT_BLOCKED if all(r["passed"] is None for r in rows) else EXIT_REVIEW
+    except ValueError as e:
+        print(f"practice: {e}", file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
 def cmd_workstation(a):
     from . import autonomy
     from . import workstation as W
@@ -3153,6 +3177,16 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("--needs", action="append", metavar="TOOL",
                    help="a tool the job cannot be done without (repeat)")
     s.set_defaults(fn=cmd_agents)
+
+    s = sub.add_parser("practice", help="practice tasks with a known right result: each "
+                       "agent's measured pass rate (docs/PRACTICE.md)")
+    w = s.add_subparsers(dest="practice_cmd", required=True)
+    w.add_parser("list", help="every practice task and the rules that grade it")
+    x = w.add_parser("run", help="run the practice tasks and record each result")
+    x.add_argument("--agent", help="only this agent's tasks")
+    x.add_argument("--task", help="only this task id")
+    w.add_parser("record", help="runs and passes per task and per model")
+    s.set_defaults(fn=cmd_practice)
 
     s = sub.add_parser("workstation", help="the AI workstation: workers, strikes, deadlines and "
                        "your autonomy list (docs/WORKSTATION.md)")
