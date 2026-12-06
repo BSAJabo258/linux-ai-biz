@@ -478,3 +478,21 @@ def test_a_filed_report_releases_her_and_current_tasks_name_her_new_work(tmp_pat
     assert {a["name"]: (a["room"], a["state"]) for a in w["agents"]}["producer"] == \
         ("hq", "assigned")
     assert {t["agent"]: t["task"] for t in w["tasks"]}["producer"] == "draft the weekend captions"
+
+
+def test_the_world_and_the_workstation_go_truly_full_screen():
+    """The owner, 2026-12-06: "I still don't see AI workstation fullscreen": the world's tabs
+    covered the page only. Now a real full screen (the browser's bars too), left when the
+    world closes; in the tablet app (Android's WebView) the app's own button does it."""
+    ui = Path(__file__).resolve().parents[1] / "src" / "bau" / "ui"
+    page = (ui / "jarvis.html").read_text()
+    assert 'id="w-full"' in page and "document.documentElement.requestFullscreen()" in page
+    close = page.split("function closeWorld() {", 1)[1].split("\n", 2)[:2]
+    assert "document.exitFullscreen()" in "".join(close)
+    assert 'if (/; wv\\)/.test(navigator.userAgent)) $("w-full").hidden = true;' in page
+    desk = (ui / "workstation.html").read_text()
+    assert 'if (/; wv\\)/.test(navigator.userAgent)) $("full").hidden = true;' in desk
+    app = (Path(__file__).resolve().parents[1] / "android" / "app" / "src" / "main" / "java" /
+           "bau" / "watch" / "MainActivity.java").read_text()
+    assert 'button("Full screen", b -> setFull(true))' in app
+    assert "BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE" in app and 'getBoolean("full", false)' in app

@@ -22,6 +22,7 @@ from inside it. The tabs along the top take the place of the menu:
 | **Inbox** | Every card waiting for your Accept (setup, pictures, fan replies, drops, problems, new workers, delivered work), with its number. **Open** shows it in the confirm box |
 | **Workstation** | Every worker with her health, her work and her controls, what just happened, and who retired. **Run a shift now** at the top |
 | **Mission Control** | Mission Control, over the world |
+| **Full screen** | Fills the whole screen: the browser's own bars go too. Press it again, or Esc, to leave. On the tablet use the app's own **Full screen** button instead |
 | **Back to Jarvis** | Closes the world (or Esc) |
 
 On the floor:

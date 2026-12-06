@@ -492,6 +492,8 @@ $("ask").onsubmit = async (ev) => {
   } catch (e) { line.textContent = "Jarvis: " + e.message; line.className = "jv bad"; }
 };
 // ---- full screen: the workstation fills the screen; the office takes the height
+// (in the tablet app, Android's WebView, the app's own Full screen button does it)
+if (/; wv\)/.test(navigator.userAgent)) $("full").hidden = true;
 $("full").onclick = () => {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   else document.documentElement.requestFullscreen().catch(e => say("Full screen is not allowed here: " + e.message, "bad"));
