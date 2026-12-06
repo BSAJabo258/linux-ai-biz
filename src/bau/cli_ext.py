@@ -1633,6 +1633,21 @@ def cmd_agents(a):
             r = AF.readiness(a.name, None, a.needs or (), jarvis=pick_model())
             _out(r)
             return EXIT_OK if r["ready"] else EXIT_BLOCKED
+        elif a.agents_cmd == "team":
+            from . import coordinator
+            from .assistant import load_env_file, pick_model
+            load_env_file()
+            model = pick_model()
+            plan = coordinator.pick(None, a.needs or (), lead=a.lead, jarvis=model)
+            if not a.run:
+                _out(plan)
+                return EXIT_OK if plan["team"] else EXIT_BLOCKED
+            audit = AuditLog()
+            out = coordinator.run(None, plan, a.task, "", lambda name, task, mid, job=None:
+                                  AF.run(name, task, None, audit, jarvis=model, job=job))
+            _out(out)
+            return EXIT_OK if out["verified"] else \
+                EXIT_BLOCKED if out["status"] == "NOT_READY" else EXIT_REVIEW
         elif a.agents_cmd == "run":
             from dataclasses import asdict
 
@@ -1660,6 +1675,30 @@ def cmd_selflab(a):
                   "cannot open pull requests; set it with `bau selflab repo PATH`"})
     except (S.SelfModError, PermissionError) as e:
         print(f"selflab: {e}", file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
+def cmd_practice(a):
+    from . import practice as P
+    try:
+        if a.practice_cmd == "list":
+            _out(P.tasks())
+        elif a.practice_cmd == "record":
+            _out(P.record())
+        elif a.practice_cmd == "run":
+            from . import agentfolders as AF
+            from .assistant import load_env_file, pick_model
+            load_env_file()
+            model, audit = pick_model(), AuditLog()
+            rows = P.run(None, lambda name, task, mid, job=None: AF.run(
+                name, task, None, audit, jarvis=model, mission_id=mid, job=job),
+                agent=a.agent, task_id=a.task)
+            _out(rows)
+            return EXIT_OK if all(r["passed"] for r in rows) else \
+                EXIT_BLOCKED if all(r["passed"] is None for r in rows) else EXIT_REVIEW
+    except ValueError as e:
+        print(f"practice: {e}", file=sys.stderr)
         return EXIT_BLOCKED
     return EXIT_OK
 
@@ -3164,6 +3203,13 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("--from", dest="start_from", default="producer")
     x = w.add_parser("add-skill", help="bring in a downloaded skill folder (text only)")
     x.add_argument("folder")
+    x = w.add_parser("team", help="the smallest ready team of agents for a job, each inside "
+                     "its own budget (--run to give it the job)")
+    x.add_argument("task")
+    x.add_argument("--needs", action="append", metavar="TOOL",
+                   help="a tool the job cannot be done without (repeat)")
+    x.add_argument("--lead", help="the agent that leads and writes the final answer")
+    x.add_argument("--run", action="store_true", help="give the team the job now")
     x = w.add_parser("ready", help="is an agent equipped for a job before it starts: folder, "
                      "approval, tools, the services they need, connectors, model, HOLD")
     x.add_argument("name")
@@ -3177,6 +3223,16 @@ def register(sub: argparse._SubParsersAction) -> None:
     x = w.add_parser("repo", help="show it, or you: point it at your git checkout")
     x.add_argument("path", nargs="?")
     s.set_defaults(fn=cmd_selflab)
+
+    s = sub.add_parser("practice", help="practice tasks with a known right result: each "
+                       "agent's measured pass rate (docs/PRACTICE.md)")
+    w = s.add_subparsers(dest="practice_cmd", required=True)
+    w.add_parser("list", help="every practice task and the rules that grade it")
+    x = w.add_parser("run", help="run the practice tasks and record each result")
+    x.add_argument("--agent", help="only this agent's tasks")
+    x.add_argument("--task", help="only this task id")
+    w.add_parser("record", help="runs and passes per task and per model")
+    s.set_defaults(fn=cmd_practice)
 
     s = sub.add_parser("workstation", help="the AI workstation: workers, strikes, deadlines and "
                        "your autonomy list (docs/WORKSTATION.md)")

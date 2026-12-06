@@ -132,6 +132,7 @@ layers:
       - {path: src/bau/audit.py, does: tamper-evident audit chain}
       - {path: src/bau/models/bench.py, does: real benchmarks before a model is approved}
       - {path: src/bau/workspace.py, does: stage checks the owner reviews}
+      - {path: src/bau/practice.py, does: "practice tasks with a known right result, graded by fixed rules, each run recorded per model (`bau practice`)"}
     tools:
       - {name: AgencyBench, plan: later, why: "Long, realistic agent tasks that measure the whole Jarvis; about a million tokens a scenario, so only in a throwaway sandbox with a budget."}
       - {name: promptfoo, plan: adapter, why: "Repeatable test cases for prompts and agents; good for the browser lane's practice tasks."}
@@ -141,7 +142,7 @@ layers:
     rules:
       - The agent that did a job never marks it as passed; a separate check or the owner does.
       - Real results (customers, money collected) outrank any score.
-    next: "A practice-task suite for the browser lane: each task, its expected result, and a pass record."
+    next: "Practice tasks for the browser lane once it exists; more tasks per agent from real failures."
     build: 6
 
   - id: agents
@@ -153,6 +154,7 @@ layers:
       - {path: src/bau/agentfolders.py, does: "agents as folders: AGENT.md + skills, approved by the owner, a brain each"}
       - {path: src/bau/governor.py, does: watchdog that can hold or quarantine, never approve}
       - {path: src/bau/usage.py, does: per-model token and dollar meter with the owner's daily limits}
+      - {path: src/bau/coordinator.py, does: "the smallest ready team for a job's tools, each agent inside its own budget; `bau agents team`"}
     tools:
       - {name: Pydantic AI, plan: later, why: "Tools that wait for approval match BAU's stage-then-click rule; the first framework to try if BAU's own loop runs out of room."}
       - {name: Claude Agent SDK (Python), plan: later, why: "Claude's own agent loop with skills; only with its shell and file tools locked down."}
@@ -165,7 +167,7 @@ layers:
     rules:
       - Each agent has its own budget, tools and permissions; none can approve.
       - A simple job gets one agent; teams only when the job needs them.
-    next: "A coordinator that hands each job to the smallest set of agent folders, inside each one's budget."
+    next: "Let the workstation's shifts hand a task to a team when its worker lacks a tool."
     build: 7
 
   - id: coding

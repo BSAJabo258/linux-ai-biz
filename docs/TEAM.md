@@ -79,3 +79,27 @@ good enough for more of the work.
 
 In Jarvis, ask for ideas, for example "ask the thinker how we sell more mugs". Jarvis hands
 it the question and any material, and shows you its answer marked as advice.
+
+## A team of agents for one job
+
+Some jobs need more than one agent: the producer writes, but cannot search the web. The
+coordinator (`src/bau/coordinator.py`) picks the smallest team that has every tool the job
+needs:
+
+```bash
+bau agents team "Three captions from this week's trends" --needs search.web --lead producer
+bau agents team "Three captions from this week's trends" --needs search.web --lead producer --run
+```
+
+The first line only shows the team and why each other agent was left out. `--run` gives it
+the job.
+
+- Only agents you approved, with a model, the services their tools need, no HOLD, and money
+  left in **their own budget** (`config/budgets.yaml`, agent `folder:NAME`) can join.
+- The lead is never replaced. If it is not ready, nothing runs and you get its fix.
+- Helpers join only for the tools the lead lacks: as few as possible, cheaper models first,
+  then the agent with fewer tools.
+- Helpers work first and the lead finishes. Each one's run is its own job with its own check.
+  Their reports reach the lead as data, not instructions. The team's answer counts as checked
+  only when every member's answer passes its check.
+- Missions use it too: a research mission's lead is the researcher.
