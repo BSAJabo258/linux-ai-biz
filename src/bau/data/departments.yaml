@@ -20,3 +20,21 @@
   kind: draft
   every_hours: 24
   objective: Draft three caption ideas for tomorrow's Fanvue posts in the creator's voice.
+# More standing work through the day (the owner, 2026-12-10: the floor should always be
+# busy). Low-risk internal jobs only; each worker holds at most two standing tasks at once.
+- role: finance
+  kind: review
+  every_hours: 8
+  objective: Check the ledger for missing, duplicate or odd entries since the last check and list each one with its record.
+- role: marketer
+  kind: review
+  every_hours: 8
+  objective: Compare the creator's last five Fanvue items by what they earned and write what to keep and what to change.
+- role: researcher
+  kind: research
+  every_hours: 12
+  objective: Check what changed this week in the creator platforms' rules for AI creators, with a link for every fact.
+- role: producer
+  kind: draft
+  every_hours: 8
+  objective: Draft three friendly fan-chat replies in the creator's voice for the most common questions fans ask.
