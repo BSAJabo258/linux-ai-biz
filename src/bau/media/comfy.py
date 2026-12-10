@@ -130,9 +130,21 @@ def under_20(scores: dict[str, float]) -> float:
     return round(sum(float(scores.get(g, 0.0)) for g in YOUNG_GROUPS), 6)
 
 
-def age_scores(path: Path, python: Path = AGE_PYTHON, model: Path = AGE_DIR) -> dict[str, float]:
+def _age_paths() -> tuple[Path, Path]:
+    """The desktop's age model where ComfyUI is installed here, else the processor engine's
+    (the laptop, sdcpp.py), also when the pictures come from a rented GPU: the age check always
+    runs on this computer."""
+    if AGE_PYTHON.is_file():
+        return AGE_PYTHON, AGE_DIR
+    return sdcpp.HOME / sdcpp.AGE_PYTHON, sdcpp.HOME / sdcpp.AGE_DIR
+
+
+def age_scores(path: Path, python: Path | None = None,
+               model: Path | None = None) -> dict[str, float]:
     """Run the age model in ComfyUI's Python on the desktop (no PyTorch inside BAU), or in the
     processor engine's own Python on the laptop (sdcpp.py)."""
+    if python is None or model is None:
+        python, model = _age_paths()
     run = subprocess.run([str(python), "-I", str(Path(__file__).with_name("agecheck_run.py")),
                           str(model), str(path)], capture_output=True, text=True, timeout=600)
     if run.returncode != 0:
@@ -144,8 +156,9 @@ def age_scores_many(paths: list[Path]) -> list[dict[str, float]]:
     """The age model on many pictures in one run (a clip's frames): one list, same order."""
     if not paths:
         return []
-    run = subprocess.run([str(AGE_PYTHON), "-I", str(Path(__file__).with_name("agecheck_run.py")),
-                          str(AGE_DIR), *map(str, paths)],
+    python, model = _age_paths()
+    run = subprocess.run([str(python), "-I", str(Path(__file__).with_name("agecheck_run.py")),
+                          str(model), *map(str, paths)],
                          capture_output=True, text=True, timeout=1800)
     if run.returncode != 0:
         raise OSError((run.stderr or run.stdout).strip()[-300:] or "the age model did not run")
@@ -168,9 +181,41 @@ def creator_prompt(profile: dict[str, Any], theme: str, shot: str) -> str:
     return ", ".join(p.strip() for p in parts if p and p.strip())
 
 
+# A rented GPU (the owner's choice 2026-12-10: Runpod, started by ~/.local/bin/picstation with
+# the same pinned files as installer/bau-*-setup.sh): its ComfyUI is reached through an SSH
+# tunnel at the same 127.0.0.1:8188, so pictures still come from this computer's address, but
+# its model files are on the GPU, not under COMFY_APP. ComfyUI lists a folder's files at
+# GET /models/{folder} and a node at GET /object_info/{node_class} (server.py at commit
+# 17ff1dc, read 2026-12-10).
+def _served(folder: str, *names: str, base: str = BASE, opener: Any = None) -> bool:
+    """Every one of ``names`` is a model file the ComfyUI answering at ``base`` can load."""
+    try:
+        have = _call(opener or urllib.request.urlopen, f"{base}/models/{folder}", timeout=3)
+    except (OSError, ValueError):
+        return False
+    return isinstance(have, list) and all(n in have for n in names)
+
+
+def _node_served(node: str, base: str = BASE, opener: Any = None) -> bool:
+    try:
+        return bool(_call(opener or urllib.request.urlopen, f"{base}/object_info/{node}",
+                          timeout=3))
+    except (OSError, ValueError):
+        return False
+
+
+def _generator() -> str:
+    return "ComfyUI (local)" if COMFY_APP.is_dir() else "ComfyUI (rented GPU, SSH tunnel)"
+
+
 def face_ready() -> bool:
-    """The face nodes and both face models are installed on this computer."""
-    return all(f.is_file() for f in FACE_FILES)
+    """The face nodes and both face models are installed on this computer, or on the rented
+    GPU answering through the tunnel."""
+    if all(f.is_file() for f in FACE_FILES):
+        return True
+    return (_node_served("IPAdapterUnifiedLoader")
+            and _served("ipadapter", FACE_FILES[1].name)
+            and _served("clip_vision", FACE_FILES[2].name))
 
 
 def graph(prompt: str, seed: int, width: int = 1024, height: int = 1024, steps: int = 30,
@@ -255,7 +300,9 @@ def _chroma(prompt: str, seed: int, negative: str, width: int, height: int) -> d
 
 
 def chroma_ready() -> bool:
-    return CHROMA_FILES.is_file()
+    return CHROMA_FILES.is_file() or (_served("diffusion_models", CHROMA)
+                                      and _served("text_encoders", CHROMA_T5)
+                                      and _served("vae", CHROMA_VAE))
 
 
 def upload_face(opener: Any, base: str, face: Path, prefix: str = "bau-face-") -> str:
@@ -399,7 +446,7 @@ def draw(home: Path, prompt: str, name: str, seed: int | None = None, base: str 
     png = _call(opener, f"{base}/view?{q}", raw=True)
     model = CHROMA if lane == "explicit" else MODEL
     return _keep(home, name, png, seed, prompt, lane, face_sha, lora, checker or age_scores,
-                 model, "ComfyUI (local)")
+                 model, _generator())
 
 
 def pick_engine(base: str, opener: Any) -> str:
@@ -475,7 +522,9 @@ SOLO_ONLY = re.compile(
 
 
 def wan_ready() -> bool:
-    return all(f.is_file() for f in WAN_FILES)
+    return all(f.is_file() for f in WAN_FILES) or (_served("diffusion_models", WAN)
+                                                   and _served("text_encoders", WAN_TEXT)
+                                                   and _served("vae", WAN_VAE))
 
 
 def wan_graph(start: str, prompt: str, seed: int, negative: str = CLIP_NEGATIVE,
@@ -597,7 +646,7 @@ def animate(home: Path, picture: str, prompt: str, name: str, seed: int | None =
     shutil.move(held, out)
     w, h, n = (size.get("width", CLIP_WIDTH), size.get("height", CLIP_HEIGHT),
                size.get("frames", CLIP_FRAMES))
-    clip_prov = {"ai_generated": True, "generator": "ComfyUI (local)", "model": WAN,
+    clip_prov = {"ai_generated": True, "generator": _generator(), "model": WAN,
                  "lane": prov.get("lane", "explicit"), "seed": seed, "kind": "clip",
                  "start": {"file": start.name, "file_sha256": prov.get("file_sha256")},
                  "size": [w, h], "frames": n, "fps": CLIP_FPS,
