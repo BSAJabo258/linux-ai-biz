@@ -40,7 +40,7 @@ The app pins the computer's key on the first connection, after you compare it. A
 pretending to be yours is refused. Nothing on the tablet is ever reachable from outside.
 
 **Where Jarvis runs decides where the tablet works:**
-- **Your laptop:** on the same Wi-Fi.
+- **Your laptop:** on the same Wi-Fi, or from anywhere through Tailscale (below).
 - **Your own cloud server:** from anywhere, even when the laptop is off. This was your
   choice, 2026-11-29; see "When the laptop is off" below.
 
@@ -80,6 +80,32 @@ network only. It also prints the laptop's address, for example `192.168.1.20`.
 
 It opens on the World view. The buttons at the bottom switch views. The screen stays on, and
 if the Wi-Fi drops or the laptop restarts, it reconnects by itself within 15 seconds.
+
+## From anywhere: Tailscale
+
+Tailscale is a free private network between your own devices (the owner's choice,
+2026-12-09). The tablet then reaches the laptop from mobile data or any Wi-Fi, through the
+same SSH tunnel, the same pairing and the same lock line. Jarvis is still never open to the
+internet: the laptop's firewall lets SSH in only on Tailscale's own interface
+(`tailscale0`) and only from Tailscale addresses (100.64.0.0/10).
+
+1. **On the laptop** (once):
+   ```
+   curl -fsSL https://tailscale.com/install.sh | sh
+   sudo tailscale up
+   sudo bau hq on
+   tailscale ip -4
+   ```
+   `tailscale up` prints a link: open it and sign in (Google, Microsoft, GitHub or Apple).
+   `tailscale ip -4` prints the laptop's Tailscale address, which starts `100.`.
+2. **On the tablet:** install **Tailscale** from the Play Store, open it and sign in with the
+   **same account**. Leave it on.
+3. **In BAU Watch:** press **Pair again** if it was paired on the home network, type the
+   laptop's `100.` address and your login name, press **Check the computer** and compare the
+   key as before.
+
+To cut the tablet off, remove it in the Tailscale admin page (login.tailscale.com/admin)
+or turn Tailscale off on the tablet. Its BAU key keeps the same two rights only.
 
 ## When the laptop is off: your cloud server
 

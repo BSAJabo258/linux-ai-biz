@@ -46,8 +46,10 @@ def test_the_firewall_opens_ssh_to_the_home_network_only():
     assert hq == (ROOT / "installer/payload/hardening/nftables-hq.conf").read_text()
     added = [ln.strip() for ln in hq.splitlines()
              if ln.strip() and not ln.strip().startswith("#") and ln not in default.splitlines()]
-    assert len(added) == 2 and all("tcp dport 22" in ln and "limit rate" in ln for ln in added)
+    assert len(added) == 3 and all("tcp dport 22" in ln and "limit rate" in ln for ln in added)
     assert "192.168.0.0/16" in added[0] and "0.0.0.0/0" not in hq and "::/0" not in hq
+    # the tablet from anywhere: only on Tailscale's own interface, from its address range
+    assert added[2].startswith('iifname "tailscale0" ip saddr 100.64.0.0/10 tcp dport 22')
     nft = shutil.which("nft")
     if nft:
         r = subprocess.run([nft, "-c", "-f", "-"], input=hq, capture_output=True, text=True)
