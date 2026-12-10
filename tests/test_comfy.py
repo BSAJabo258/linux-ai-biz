@@ -276,3 +276,66 @@ def test_stopping_the_wait_takes_the_job_back(tmp_path, monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         comfy.draw(tmp_path, "a fictional adult, cafe", "pic", opener=fake, wait=60)
     assert fake.calls == [("delete", ["p1"])]
+
+
+def _rented_gpu(monkeypatch, models, nodes=("IPAdapterUnifiedLoader",)):
+    """A ComfyUI on a rented GPU behind the tunnel: nothing installed under COMFY_APP here."""
+    monkeypatch.setattr(comfy, "COMFY_APP", Path("/nonexistent/comfyui"))
+    monkeypatch.setattr(comfy, "CHROMA_FILES", Path("/nonexistent/chroma"))
+    monkeypatch.setattr(comfy, "FACE_FILES", tuple(Path("/nonexistent") / f.name
+                                                   for f in comfy.FACE_FILES))
+    monkeypatch.setattr(comfy, "WAN_FILES", tuple(Path("/nonexistent") / f.name
+                                                  for f in comfy.WAN_FILES))
+    asked = []
+
+    def call(opener, url, body=None, raw=False, timeout=60):
+        asked.append(url)
+        assert url.startswith(comfy.BASE + "/")          # only the tunnel's local end
+        part = url[len(comfy.BASE) + 1:]
+        if part.startswith("models/"):
+            return models.get(part.split("/", 1)[1], [])
+        if part.startswith("object_info/"):
+            node = part.split("/", 1)[1]
+            return {node: {}} if node in nodes else {}
+        raise OSError("not served")
+    monkeypatch.setattr(comfy, "_call", call)
+    return asked
+
+
+def test_models_on_the_rented_gpu_count_as_installed(monkeypatch):
+    asked = _rented_gpu(monkeypatch, {
+        "diffusion_models": [comfy.CHROMA, comfy.WAN],
+        "text_encoders": [comfy.CHROMA_T5, comfy.WAN_TEXT],
+        "vae": [comfy.CHROMA_VAE, comfy.WAN_VAE],
+        "ipadapter": [comfy.FACE_FILES[1].name],
+        "clip_vision": [comfy.FACE_FILES[2].name]})
+    assert comfy.chroma_ready() and comfy.wan_ready() and comfy.face_ready()
+    assert asked and comfy._generator() == "ComfyUI (rented GPU, SSH tunnel)"
+
+
+def test_a_missing_file_or_node_on_the_rented_gpu_is_not_installed(monkeypatch):
+    _rented_gpu(monkeypatch, {"diffusion_models": [comfy.CHROMA, comfy.WAN],
+                              "text_encoders": [comfy.CHROMA_T5],
+                              "vae": [comfy.CHROMA_VAE],
+                              "ipadapter": [comfy.FACE_FILES[1].name],
+                              "clip_vision": [comfy.FACE_FILES[2].name]}, nodes=())
+    assert comfy.chroma_ready()
+    assert not comfy.wan_ready()          # its text encoder is missing
+    assert not comfy.face_ready()         # the face nodes are not there
+
+
+def test_no_comfyui_answering_means_nothing_is_installed(monkeypatch):
+    _rented_gpu(monkeypatch, {})
+    monkeypatch.setattr(comfy, "_call", lambda *a, **k: (_ for _ in ()).throw(OSError("refused")))
+    assert not (comfy.chroma_ready() or comfy.wan_ready() or comfy.face_ready())
+
+
+def test_with_a_rented_gpu_the_age_check_still_runs_on_this_computer(monkeypatch, tmp_path):
+    monkeypatch.setattr(comfy, "AGE_PYTHON", tmp_path / "no-desktop-python")
+    python, model = comfy._age_paths()
+    assert python == comfy.sdcpp.HOME / comfy.sdcpp.AGE_PYTHON
+    assert model == comfy.sdcpp.HOME / comfy.sdcpp.AGE_DIR
+    desktop = tmp_path / "python"
+    desktop.write_text("")
+    monkeypatch.setattr(comfy, "AGE_PYTHON", desktop)
+    assert comfy._age_paths() == (desktop, comfy.AGE_DIR)

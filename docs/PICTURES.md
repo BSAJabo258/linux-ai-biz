@@ -87,6 +87,24 @@ So BAU's "child, young-looking, ..." negative has no effect on this engine; only
 check and the age check protect it. Raising cfg (which brings the negative back) or adding
 older-looking details to her profile are not tried yet.
 
+## A rented graphics card (2026-12-10)
+
+Without the desktop, the owner can rent a graphics card by the hour (his choice, 2026-12-10:
+Runpod). His own tool on the laptop rents one card, installs ComfyUI and the same files the
+setup scripts here pin (each checked by its SHA-256), and connects it through an encrypted
+SSH tunnel to the same address the desktop uses, `127.0.0.1:8188`. BAU then treats it like
+the desktop:
+
+- **Which lanes work** comes from the card itself: BAU asks its ComfyUI which model files and
+  nodes it has, so levels 2 and 3 (Chroma), her face lock and clips are used only when the
+  card really has them.
+- **The age check stays on this computer.** Every picture comes back to the laptop and is
+  checked by the laptop's own age model (from `installer/bau-pictures-cpu-setup.sh`) before
+  it is kept. Without that model nothing is kept.
+- **Provenance says where it was drawn:** "ComfyUI (rented GPU, SSH tunnel)".
+- When the card is stopped, nothing answers at `127.0.0.1:8188`, so BAU falls back to the
+  laptop's processor engine (safe-for-work pictures only), as before.
+
 ## Make pictures
 
 ```bash
