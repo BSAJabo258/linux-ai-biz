@@ -552,6 +552,7 @@ def run_shift(home: Path | None = None, audit: Any = None, runner: Callable[...,
                 "approved": False, "reason": "worker retired before the shift"}
             break
         task["status"] = "running"
+        task["started"] = _now()               # the page's progress bar (real time only)
         worker["status"] = "working"
         _save(home, st)
         try:
@@ -618,8 +619,59 @@ def run_shift(home: Path | None = None, audit: Any = None, runner: Callable[...,
     return {**view_from(st, home), "ran": done}
 
 
+PACE_DEFAULT_S = 300                       # no finished run yet: a guess, shown as one
+JUST_FINISHED_S = 1800
+
+
+def pace(st: dict[str, Any], now: dt.datetime | None = None) -> dict[str, dict[str, Any]]:
+    """Each role's live pace from its real task records (the owner, 2026-12-10: a livelier
+    workstation): the running task and how long it has run against her usual run time, what
+    she just finished, and how many tasks she finished today. Never invented: no record, no
+    number."""
+    now = now or dt.datetime.now(dt.UTC)
+    today = now.date().isoformat()
+    out: dict[str, dict[str, Any]] = {}
+    runs: dict[str, list[float]] = {}
+    for t in st["tasks"]:
+        if t.get("started") and t.get("finished"):
+            try:
+                secs = (dt.datetime.fromisoformat(t["finished"])
+                        - dt.datetime.fromisoformat(t["started"])).total_seconds()
+            except ValueError:
+                continue
+            if secs >= 0:
+                runs.setdefault(t["role"], []).append(secs)
+    for t in st["tasks"]:
+        p = out.setdefault(t["role"], {"done_today": 0, "running": None,
+                                       "just_finished": None})
+        fin = t.get("finished") or ""
+        if t["status"] == "done" and fin[:10] == today:
+            p["done_today"] += 1
+        if fin and t["status"] in ("done", "review", "failed"):
+            try:
+                ago = (now - dt.datetime.fromisoformat(fin)).total_seconds()
+            except ValueError:
+                ago = None
+            if ago is not None and 0 <= ago <= JUST_FINISHED_S and (
+                    p["just_finished"] is None or ago < p["just_finished"]["ago_s"]):
+                p["just_finished"] = {"objective": t["objective"][:160],
+                                      "status": t["status"], "ago_s": int(ago)}
+        if t["status"] == "running" and t.get("started"):
+            try:
+                ran = (now - dt.datetime.fromisoformat(t["started"])).total_seconds()
+            except ValueError:
+                continue
+            past = sorted(runs.get(t["role"], []))
+            usual = past[len(past) // 2] if past else None
+            p["running"] = {"id": t["id"], "elapsed_s": max(0, int(ran)),
+                            "usual_s": int(usual) if usual else None,
+                            "percent": min(95, int(100 * ran / (usual or PACE_DEFAULT_S)))}
+    return out
+
+
 def view_from(st: dict[str, Any], home: Path) -> dict[str, Any]:
     tasks = [t for t in st["tasks"] if t["status"] in OPEN]
+    paces = pace(st)
     cost: dict[str, float] = {}               # model spend per worker since it was hired
     hired = {w["role"]: w.get("hired_at", "") for w in st["workers"]}
     for j in JobStore(home).all():
@@ -644,8 +696,11 @@ def view_from(st: dict[str, Any], home: Path) -> dict[str, Any]:
                          "suspended": w.get("suspended") or {},
                          "strikes": active_strikes(w),
                          "inherited": w.get("inherited") or {},
-                         "tasks": [t["id"] for t in tasks if t["role"] == w["role"]]}
+                         "tasks": [t["id"] for t in tasks if t["role"] == w["role"]],
+                         "pace": paces.get(w["role"]) or {"done_today": 0, "running": None,
+                                                          "just_finished": None}}
                         for w in st["workers"]],
+            "done_today": sum(p["done_today"] for p in paces.values()),
             "tasks": [{"id": t["id"], "role": t["role"], "objective": t["objective"],
                        "kind": t["kind"], "source": t["source"], "state": t["status"],
                        "manager": t.get("manager", {}), "created": t["created"],

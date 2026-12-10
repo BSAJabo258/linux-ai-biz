@@ -48,18 +48,42 @@ def test_every_standing_objective_passes_the_productivity_manager():
         assert d["kind"] in W.LOW_RISK and d["role"] in AF.names(None)
 
 
-def test_standing_work_only_for_approved_agents_once_a_day(tmp_path):
+def test_standing_work_only_for_approved_agents_each_on_its_own_clock(tmp_path):
     assert D.due(tmp_path) == []                                     # nobody approved
     AF.approve("finance", "human:owner", tmp_path)
+    jobs = [d["objective"] for d in D.standing() if d["role"] == "finance"]
+    assert len(jobs) >= 2                                            # more than one a day
     made = D.due(tmp_path)
-    assert [t["role"] for t in made] == ["finance"] and made[0]["status"] == "approved"
-    assert D.due(tmp_path) == []                                     # one at a time
+    assert [t["role"] for t in made] == ["finance"] * min(len(jobs), D.MAX_OPEN)
+    assert all(t["status"] == "approved" for t in made)
+    assert D.due(tmp_path) == []                                     # at most MAX_OPEN
     st = W._load(tmp_path)
-    st["tasks"][0]["status"] = "done"
+    for t in st["tasks"]:
+        t["status"] = "done"
     W._save(tmp_path, st)
-    assert D.due(tmp_path) == []                                     # not again today
-    later = dt.datetime.now(dt.UTC) + dt.timedelta(hours=25)
-    assert [t["role"] for t in D.due(tmp_path, now=later)] == ["finance"]
+    assert D.due(tmp_path) == []                                     # not again so soon
+    later = dt.datetime.now(dt.UTC) + dt.timedelta(hours=9)
+    again = D.due(tmp_path, now=later)                               # the 8-hour job only
+    every = {d["objective"]: d["every_hours"] for d in D.standing()}
+    assert again and all(every[t["objective"]] <= 9 for t in again)
+    much_later = dt.datetime.now(dt.UTC) + dt.timedelta(hours=25)
+    st = W._load(tmp_path)
+    for t in st["tasks"]:
+        t["status"] = "done"
+    W._save(tmp_path, st)
+    assert {t["objective"] for t in D.due(tmp_path, now=much_later)} <= set(jobs)
+
+
+def test_no_new_standing_work_while_the_owner_has_her_card(tmp_path):
+    AF.approve("finance", "human:owner", tmp_path)
+    D.due(tmp_path)
+    st = W._load(tmp_path)
+    for t in st["tasks"]:
+        t["status"] = "done"
+    st["tasks"][0]["status"] = "waiting_owner"
+    W._save(tmp_path, st)
+    later = dt.datetime.now(dt.UTC) + dt.timedelta(hours=30)
+    assert D.due(tmp_path, now=later) == []                          # no pile of cards
 
 
 def test_the_world_puts_finance_and_marketing_in_their_rooms():
@@ -107,3 +131,27 @@ def test_filing_a_review_lets_the_department_work_again(tmp_path):
     assert D.due(tmp_path, tomorrow) == []                   # still waiting for the owner
     W.mark_seen(tmp_path, task["id"], "human:owner", False)
     assert [t["role"] for t in D.due(tmp_path, tomorrow)] == ["finance"]
+
+
+def test_the_floor_shows_real_pace_only(tmp_path):
+    now = dt.datetime.now(dt.UTC)
+    iso = lambda d: (now - dt.timedelta(minutes=d)).isoformat(timespec="seconds")  # noqa: E731
+    st = {"tasks": [
+        {"id": "wt_a", "role": "finance", "objective": "a", "status": "done", "created": iso(60),
+         "started": iso(30), "finished": iso(20)},                   # a 10-minute run
+        {"id": "wt_b", "role": "finance", "objective": "b", "status": "running", "created": iso(6),
+         "started": iso(5), "finished": ""},
+        {"id": "wt_c", "role": "producer", "objective": "c", "status": "queued", "created": iso(1),
+         "finished": ""}]}
+    p = W.pace(st, now)
+    assert p["finance"]["done_today"] == (1 if iso(20)[:10] == now.date().isoformat() else 0)
+    assert p["finance"]["running"]["usual_s"] == 600
+    assert p["finance"]["running"]["percent"] == 50
+    assert p["finance"]["just_finished"]["objective"] == "a"
+    assert p["producer"] == {"done_today": 0, "running": None, "just_finished": None}
+
+
+def test_the_workstation_view_carries_the_pace(tmp_path):
+    AF.approve("finance", "human:owner", tmp_path)
+    v = W.view(tmp_path)
+    assert "done_today" in v and all("pace" in w for w in v["workers"])

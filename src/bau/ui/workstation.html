@@ -68,6 +68,13 @@ main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,.8fr);gap:1
 .worker[data-mood="critical"] .health i{background:var(--red)}
 .stat{display:flex;justify-content:space-between;gap:6px;color:var(--dim);font-size:10px}
 .worker .doing{margin-top:7px;color:var(--ink);font-size:11px;min-height:15px}
+.work{height:5px;border-radius:99px;overflow:hidden;background:#080b12;margin:6px 0 2px;border:1px solid var(--line)}
+.work i{display:block;height:100%;background:var(--amber);transition:width 1s linear}
+.work.live i{animation:workglow 1.6s ease-in-out infinite}
+@keyframes workglow{50%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){.work.live i{animation:none}}
+.pace{font-size:10px;color:var(--dim)}
+.fresh{font-size:10px;color:var(--green);margin-top:3px}
 .badge{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:1px 6px;color:var(--dim);font-size:9px;letter-spacing:.06em;text-transform:uppercase}
 .badge.delivering,.badge.working{color:var(--violet);border-color:var(--violet)}
 .badge.idle{color:var(--cyan)}
@@ -149,7 +156,7 @@ body.fs #office{min-height:calc(100vh - 230px)}
     <div id="cards"></div>
   </section>
   <section class="panel span" aria-label="Workstation summary">
-    <div id="summary"><span><b id="n-workers">0</b> workers</span><span><b id="n-tasks">0</b> open tasks</span><span><b id="n-out">0</b> delivered</span><span>Manager: <span id="mgr">productivity</span></span></div>
+    <div id="summary"><span><b id="n-workers">0</b> workers</span><span><b id="n-tasks">0</b> open tasks</span><span><b id="n-out">0</b> delivered</span><span><b id="n-today">0</b> done today</span><span>Manager: <span id="mgr">productivity</span></span></div>
     <div id="office" aria-label="The floor: every department, and who works where">
       <div id="floor"></div>
       <div id="walkers" aria-hidden="true"></div>
@@ -298,7 +305,7 @@ addEventListener("resize", () => {           // a new layout: stand at the new s
   renderFloor(FLOOR, new Set());
 });
 function render(s) {
-  $("n-workers").textContent = s.workers.length; $("n-tasks").textContent = s.tasks.length; $("n-out").textContent = s.outbox;
+  $("n-workers").textContent = s.workers.length; $("n-tasks").textContent = s.tasks.length; $("n-out").textContent = s.outbox; $("n-today").textContent = s.done_today || 0;
   $("mgr").textContent = s.manager ? s.manager.name : "productivity manager";
   $("auto").classList.toggle("on", !!s.auto);
   const desks = $("desks"); desks.textContent = "";
@@ -312,6 +319,18 @@ function render(s) {
     const st = el("div", "stat"); st.appendChild(el("span", null, "health " + w.health)); st.appendChild(el("span", null, "delivered " + w.stats.delivered + " · failed " + w.stats.failed)); meta.appendChild(st);
     const task = s.tasks.find(t => t.role === w.role);
     meta.appendChild(el("div", "doing", task ? task.objective : "waiting for work"));
+    const pc = w.pace || {};
+    if (pc.running) {                // her real run: time so far against her usual time
+      const bar = el("div", "work live"), fill = el("i"); fill.style.width = pc.running.percent + "%";
+      bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-label", "working");
+      bar.setAttribute("aria-valuenow", pc.running.percent); bar.appendChild(fill); meta.appendChild(bar);
+      const mins = x => Math.max(1, Math.round(x / 60)) + " min";
+      meta.appendChild(el("div", "pace", "working " + mins(pc.running.elapsed_s) +
+        (pc.running.usual_s ? " · usually ~" + mins(pc.running.usual_s) : " · first timed run")));
+    }
+    if (pc.just_finished) meta.appendChild(el("div", "fresh", "just finished (" +
+      Math.max(1, Math.round(pc.just_finished.ago_s / 60)) + " min ago, " + pc.just_finished.status + "): " + pc.just_finished.objective));
+    if (pc.done_today) meta.appendChild(el("div", "pace", pc.done_today + " done today"));
     if (w.inherited && w.inherited.from) { const b = el("span", "badge", "from " + w.inherited.from + " · " + (w.inherited.tasks || 0) + " inherited"); meta.appendChild(b); }
     const r = w.record || {};
     const rec = el("div", "record");
