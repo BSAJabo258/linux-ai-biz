@@ -155,3 +155,14 @@ def test_the_workstation_view_carries_the_pace(tmp_path):
     AF.approve("finance", "human:owner", tmp_path)
     v = W.view(tmp_path)
     assert "done_today" in v and all("pace" in w for w in v["workers"])
+
+
+def test_the_extra_standing_jobs_work_toward_the_first_sale():
+    # The owner, 2026-12-13: revenue first. Past the four daily jobs, nothing is Fanvue work,
+    # and prospects are businesses with their public page, never harvested contact details.
+    extra = D.standing()[4:]
+    assert {d["role"] for d in extra} == {"finance", "researcher", "producer"}
+    assert not any("fan" in d["objective"].lower().split() or "Fanvue" in d["objective"]
+                   for d in extra)
+    prospects = next(d["objective"] for d in extra if d["role"] == "researcher")
+    assert "QuickStart" in prospects and "no personal contact details" in prospects

@@ -22,19 +22,20 @@
   objective: Draft three caption ideas for tomorrow's Fanvue posts in the creator's voice.
 # More standing work through the day (the owner, 2026-12-10: the floor should always be
 # busy). Low-risk internal jobs only; each worker holds at most two standing tasks at once.
+# Turned toward the first sale (the owner, 2026-12-13: revenue first, media waits for the
+# graphics card): prospects for the QuickStart and its offer page. The marketer's folder
+# plans Fanvue only, so it gets no extra job until the owner approves a new folder.
+# Prospects are businesses and their public page only: no harvested addresses
+# (comms/email.py rule 20); outreach stays the owner's.
 - role: finance
   kind: review
   every_hours: 8
   objective: Check the ledger for missing, duplicate or odd entries since the last check and list each one with its record.
-- role: marketer
-  kind: review
-  every_hours: 8
-  objective: Compare the creator's last five Fanvue items by what they earned and write what to keep and what to change.
 - role: researcher
   kind: research
   every_hours: 12
-  objective: Check what changed this week in the creator platforms' rules for AI creators, with a link for every fact.
+  objective: Find five small businesses whose own public pages show a problem the Business Intelligence QuickStart solves, with the page link and the reason for each; record no personal contact details.
 - role: producer
   kind: draft
   every_hours: 8
-  objective: Draft three friendly fan-chat replies in the creator's voice for the most common questions fans ask.
+  objective: Draft one short offer page for the Business Intelligence QuickStart and one outreach message the owner could use, in plain words with no invented results or testimonials.
