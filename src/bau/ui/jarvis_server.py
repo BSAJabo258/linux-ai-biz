@@ -59,6 +59,13 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
     jobs: dict[str, dict[str, Any]] = {}  # slow answers the page is checking back on
     last_overview: dict[str, Any] = {}    # served while a model turn holds the lock
 
+    def _thought() -> dict[str, Any] | None:
+        try:                              # the inner loop's latest thought (docs/INNER-LOOP.md)
+            from ..inner import latest_thought
+            return latest_thought(assistant.home)
+        except Exception:                 # never break the page for it
+            return None
+
     def state() -> dict[str, Any]:
         from ..look import brief
         try:
@@ -71,7 +78,8 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
                 "backups": list(assistant.model.get("fallbacks") or []),
                 "answered_by": assistant.last_model,
                 "voice": voice.available, "listen": voice.can_listen,
-                "pending": [p.public() for p in list(assistant.pending.values())]}
+                "pending": [p.public() for p in list(assistant.pending.values())],
+                "thought": _thought()}
 
     def waiting() -> list[dict[str, Any]]:
         """What already waits for the owner while a slow answer is still being written: a
