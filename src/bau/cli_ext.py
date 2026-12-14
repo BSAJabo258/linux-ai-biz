@@ -1553,6 +1553,26 @@ def cmd_automaton(a):
     return 0
 
 
+def cmd_inner(a):
+    from . import inner
+    from .home import bau_home
+    home = bau_home()
+    c = a.in_cmd or "status"
+    if c == "status":
+        _out(inner.status(home))
+    elif c == "now":
+        print(inner.explain(home))
+    elif c == "tick":
+        e = inner.tick(home, force=True)
+        print(e["say"] or "Nothing new to say." if e else "The inner loop is off.")
+    elif c == "journal":
+        for e in inner.journal(home, a.n):
+            print(f"{e['at']}  {e.get('say') or '(nothing new)'}")
+    elif c in ("on", "off"):
+        _out(inner.set_on(home, c == "on", _human()))
+    return EXIT_OK
+
+
 def cmd_autopilot(a):
     from . import autopilot as A
     from . import autopilot_jobs as J
@@ -1579,6 +1599,11 @@ def cmd_autopilot(a):
             posted = {**posted, **fan_chat.tick(home)}
         except Exception as e:  # noqa: BLE001
             posted = {**posted, "chat": f"error: {e}"[:200]}
+        try:                              # Jarvis looks at everything and picks his next step
+            from . import inner
+            thought = inner.tick(home)
+        except Exception as e:  # noqa: BLE001 - the autopilot's own work is already done
+            thought = {"error": f"{e}"[:200]}
         from . import automaton
         alive = None
         if automaton.running(home):          # make money or die: count the money, then judge
@@ -1589,6 +1614,7 @@ def cmd_autopilot(a):
                     pass
             alive = automaton.check(home)
         _out({"seeded": seeded, **out, "fanvue": posted, "automaton": alive,
+              "inner": (thought or {}).get("say") or (thought or {}).get("error"),
               "status": A.status(home)})
     elif c == "digest":
         print(A.digest(home))
@@ -3426,6 +3452,18 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("task")
     x.add_argument("choice", choices=["yes", "no"])
     s.set_defaults(fn=cmd_autopilot)
+
+    s = sub.add_parser("inner", help="Jarvis's inner loop: what he notices and does next "
+                                     "(docs/INNER-LOOP.md)")
+    w = s.add_subparsers(dest="in_cmd")
+    w.add_parser("status", help="on or off, last look, his latest thought")
+    w.add_parser("now", help="what he notices right now (records nothing)")
+    w.add_parser("tick", help="one look around now (the autopilot timer does this by itself)")
+    x = w.add_parser("journal", help="his latest thoughts")
+    x.add_argument("-n", type=int, default=20)
+    w.add_parser("on", help="you: switch it on")
+    w.add_parser("off", help="you: switch it off")
+    s.set_defaults(fn=cmd_inner)
 
     s = sub.add_parser("team", help="who runs the show: boss, thinker, specialist (docs/TEAM.md)")
     w = s.add_subparsers(dest="team_cmd")
