@@ -9,7 +9,8 @@ import yaml
 from bau import money
 
 ALL_UP = {"pictures_running": True, "pictures_installed": True, "autopilot_timer": True,
-          "fanvue_keys": True, "face_ready": True, "pictures_laptop": False}
+          "fanvue_keys": True, "face_ready": True, "pictures_laptop": False,
+          "paypal_keys_sandbox": True, "paypal_keys_live": True, "youtube_keys": True}
 
 
 def probe(**over):
@@ -48,7 +49,7 @@ def test_a_ready_machine_says_so(tmp_path, monkeypatch):
     assert [link["ok"] for link in ls] == [True] * len(ls), ls
     s = money.summary(home, probe())
     assert s == {"ready": len(ls), "of": len(ls), "next": None, "next_fix": None}
-    assert "Everything is ready" in money.report(home, probe())
+    assert "Fanvue: everything is ready" in money.report(home, probe())
 
 
 def test_each_broken_link_is_named_with_its_fix(tmp_path, monkeypatch):
@@ -143,3 +144,46 @@ def test_a_sign_in_from_before_fan_chat_is_one_link_to_fix(tmp_path):
                                       "scope": "openid read:self write:post"})
     link = next(x for x in money.links(tmp_path, probe()) if x["link"].startswith("fan chat"))
     assert not link["ok"] and link["fix"].startswith("bau fanvue login")
+
+
+def test_every_channel_is_read_with_its_next_fix_and_its_own_money(tmp_path):
+    # The owner, 2026-12-14: "all sections firing". Each channel says what is missing and
+    # counts only the ledger rows that are really its own.
+    from bau.economics import Ledger
+    home = tmp_path
+    ledger = Ledger(home)
+    ledger.sale(149.0, factory="paypal", payment_fee=5.0)
+    ledger.sale(20.0, factory="fanvue", platform_fee=4.0)
+    cs = {c["channel"].split(" (")[0]: c for c in money.channels(home, probe())}
+    assert set(cs) == {"Services", "Fanvue", "Campaign clips", "Paid-task scout"}
+    s = cs["Services"]
+    assert not s["firing"] and s["next_fix"] == "bau services offer quickstart --price ..."
+    assert s["received_usd"] == 144.0 and cs["Fanvue"]["received_usd"] == 16.0
+    assert cs["Campaign clips"]["received_usd"] is None          # paid on its own site
+    text = "\n".join(money.channels_report(home, probe()))
+    assert "0 of 4 channels firing" in text and "money not tracked here" in text
+    assert "Not built yet: digital products" in text
+
+
+def test_the_services_channel_fires_only_when_every_link_is_real(tmp_path):
+    from bau import agentfolders, paypal, services
+    home = tmp_path
+    services.set_price(home, "quickstart", "149", "human:owner")
+    paypal.set_mode(home, "live")
+    (home / "paypal" / "check.json").write_text(json.dumps(
+        {"mode": "live", "connected": True, "checked_at": "2026-12-14T00:00:00+00:00"}))
+    agentfolders.approve("researcher", "human:owner", home)
+
+    def services_links(**over):
+        c = next(c for c in money.channels(home, probe(**over))
+                 if c["channel"].startswith("Services"))
+        return c, {x["link"].split(" (")[0]: x for x in c["links"]}
+
+    c, ls = services_links()
+    assert not c["firing"] and c["next_fix"] == "bau agents approve producer (or Accept on " \
+        "its card in Jarvis)"
+    agentfolders.approve("producer", "human:owner", home)
+    c, ls = services_links()
+    assert c["firing"] and c["ready"] == c["of"], c
+    c, ls = services_links(paypal_keys_live=False)                 # keys for the mode in use
+    assert not ls["PayPal live app keys"]["ok"]

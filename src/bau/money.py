@@ -9,6 +9,12 @@ The links that must all be ready before Jarvis can earn by himself:
   creator profile -> boss model -> pictures running -> Fanvue app keys -> Fanvue connected ->
   prices -> autopilot on -> autopost on -> no HOLD
 Then what has really happened: posts waiting for you, queued, posted, money received.
+
+Every channel (the owner, 2026-12-14: "the best money making system, all sections firing"):
+``channels`` reads each way BAU can earn the same way, one line each with its next fix and
+the money really received from it (ledger rows by their ``factory``): the services
+(QuickStart through PayPal), Fanvue, campaign clips and the paid-task scout; the channels not
+built yet are said, never shown as running.
 """
 
 from __future__ import annotations
@@ -40,6 +46,20 @@ def _probe(what: str) -> Any:
         try:
             fanvue.app_credentials()
         except fanvue.FanvueError:
+            return False
+        return True
+    if what.startswith("paypal_keys_"):
+        from . import paypal
+        try:
+            paypal.app_credentials(what.removeprefix("paypal_keys_"))
+        except paypal.PayPalError:
+            return False
+        return True
+    if what == "youtube_keys":
+        from . import youtube
+        try:
+            youtube.app_credentials()
+        except youtube.YouTubeError:
             return False
         return True
     raise ValueError(what)
@@ -145,6 +165,129 @@ def activity(home: Path) -> dict[str, Any]:
             "chat": fan_chat.summary(home)}
 
 
+NOT_BUILT = ("digital products (Gumroad: its API facts are checked first)",
+             "the prospect queue for the QuickStart (businesses and their public page)")
+
+
+def _received(home: Path) -> dict[str, float]:
+    """Money really received per channel, from the ledger's own rows (``factory``)."""
+    import datetime as dt
+
+    from .automaton import _rows
+    from .economics import received_usd
+    got: dict[str, float] = {}
+    for r in _rows(home / "economics" / "revenue.jsonl", dt.datetime(1970, 1, 1, tzinfo=dt.UTC)):
+        key = r.get("factory") or "other"
+        got[key] = round(got.get(key, 0.0) + received_usd(r), 2)
+    return got
+
+
+def channels(home: Path, probe: Probe | None = None) -> list[dict[str, Any]]:
+    """Each channel: its links (as in ``links``), how many are ready, the first fix, what
+    really happened and the money received. Only looks."""
+    from . import autopilot, clips, gigs, paypal, services, youtube
+    from .workstation import _approval
+    probe = probe or _probe
+    got = _received(home)
+    timer = bool(probe("autopilot_timer"))
+    working = timer and not autopilot.status(home).get("paused")
+    auto_fix = ("bau autopilot resume" if timer else
+                "press Accept on the 'Let Jarvis work on his own' card in Jarvis")
+
+    def link(name: str, ok: bool, found: str, fix: str) -> dict[str, Any]:
+        return {"link": name, "ok": bool(ok), "found": found, "fix": "" if ok else fix}
+
+    def agent(role: str, why: str) -> dict[str, Any]:
+        state, _ = _approval(role, home)
+        return link(f"{role} agent approved ({why})", state == "approved", state,
+                    f"bau agents approve {role} (or Accept on its card in Jarvis)")
+
+    out: list[dict[str, Any]] = []
+
+    def add(name: str, ls: list[dict[str, Any]], happened: str, money_key: str | None,
+            note: str = "") -> None:
+        missing = [x for x in ls if not x["ok"]]
+        out.append({"channel": name, "links": ls, "ready": len(ls) - len(missing),
+                    "of": len(ls), "firing": not missing, "next_fix": (
+                        missing[0]["fix"] if missing else ""),
+                    "happened": happened,
+                    "received_usd": None if money_key is None else got.get(money_key, 0.0),
+                    "note": note})
+
+    price = services.prices(home).get("quickstart")
+    pp = paypal.status(home)
+    m = pp["mode"]
+    orders = services.orders(home)
+    by = {s: sum(o["status"] == s for o in orders) for s in {o["status"] for o in orders}}
+    add("Services (Business Intelligence QuickStart)", [
+        link("your price", bool(price), f"${price}" if price else "not set",
+             "bau services offer quickstart --price ..."),
+        link(f"PayPal {m} app keys", bool(probe(f"paypal_keys_{m}")),
+             "on this computer" if probe(f"paypal_keys_{m}") else "missing",
+             "copy them from developer.paypal.com, then sudo bau keys set ... (docs/PAYPAL.md)"),
+        link("PayPal answers", bool(pp.get("connected")),
+             f"checked {pp.get('checked_at')}" if pp.get("connected") else "not checked",
+             "bau paypal check"),
+        link("PayPal takes real money", m == "live", m,
+             "bau paypal test (in the sandbox), then bau paypal mode live"),
+        agent("researcher", "writes the paid reports and finds prospects"),
+        agent("producer", "drafts the offer page"),
+        link("autopilot (works every 30 minutes)", working,
+             "on" if working else ("paused" if timer else "off"), auto_fix),
+    ], f"{len(orders)} order(s)" + (": " + ", ".join(f"{n} {s}" for s, n in sorted(by.items()))
+                                    if by else ""), "paypal")
+
+    fv = links(home, probe)
+    pictures = next((x for x in fv if x["link"].startswith("pictures")), None)
+    add("Fanvue (the creator)", fv, "see the Fanvue lines below", "fanvue",
+        "waits on a graphics card for pictures" if pictures and not pictures["ok"] else "")
+
+    yt_keys = bool(probe("youtube_keys"))
+    yt = yt_keys and youtube.YouTubeClient(home, creds=("", "")).connected()
+    camps = clips.campaigns(home)
+    add("Campaign clips (YouTube Shorts)", [
+        link("a campaign you joined", bool(camps), ", ".join(camps) or "none",
+             "join one on its site, then bau clips campaign NAME --url ... (docs/CLIPS.md)"),
+        link("YouTube app keys", yt_keys, "on this computer" if yt_keys else "missing",
+             "sudo bau keys set YOUTUBE_CLIENT_ID YOUTUBE_CLIENT_SECRET (docs/CLIPS.md)"),
+        link("YouTube connected", yt, "connected" if yt else "not connected",
+             "bau youtube login"),
+        link("autopilot (works every 30 minutes)", working,
+             "on" if working else ("paused" if timer else "off"), auto_fix),
+    ], f"{len(clips.review(home))} clip(s) waiting for your Accept", None,
+        "the campaign pays on its own site: not in the ledger yet")
+
+    try:
+        import json
+        scan = json.loads((home / "gigs" / "scan.json").read_text())
+    except (OSError, ValueError):
+        scan = {}
+    add("Paid-task scout (read only)", [
+        link("the index read", bool(scan.get("at")), scan.get("at") or "never",
+             "bau gigs scan"),
+    ], f"{len(gigs.new_gigs(home))} new gig(s) on your card", None,
+        "scout only, your choice: claiming waits on your wallet decision (docs/GIGS.md)")
+    return out
+
+
+def channels_report(home: Path, probe: Probe | None = None) -> list[str]:
+    cs = channels(home, probe)
+    lines = ["Every money channel (read live, nothing changed):", ""]
+    for c in cs:
+        mark = "✓" if c["firing"] else "✗"
+        got = ("money not tracked here" if c["received_usd"] is None
+               else f"${c['received_usd']:.2f} received")
+        lines.append(f"{mark} {c['channel']}: {c['ready']} of {c['of']} ready, {got}; "
+                     f"{c['happened']}")
+        if c["note"]:
+            lines.append(f"    {c['note']}")
+        if c["next_fix"]:
+            lines.append(f"    next: {c['next_fix']}")
+    lines.append(f"{sum(c['firing'] for c in cs)} of {len(cs)} channels firing. "
+                 "Not built yet: " + "; ".join(NOT_BUILT) + " (docs/REVENUE.md).")
+    return lines
+
+
 STATION_TEXT = ("This laptop is the operations station. The money machine runs on the desktop "
                 "(headquarters): open Jarvis HQ, or run bau money on the desktop.")
 
@@ -165,7 +308,8 @@ def report(home: Path, probe: Probe | None = None) -> str:
     if is_station():
         return STATION_TEXT
     ls = links(home, probe)
-    lines = ["The money machine, link by link (read live, nothing changed):", ""]
+    lines = channels_report(home, probe) + [
+        "", "The Fanvue money machine, link by link (read live, nothing changed):", ""]
     for link in ls:
         mark = "✓" if link["ok"] else "✗"
         lines.append(f"{mark} {link['link']}: {link['found']}")
@@ -181,7 +325,7 @@ def report(home: Path, probe: Probe | None = None) -> str:
               f"{a['chat']['sent_today']} sent today, {a['chat']['offers_sent']} paid offer(s) "
               f"sent in all; auto-send {'on' if a['chat']['auto_send'] else 'off'}."]
     if ready == len(ls):
-        lines.append("Everything is ready: Jarvis draws, captions and posts by himself.")
+        lines.append("Fanvue: everything is ready: Jarvis draws, captions and posts by himself.")
     else:
         first = next(link for link in ls if not link["ok"])
         lines.append(f"Start here: {first['fix']}")
