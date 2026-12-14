@@ -13,8 +13,9 @@ Then what has really happened: posts waiting for you, queued, posted, money rece
 Every channel (the owner, 2026-12-14: "the best money making system, all sections firing"):
 ``channels`` reads each way BAU can earn the same way, one line each with its next fix and
 the money really received from it (ledger rows by their ``factory``): the services
-(QuickStart through PayPal), Fanvue, campaign clips and the paid-task scout; the channels not
-built yet are said, never shown as running.
+(lead recovery, receptionist, reputation and QuickStart through PayPal, with the
+prospects), Fanvue, campaign clips and the paid-task scout; the channels not built yet are
+said, never shown as running.
 """
 
 from __future__ import annotations
@@ -166,7 +167,7 @@ def activity(home: Path) -> dict[str, Any]:
 
 
 NOT_BUILT = ("digital products (Gumroad: its API facts are checked first)",
-             "the prospect queue for the QuickStart (businesses and their public page)")
+             "outreach from BAU itself (no sending account: you contact prospects yourself)")
 
 
 def _received(home: Path) -> dict[str, float]:
@@ -214,14 +215,17 @@ def channels(home: Path, probe: Probe | None = None) -> list[dict[str, Any]]:
                     "received_usd": None if money_key is None else got.get(money_key, 0.0),
                     "note": note})
 
-    price = services.prices(home).get("quickstart")
+    priced = services.prices(home)
     pp = paypal.status(home)
     m = pp["mode"]
     orders = services.orders(home)
     by = {s: sum(o["status"] == s for o in orders) for s in {o["status"] for o in orders}}
-    add("Services (Business Intelligence QuickStart)", [
-        link("your price", bool(price), f"${price}" if price else "not set",
-             "bau services offer quickstart --price ..."),
+    from . import prospects
+    pc = prospects.counts(home)
+    add("Services (lead recovery, receptionist, reputation, QuickStart)", [
+        link("your prices", bool(priced),
+             ", ".join(f"{k} ${v}" for k, v in priced.items()) or "not set",
+             "bau services offer OFFER --price ... (bau services list names the offers)"),
         link(f"PayPal {m} app keys", bool(probe(f"paypal_keys_{m}")),
              "on this computer" if probe(f"paypal_keys_{m}") else "missing",
              "copy them from developer.paypal.com, then sudo bau keys set ... (docs/PAYPAL.md)"),
@@ -234,7 +238,8 @@ def channels(home: Path, probe: Probe | None = None) -> list[dict[str, Any]]:
         agent("producer", "drafts the offer page"),
         link("autopilot (works every 30 minutes)", working,
              "on" if working else ("paused" if timer else "off"), auto_fix),
-    ], f"{len(orders)} order(s)" + (": " + ", ".join(f"{n} {s}" for s, n in sorted(by.items()))
+    ], f"{sum(pc.values())} prospect(s) ({pc['contacted']} contacted, {pc['won']} won), "
+       f"{len(orders)} order(s)" + (": " + ", ".join(f"{n} {s}" for s, n in sorted(by.items()))
                                     if by else ""), "paypal")
 
     fv = links(home, probe)

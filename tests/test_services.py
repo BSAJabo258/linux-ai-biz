@@ -118,3 +118,17 @@ def test_hold_and_the_station_move_nothing(home, pp, monkeypatch):
     next(iter(pp.invoices.values()))["status"] = "PAID"
     monkeypatch.setattr(station, "is_station", lambda: True)
     assert S.tick(home) == 0 and S.orders(home)[0]["status"] == "invoiced"
+
+
+def test_the_three_launch_offers_go_through_the_same_order_path(home, pp):
+    # The owner, 2026-12-14: lead recovery, receptionist and reputation first. Each is priced
+    # by him only and its paid order hands the researcher that offer's own deliverables.
+    for offer in ("lead_recovery", "receptionist", "reputation"):
+        with pytest.raises(S.ServiceError, match=f"no price for {offer}"):
+            S.order(home, offer, "buyer@example.com", ABOUT, OWNER)
+        S.set_price(home, offer, "499", OWNER)
+        o = S.order(home, offer, "buyer@example.com", ABOUT, OWNER)
+        b = S.brief(o)
+        assert S.OFFERS[offer]["name"] in b and S.OFFERS[offer]["delivers"][0] in b
+    rep = next(o for o in S.waiting(home, "new") if o["offer"] == "reputation")
+    assert "verified profile" in S.brief(rep)                 # the business posts its replies

@@ -23,7 +23,8 @@
 # More standing work through the day (the owner, 2026-12-10: the floor should always be
 # busy). Low-risk internal jobs only; each worker holds at most two standing tasks at once.
 # Turned toward the first sale (the owner, 2026-12-13: revenue first, media waits for the
-# graphics card): prospects for the QuickStart and its offer page. The marketer's folder
+# graphics card): prospects for the services and their offer pages (2026-12-14: lead
+# recovery, receptionist and reputation first). The marketer's folder
 # plans Fanvue only, so it gets no extra job until the owner approves a new folder.
 # Prospects are businesses and their public page only: no harvested addresses
 # (comms/email.py rule 20); outreach stays the owner's.
@@ -34,8 +35,8 @@
 - role: researcher
   kind: research
   every_hours: 12
-  objective: Find five small businesses whose own public pages show a problem the Business Intelligence QuickStart solves, with the page link and the reason for each; record no personal contact details.
+  objective: "Find five local service businesses (contractors, roofers, plumbers, auto repair shops and the like) whose own public pages or public reviews show a problem one of the services solves: lead_recovery (inquiries or estimates left unanswered), receptionist (customers' questions not answered on the site) or reputation (reviews left unanswered). One line each, exactly: PROSPECT: business name | https link to the page that shows it | lead_recovery, receptionist or reputation | the problem in one sentence. Record no personal contact details."
 - role: producer
   kind: draft
   every_hours: 8
-  objective: Draft one short offer page for the Business Intelligence QuickStart and one outreach message the owner could use, in plain words with no invented results or testimonials.
+  objective: Draft one short offer page for one of the services (Lead Recovery Audit, Receptionist Knowledge Pack, Reputation Report and Response Drafts, Business Intelligence QuickStart), taking turns, and one outreach message the owner could use, in plain words with no invented results or testimonials.

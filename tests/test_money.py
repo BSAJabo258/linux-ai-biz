@@ -157,7 +157,8 @@ def test_every_channel_is_read_with_its_next_fix_and_its_own_money(tmp_path):
     cs = {c["channel"].split(" (")[0]: c for c in money.channels(home, probe())}
     assert set(cs) == {"Services", "Fanvue", "Campaign clips", "Paid-task scout"}
     s = cs["Services"]
-    assert not s["firing"] and s["next_fix"] == "bau services offer quickstart --price ..."
+    assert not s["firing"] and s["next_fix"].startswith("bau services offer OFFER --price")
+    assert s["happened"].startswith("0 prospect(s)")
     assert s["received_usd"] == 144.0 and cs["Fanvue"]["received_usd"] == 16.0
     assert cs["Campaign clips"]["received_usd"] is None          # paid on its own site
     text = "\n".join(money.channels_report(home, probe()))

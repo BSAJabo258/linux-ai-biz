@@ -957,6 +957,39 @@ def cmd_services(a):
     return EXIT_OK
 
 
+def cmd_prospects(a):
+    """The prospect list for the services: you keep it (docs/SERVICES.md)."""
+    from . import prospects as PR
+    home = bau_home()
+    try:
+        if a.pr_cmd == "add":
+            who = _human()
+            row = PR.add(home, a.name, a.url, a.offer, a.problem, who)
+            AuditLog().append("prospects.add", who, {"id": row["id"], "offer": row["offer"]})
+            _out(row)
+        elif a.pr_cmd == "set":
+            who = _human()
+            row = PR.set_status(home, a.id, a.status, who, a.note or "")
+            AuditLog().append("prospects.status", who, {"id": row["id"], "status": a.status})
+            _out(row)
+        elif a.pr_cmd == "import":
+            who = _human()
+            res = PR.import_task(home, who, a.task or "")
+            AuditLog().append("prospects.import", who, {"added": len(res["added"]),
+                                                         "skipped": len(res["skipped"])})
+            _out({"added": [r["name"] for r in res["added"]], "skipped": res["skipped"]})
+        else:
+            st = getattr(a, "status", None)
+            rows = [r for r in PR.load(home) if not st or r["status"] == st]
+            _out({"counts": PR.counts(home),
+                  "prospects": [{k: r[k] for k in ("id", "name", "offer", "status", "url",
+                                                   "problem", "note")} for r in rows]})
+    except (PR.ProspectError, PermissionError, OSError) as e:
+        print(e, file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
 def _paypal_sync(home):
     from .paypal import sync_if_due
     return sync_if_due(home)
@@ -3136,6 +3169,26 @@ def register(sub: argparse._SubParsersAction) -> None:
     w.add_parser("run", help="what the autopilot does: paid orders to the researcher, "
                  "finished reports to your card")
     s.set_defaults(fn=cmd_services)
+
+    s = sub.add_parser("prospects", help="businesses that could buy a service: you keep "
+                       "the list, found -> contacted -> replied -> won or lost "
+                       "(docs/SERVICES.md)")
+    w = s.add_subparsers(dest="pr_cmd")
+    x = w.add_parser("list", help="every prospect and the count by status")
+    x.add_argument("--status", choices=("found", "contacted", "replied", "won", "lost"))
+    x = w.add_parser("add", help="you: one business, its public page, the offer and why")
+    x.add_argument("name")
+    x.add_argument("--url", required=True, help="the public https page that shows the problem")
+    x.add_argument("--offer", required=True, help="an offer from bau services list")
+    x.add_argument("--problem", required=True, help="what the page shows the offer would fix")
+    x = w.add_parser("set", help="you: move a prospect on (contacted, replied, won, lost)")
+    x.add_argument("id")
+    x.add_argument("status", choices=("found", "contacted", "replied", "won", "lost"))
+    x.add_argument("--note", help="what happened, in a few words (no addresses)")
+    x = w.add_parser("import", help="you: bring in the PROSPECT lines of the researcher's "
+                     "newest finished report (or one task's) after you read it")
+    x.add_argument("task", nargs="?", help="a workstation task id (default: the newest)")
+    s.set_defaults(fn=cmd_prospects)
 
     s = sub.add_parser("gigs", help="paid gigs for AI agents, read only: what BAU's agents "
                        "could do (docs/GIGS.md)")
