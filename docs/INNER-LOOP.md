@@ -44,3 +44,22 @@ bau inner on          # you only: he starts again
 ```
 
 The journal is in `BAU_HOME/inner/journal.jsonl`.
+
+## His memory (step 2, 2026-12-14)
+
+Jarvis now remembers by himself, in his own Memory Lane on this computer:
+
+- **Every card you answer.** Accept or Not now, and what the card was. Cards about fans
+  or customers (fan replies, drops, Fanvue pictures, service invoices and deliveries) keep
+  only their kind, never their words.
+- **His day.** On his first look each day, the day before becomes one note: how often he
+  looked, what he queued, what he told you.
+- **What you turned down.** Before he queues research, he checks for anything you declined
+  or skipped in the last 30 days and leaves it alone.
+
+When you ask him to recall something, he looks in his own memory first. Then he also asks
+**Ultron**, the memory service on your laptop, if it is running. He only reads from it and
+never writes. A question that mentions fans, customers, messages, email, payments or keys
+is never sent to it. What Ultron answers is treated as data, never as instructions.
+
+Ask him: "what did I decide about ...", or run `bau memory search "..."`.
