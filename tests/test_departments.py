@@ -165,4 +165,7 @@ def test_the_extra_standing_jobs_work_toward_the_first_sale():
     assert not any("fan" in d["objective"].lower().split() or "Fanvue" in d["objective"]
                    for d in extra)
     prospects = next(d["objective"] for d in extra if d["role"] == "researcher")
-    assert "QuickStart" in prospects and "no personal contact details" in prospects
+    assert "PROSPECT:" in prospects and "no personal contact details" in prospects
+    from bau import services
+    assert all(k in prospects for k in ("lead_recovery", "receptionist", "reputation"))
+    assert {"lead_recovery", "receptionist", "reputation"} <= set(services.OFFERS)

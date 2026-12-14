@@ -42,6 +42,49 @@ OFFERS: dict[str, dict[str, Any]] = {
             "recommended next actions",
         ],
     },
+    # The first three businesses to launch (the owner, 2026-12-14: "set up, give Jarvis a job,
+    # start selling"). Each first sale is a one-time package the researcher delivers from
+    # public pages through this same order path; monthly service waits for its own tools.
+    "lead_recovery": {
+        "name": "Lead Recovery Audit",
+        "delivers": [
+            "every public way a customer can reach the business (website forms, phone, "
+            "booking, chat, social pages), each with its link",
+            "gaps where an inquiry or estimate request can go unanswered, each with the page "
+            "that shows it",
+            "a follow-up plan with ready templates the business sends itself: what, when and "
+            "through which channel",
+            "the consent and opt-out rules each follow-up channel needs (email, text, calls), "
+            "with official sources",
+            "recommended next actions",
+        ],
+    },
+    "receptionist": {
+        "name": "Receptionist Knowledge Pack",
+        "delivers": [
+            "the questions customers ask most, from the business's own pages and public "
+            "reviews, each with its source",
+            "an answer to each from the business's own published information, marked where "
+            "the business must confirm it",
+            "lead qualification questions and where each kind of inquiry should go",
+            "a knowledge base the business can load into its own website chat or answering "
+            "service",
+            "recommended next actions",
+        ],
+    },
+    "reputation": {
+        "name": "Reputation Report and Response Drafts",
+        "delivers": [
+            "the business's public reviews on the main sites it is listed on, summarised by "
+            "theme, with links",
+            "a drafted reply to each unanswered recent review, for the business to post from "
+            "its own verified profile",
+            "nearby competitors' review standing for comparison, with links",
+            "a review-request plan that follows each site's own rules (no paid, rewarded or "
+            "filtered reviews)",
+            "recommended next actions",
+        ],
+    },
 }
 PAID = {"PAID", "MARKED_AS_PAID"}
 EMAIL = re.compile(r"^[^@\s]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,}$")

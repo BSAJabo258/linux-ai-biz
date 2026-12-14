@@ -19,14 +19,14 @@ to start.
 
 | Channel | Its links | Money shown |
 |---|---|---|
-| Services (Business Intelligence QuickStart) | your price (`bau services offer quickstart --price ...`), PayPal's keys for the mode in use, PayPal answering (`bau paypal check`), PayPal live (`bau paypal test`, then `bau paypal mode live`), the researcher and producer agents approved (`bau agents approve researcher`), the autopilot on | PayPal payments in the ledger |
+| Services (lead recovery, receptionist, reputation, QuickStart) | your prices (`bau services offer OFFER --price ...`), PayPal's keys for the mode in use, PayPal answering (`bau paypal check`), PayPal live (`bau paypal test`, then `bau paypal mode live`), the researcher and producer agents approved (`bau agents approve researcher`), the autopilot on; it also counts your prospects (`bau prospects list`) | PayPal payments in the ledger |
 | Fanvue (the creator) | the links below; it says when it waits on a graphics card for pictures | Fanvue earnings in the ledger |
 | Campaign clips (YouTube Shorts) | a campaign you joined (`bau clips campaign`), YouTube's keys, YouTube connected (`bau youtube login`), the autopilot on | not tracked: the campaign pays on its own site |
 | Paid-task scout | the index read (`bau gigs scan`); claiming waits on your wallet decision ([GIGS.md](GIGS.md)) | not tracked |
 
 Channels not built yet are named on the last line, never shown as running: digital products
-(Gumroad, its API facts checked first) and the prospect queue for the QuickStart
-([REVENUE.md](REVENUE.md)).
+(Gumroad, its API facts checked first) and outreach from BAU itself: you contact prospects
+yourself ([REVENUE.md](REVENUE.md)).
 
 ## The Fanvue links, in order
 
