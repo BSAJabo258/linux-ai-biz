@@ -2,7 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- iPhone: Add to Home Screen opens it without Safari's bars (docs/IPHONE.md) -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BAU HQ">
 <title>BAU Jarvis</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <style>
@@ -289,12 +294,20 @@ body.showtime #timeline{display:block}body.showtime aside.r{display:none}
    world covers everything but the talk bar; its tabs replace the menu on top. */
 #worldbox.overlay{inset:0 0 84px 0;background:var(--solid);place-items:stretch}
 #worldbox .box,#worldbox .box:has(#hqview:not([hidden])){width:100%;max-width:none;height:100%;max-height:none;
-  border:0;border-radius:0;box-sizing:border-box;padding:8px 14px;overflow:auto}
+  border:0;border-radius:0;box-sizing:border-box;padding:8px 14px;overflow:auto;
+  padding:max(8px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+/* /world (the owner's ask 2026-12-14: the workstation as its own full-screen app, also on his
+   iPhone): the world alone, the talk bar gone, the whole screen. */
+body.game #worldbox.overlay{inset:0}body.game #confirm{bottom:max(16px,env(safe-area-inset-bottom))}
 #w-tabs{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px;position:sticky;top:-8px;z-index:2;background:var(--solid);padding:6px 0}
 #w-tabs .w-brand{font-size:12px;letter-spacing:.3em;color:var(--cyan);margin-right:6px}#w-tabs .w-gap{flex:1}
 #w-tabs button[aria-pressed="true"]{background:var(--cyan);color:var(--solid)}
 #w-inbox-n:not(:empty){display:inline-block;min-width:18px;margin-left:4px;padding:0 5px;border-radius:9px;background:var(--amber);color:var(--solid);font-weight:700}
 #mcbox.overlay{z-index:16}
+#w-floor{touch-action:none}
+/* A phone: the tabs stay one row you swipe, so the floor keeps the screen. */
+@media (max-width:720px),(max-height:500px){#w-tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  #w-tabs>*{flex:none}#w-tabs .w-gap{display:none}}
 #w-floor{max-width:calc((100vh - 190px) * 1.607);margin:0 auto}
 #w-side{max-height:calc(100vh - 170px);overflow:auto}
 .w-note{font-size:12px;color:var(--dim);margin:0 0 10px}
@@ -634,6 +647,7 @@ code.cmd{display:block;background:var(--field);border:1px solid var(--line);padd
   </ul>
   <p>On a phone: pinch to zoom, swipe a panel left or right for the next part.</p></div></div>
 <script>
+const GAME = location.pathname === "/world";   // the world alone (docs/IPHONE.md)
 "use strict";
 // ---------------------------------------------------------------- session key
 let KEY = new URLSearchParams(location.search).get("k") || "";
@@ -4049,6 +4063,17 @@ $("w-floor").onpointerdown = (e) => { W_DRAG = { p: wPoint(e), v: { ...W_VIEW },
 addEventListener("pointermove", (e) => { if (!W_DRAG || W_VIEW.z === 1) return; const [mx, my] = wPoint(e);
   if (Math.hypot(mx - W_DRAG.p[0], my - W_DRAG.p[1]) > 6) W_DRAG.moved = true; W_VIEW.x = W_DRAG.v.x + mx - W_DRAG.p[0]; W_VIEW.y = W_DRAG.v.y + my - W_DRAG.p[1]; if (REDUCED && OPS) drawWorld(0); });
 addEventListener("pointerup", () => { setTimeout(() => { W_DRAG = null; }, 0); });
+// Two fingers on the floor zoom it where they are (the owner's iPhone, 2026-12-14); the
+// page itself does not zoom.
+let W_PINCH = null;
+function wMid(t) { return wPoint({ clientX: (t[0].clientX + t[1].clientX) / 2, clientY: (t[0].clientY + t[1].clientY) / 2 }); }
+$("w-floor").addEventListener("touchstart", (e) => { if (e.touches.length !== 2) return; e.preventDefault(); W_DRAG = null;
+  W_PINCH = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), v: { ...W_VIEW }, m: wMid(e.touches) }; }, { passive: false });
+$("w-floor").addEventListener("touchmove", (e) => { if (!W_PINCH || e.touches.length !== 2) return; e.preventDefault();
+  const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), [mx, my] = W_PINCH.m, v = W_PINCH.v;
+  const z = Math.min(3.5, Math.max(1, v.z * d / W_PINCH.d)); W_VIEW = { z, x: mx - (mx - v.x) * z / v.z, y: my - (my - v.y) * z / v.z };
+  if (z === 1) W_VIEW.x = W_VIEW.y = 0; if (REDUCED && OPS) drawWorld(0); }, { passive: false });
+$("w-floor").addEventListener("touchend", () => { W_PINCH = null; });
 $("w-floor").ondblclick = () => { W_VIEW = { z: 1, x: 0, y: 0 }; if (REDUCED && OPS) drawWorld(0); };
 function loadList() { [...$("w-list").children].forEach(b => b.setAttribute("aria-pressed", String(!!W_SEL && b.dataset.name === W_SEL.name))); }
 function wDot(a) { return a.state === "working" ? "working" : a.state === "waiting for you" ? "waiting" : a.room === "repair" ? "stopped" : a.state === "done" ? "done" : ""; }
@@ -4061,7 +4086,7 @@ function closeWorld() { W_GEN++; overlay("worldbox", false); clearInterval(world
 // Real full screen (the owner, 2026-12-06: "I still don't see AI workstation fullscreen"): the
 // world, its Workstation tab included, covered only the page; now the browser's bars go too.
 // In the tablet app (Android's WebView, "; wv)") the app's own Full screen button does it.
-if (/; wv\)/.test(navigator.userAgent)) $("w-full").hidden = true;
+if (/; wv\)/.test(navigator.userAgent) || !document.documentElement.requestFullscreen) $("w-full").hidden = true;   // iPhone Safari has none: Add to Home Screen instead
 $("w-full").onclick = () => {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   else document.documentElement.requestFullscreen().catch(e => {
@@ -4077,7 +4102,10 @@ $("c-world").onclick = async () => { if ($("worldbox").classList.contains("show"
   if (gen !== W_GEN) return;                                                                  // closed while it was loading
   clearInterval(worldTimer); worldTimer = setInterval(loadWorld, 5000);
   cancelAnimationFrame(worldAnim); worldAnim = requestAnimationFrame(worldLoop); };
-$("world-close").onclick = closeWorld;
+$("world-close").onclick = () => GAME ? location.assign("/" + location.search) : closeWorld();
+// Back from sleep or another app (an iPhone stops the page): fetch the world again at once.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && $("worldbox").classList.contains("show")) loadWorld(); });
 $("wake-world").onclick = (e) => { e.stopPropagation(); location.hash = "#world"; wake(); };
 async function worldBadge() { try { const w = await apiJson("/api/world"); const n = w.agents.filter(a => a.state === "working").length;
   $("c-world").textContent = "OPERATIONS WORLD" + (n ? ` · ${n} WORKING` : ""); } catch (e) {} }
@@ -4170,7 +4198,7 @@ addEventListener("wheel", (e) => { if (e.target.closest("aside, .overlay, #confi
   e.preventDefault(); setZoom(ZOOM * (e.deltaY < 0 ? 1.08 : 0.93)); }, { passive: false });
 let pinch = null, swipe = null;
 addEventListener("touchstart", (e) => {
-  if (e.touches.length === 2) { pinch = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), z: ZOOM }; }
+  if (e.touches.length === 2 && !e.target.closest(".overlay")) { pinch = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), z: ZOOM }; }
   else if (e.touches.length === 1 && e.target.closest("#cards")) swipe = { x: e.touches[0].clientX, y: e.touches[0].clientY };
 }, { passive: true });
 addEventListener("touchmove", (e) => { if (pinch && e.touches.length === 2) {
@@ -4279,13 +4307,15 @@ async function wake() {
   try { speechSynthesis.getVoices(); } catch (e) {}
   const w = $("wake"); w.style.transition = "opacity .6s"; w.style.opacity = "0"; setTimeout(() => w.remove(), 600);
   // The laptop station opens Jarvis on his world (bau station open adds #world).
-  if (location.hash === "#world" && !$("worldbox").classList.contains("show")) $("c-world").click();
+  if ((GAME || location.hash === "#world") && !$("worldbox").classList.contains("show")) $("c-world").click();
   setState("thinking"); caption("");
   try { handle(await settle(await apiJson("/api/briefing"))); }
   catch (e) { caption(e.message); setState("idle"); }
   if (!$("confirm").classList.contains("show")) $("text").focus();   // never steal a card's box
 }
 $("wake").addEventListener("click", wake);
+if (GAME) { document.body.classList.add("game"); $("world-close").textContent = "Jarvis";
+  $("world-close").title = "Open Jarvis (Esc)"; $("wake").style.display = "none"; wake(); }
 $("confirm").addEventListener("click", () => { if (!woke) wake(); }, { capture: true });   // a card answered before waking must not leave the wake screen over everything
 addEventListener("keydown", () => { if (!woke) wake(); }, { capture: true });
 pollActivity();

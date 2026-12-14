@@ -259,6 +259,32 @@ def test_server_guards(server):
     assert code == 200 and st["mode"] == "model" and st["pending"] == []
 
 
+def test_world_alone_is_guarded_like_jarvis(server):
+    # /world (docs/IPHONE.md) is the same page in game mode: the same key, the same hosts.
+    url, a, client = server
+    assert call(url, "/world", raw=True)[0] == 403
+    code, page = call(url, "/world?k=k123", raw=True)
+    assert code == 200 and b'location.pathname === "/world"' in page
+    assert b"viewport-fit=cover" in page and b"apple-mobile-web-app-capable" in page
+    assert call(url, "/world?k=k123", headers={"Host": "bau.tail1.ts.net"}, raw=True)[0] == 421
+
+
+def test_the_phone_name_is_answered_only_when_the_owner_allowed_it(tmp_path, engine,
+                                                                   monkeypatch):
+    from bau.ui.jarvis_server import serve
+    monkeypatch.setenv("BAU_UI_ALLOWED_HOSTS", "bau.tail1.ts.net")
+    srv, _ = serve(make(tmp_path, script=["ok"]), Voice(tmp_path), 0, key="k123")
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url, name = f"http://127.0.0.1:{srv.server_address[1]}", {"Host": "bau.tail1.ts.net"}
+    try:
+        assert call(url, "/world?k=k123", headers=name, raw=True)[0] == 200
+        assert call(url, "/world", headers=name, raw=True)[0] == 403        # key still needed
+        assert call(url, "/api/state", headers={**name, "X-Jarvis-Key": ""})[0] == 403
+        assert call(url, "/world?k=k123", headers={"Host": "other.ts.net"}, raw=True)[0] == 421
+    finally:
+        srv.shutdown()
+
+
 def test_server_conversation_confirm_and_preview(server):
     url, a, client = server
     code, r = call(url, "/api/ask", {"text": "post the video"})
