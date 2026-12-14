@@ -2245,6 +2245,24 @@ def cmd_jarvis(a):
         return EXIT_OK
     service = getattr(a, "service", False)
     key_file = getattr(a, "key_file", None) or Path.home() / ".config" / "bau" / "jarvis.key"
+    if a.jv_cmd == "phone":
+        from . import phone
+        from .ui.jarvis_server import service_key
+        r = phone.report(service_key(key_file))
+        if r["check"] == "ok":
+            print("Your iPhone link (works on any network, through Tailscale):\n  " + r["link"]
+                  + "\nOn the iPhone: Tailscale on, open the link in Safari, then Share > Add to"
+                  " Home Screen.\nThe link holds Jarvis's key: keep it to yourself.")
+            return EXIT_OK
+        if r["check"] == "open":
+            print(f"STOP: https://{r['name']}/world answered without Jarvis's key. Turn it off:"
+                  "\n  sudo tailscale serve reset")
+            return EXIT_ERROR
+        print("Not ready yet" + (f" (checked https://{r['name']}/world: {r['check']})"
+                                 if r["check"] else "") + ". Run these, then this again:")
+        for line in r["todo"]:
+            print("  " + line)
+        return EXIT_BLOCKED
     if a.jv_cmd == "url":
         from .ui.jarvis_server import service_key
         key = service_key(key_file)
@@ -3782,6 +3800,9 @@ def register(sub: argparse._SubParsersAction) -> None:
                    help="the fixed key (default ~/.config/bau/jarvis.key)")
     jv = s.add_subparsers(dest="jv_cmd")
     x = jv.add_parser("url", help="the address to open through your SSH tunnel")
+    x.add_argument("--key-file", type=Path, default=None)
+    x = jv.add_parser("phone", help="the workstation link for your iPhone, checked "
+                      "through Tailscale (docs/IPHONE.md)")
     x.add_argument("--key-file", type=Path, default=None)
     x = jv.add_parser("config", help="how Jarvis addresses you, which model, which voice")
     x.add_argument("--call-me")

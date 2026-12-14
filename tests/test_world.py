@@ -489,7 +489,8 @@ def test_the_world_and_the_workstation_go_truly_full_screen():
     assert 'id="w-full"' in page and "document.documentElement.requestFullscreen()" in page
     close = page.split("function closeWorld() {", 1)[1].split("\n", 2)[:2]
     assert "document.exitFullscreen()" in "".join(close)
-    assert 'if (/; wv\\)/.test(navigator.userAgent)) $("w-full").hidden = true;' in page
+    assert ('if (/; wv\\)/.test(navigator.userAgent) || '        # iPhone Safari has none
+            '!document.documentElement.requestFullscreen) $("w-full").hidden = true;') in page
     desk = (ui / "workstation.html").read_text()
     assert 'if (/; wv\\)/.test(navigator.userAgent)) $("full").hidden = true;' in desk
     app = (Path(__file__).resolve().parents[1] / "android" / "app" / "src" / "main" / "java" /

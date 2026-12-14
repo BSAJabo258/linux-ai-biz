@@ -168,7 +168,7 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
 
         def do_GET(self) -> None:  # noqa: N802
             path, _, query = self.path.partition("?")
-            if path in ("/", "/index.html"):
+            if path in ("/", "/index.html", "/world"):   # /world: the world alone (docs/IPHONE.md)
                 if not self._guard(api=False):
                     return
                 got = dict(p.partition("=")[::2] for p in query.split("&") if p)
