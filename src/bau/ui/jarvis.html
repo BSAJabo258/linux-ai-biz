@@ -2722,7 +2722,18 @@ function paintState(s) {
   $("c-mode").className = "chip " + (s.mode === "model" ? "on" : "warn");
   canListen = s.listen; paintMic();
   if (s.pending) { CARDS = s.pending; if ($("worldbox").classList.contains("show")) { renderInbox(); if (W_MODE === "desk") renderDesk(); } }
+  if (s.pending) dropAnswered(s.pending);
   if (s.pending && s.pending.length) queueConfirms(s.pending);
+}
+// A card answered on another screen (the world's Inbox, the workstation page, the tablet) is
+// gone from the server: drop it here too. It stayed queued, and its Accept said "nothing
+// waiting with that id (already answered?)" (the owner's screen, 2026-12-06).
+function dropAnswered(pending) {
+  const live = new Set(pending.map(p => p.id));
+  confirmQ = confirmQ.filter(x => live.has(x.id));
+  if (showing && !live.has(showing.id)) {
+    showing = null; $("confirm").classList.remove("show"); try { $("cvid").pause(); } catch (e) {}
+    nextConfirm(); }
 }
 
 // ---------------------------------------------------------------- confirmations
@@ -2809,6 +2820,8 @@ async function answer(approve, via) {
   setState("thinking");
   try { const r = await settle(await apiJson("/api/confirm", { id: item.id, approve, choices, via: via === "voice" ? "voice" : "click" }));
     if (r.retry) { setState("idle"); caption(r.error); confirmQ.unshift(item); nextConfirm(); return; }
+    if (/^nothing waiting with that id/.test((r.result || r).error || "")) {   // answered elsewhere
+      setState("idle"); caption("Already answered on another screen."); loadNodes(); nextConfirm(); return; }
     // A finished action may say what really happened (a mission that ran but PAUSED is not "Done.").
     const msg = !approve ? "Understood. I won't." : r.done ? ((r.result && (r.result.say || r.result.said)) || "Done.") : "That didn't go through: " + fmt((r.result || r).error || "unknown error");
     // A sign-in card (Connect Fanvue) runs the terminal's own sign-in and hands back its link.

@@ -496,3 +496,16 @@ def test_the_world_and_the_workstation_go_truly_full_screen():
            "bau" / "watch" / "MainActivity.java").read_text()
     assert 'button("Full screen", b -> setFull(true))' in app
     assert "BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE" in app and 'getBoolean("full", false)' in app
+
+
+def test_a_card_answered_on_another_screen_leaves_jarvis_queue():
+    """The owner's screen, 2026-12-06: cards answered in the world's Inbox, the workstation
+    page or the tablet stayed in Jarvis's own queue; their Accept said "nothing waiting with
+    that id (already answered?)"."""
+    page = (Path(__file__).resolve().parents[1] / "src" / "bau" / "ui" / "jarvis.html").read_text()
+    paint = page.split("function paintState(s) {", 1)[1].split("\n}", 1)[0]
+    assert "if (s.pending) dropAnswered(s.pending);" in paint
+    drop = page.split("function dropAnswered(pending) {", 1)[1].split("\n}", 1)[0]
+    assert "confirmQ = confirmQ.filter(x => live.has(x.id));" in drop
+    assert "if (showing && !live.has(showing.id))" in drop
+    assert 'caption("Already answered on another screen.")' in page
