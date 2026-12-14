@@ -995,6 +995,35 @@ def cmd_prospects(a):
     return EXIT_OK
 
 
+def cmd_gumroad(a):
+    """Digital products on the owner's Gumroad (docs/GUMROAD.md)."""
+    from . import gumroad as G
+    home = bau_home()
+    try:
+        if a.gr_cmd == "add":
+            who = _human()
+            row = G.add(home, a.name, Path(a.file), a.price, a.description, who)
+            AuditLog().append("gumroad.add", who, {"id": row["id"], "price_cents":
+                                                    row["price_cents"]})
+            _out({**row, "next": "press Accept on its card in Jarvis to list it"})
+        elif a.gr_cmd == "products":
+            _out({"products": G.products(home)})
+        elif a.gr_cmd == "check":
+            _out(G.check(home))
+        elif a.gr_cmd == "sync":
+            if not G.status(home).get("connected"):
+                print("not connected yet: bau gumroad check", file=sys.stderr)
+                return EXIT_BLOCKED
+            _out(G.sync_sales(home, G.GumroadClient()))
+        else:
+            _out({**G.status(home), "products": len(G.products(home)),
+                  "listed": sum(r["status"] == "listed" for r in G.products(home))})
+    except (G.GumroadError, PermissionError, OSError) as e:
+        print(e, file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
 def _paypal_sync(home):
     from .paypal import sync_if_due
     return sync_if_due(home)
@@ -1621,7 +1650,8 @@ def cmd_autopilot(a):
         from . import automaton
         alive = None
         if automaton.running(home):          # make money or die: count the money, then judge
-            for sync in (fanvue.sync_if_due, _paypal_sync):
+            from .gumroad import sync_if_due as gumroad_sync
+            for sync in (fanvue.sync_if_due, _paypal_sync, gumroad_sync):
                 try:
                     sync(home)
                 except Exception:  # noqa: BLE001 - offline or not connected: judged on the rest
@@ -3251,6 +3281,22 @@ def register(sub: argparse._SubParsersAction) -> None:
                      "newest finished report (or one task's) after you read it")
     x.add_argument("task", nargs="?", help="a workstation task id (default: the newest)")
     s.set_defaults(fn=cmd_prospects)
+
+    s = sub.add_parser("gumroad", help="digital products on your Gumroad: you add a finished "
+                       "file and its price, Accept in Jarvis lists it, sales go into the ledger "
+                       "(docs/GUMROAD.md)")
+    w = s.add_subparsers(dest="gr_cmd")
+    w.add_parser("status", help="connected or not, and how many products are listed")
+    w.add_parser("products", help="every product you added and where it is")
+    x = w.add_parser("add", help="you: a finished document, its name, price and description")
+    x.add_argument("name")
+    x.add_argument("--file", required=True, help="the document buyers download (pdf, docx, "
+                   "xlsx, pptx, csv, txt, md, epub, zip)")
+    x.add_argument("--price", required=True, help="your price in US dollars, e.g. 19")
+    x.add_argument("--description", required=True, help="what the buyer gets, plainly")
+    w.add_parser("check", help="ask Gumroad for real: your account and your sales")
+    w.add_parser("sync", help="put new sales and refunds into the ledger now")
+    s.set_defaults(fn=cmd_gumroad)
 
     s = sub.add_parser("gigs", help="paid gigs for AI agents, read only: what BAU's agents "
                        "could do (docs/GIGS.md)")
