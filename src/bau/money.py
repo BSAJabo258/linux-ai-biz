@@ -120,9 +120,17 @@ def links(home: Path, probe: Probe | None = None) -> list[dict[str, Any]]:
         "press Accept on the 'Make your Fanvue app' card in Jarvis (docs/FANVUE.md)")
     # The same shared sign-in the terminal, Jarvis and the autopilot use (credentials.py).
     sign_in = fanvue.TokenStore(home).store.state()
-    add("Fanvue connected", sign_in == "present",
+    # A sign-in Fanvue refused (recorded by a refresh or a check) is not connected.
+    refused = ""
+    if sign_in == "present":
+        from . import integrations
+        st = integrations.state("fanvue", home)["state"]
+        refused = st if st in ("REVOKED", "EXPIRED") else ""
+    add("Fanvue connected", sign_in == "present" and not refused,
+        f"signed in, but Fanvue refuses it ({refused.lower()})" if refused else
         {"present": "connected", "missing": "not connected",
          "unreadable": "signed in, but this account cannot read the sign-in"}[sign_in],
+        "bau fanvue login" if refused else
         "bau fanvue status (it names the exact fix), then bau fanvue login if asked")
     if sign_in == "present":          # chat needs the permissions added 2026-11-20
         granted = set(str((fanvue.TokenStore(home).load() or {}).get("scope", "")).split())

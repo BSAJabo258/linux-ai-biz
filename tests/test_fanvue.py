@@ -109,6 +109,31 @@ def test_refresh_tokens_rotate_and_the_new_one_is_kept(tmp_path):
     assert api[-1]["Authorization"] == "Bearer at1"
 
 
+
+def test_a_refused_refresh_is_recorded_and_money_stops_saying_connected(tmp_path):
+    """The owner's laptop, 2026-12-14: Fanvue refused the refresh token for days while `bau
+    money` said "connected", because it only looked for the sign-in file."""
+    from bau import integrations, money
+
+    class Refuses(FakeFanvue):
+        def request(self, method, url, headers, body=None, timeout=120):
+            if url == F.TOKEN_URL:
+                return 400, json.dumps({"error": "invalid_grant", "error_description":
+                                        "The refresh token is malformed"}).encode()
+            return super().request(method, url, headers, body, timeout)
+
+    c = client(tmp_path, Refuses())
+    tok = c.tokens.load()
+    tok["access_expires_at"] = 0
+    c.tokens.path.write_text(json.dumps(tok))
+    with pytest.raises(F.FanvueError):
+        c.me()
+    assert integrations.state("fanvue", tmp_path)["state"] == "REVOKED"
+    link = next(x for x in money.links(tmp_path, lambda what: True)
+                if x["link"] == "Fanvue connected")
+    assert not link["ok"] and link["found"] == "signed in, but Fanvue refuses it (revoked)"
+    assert link["fix"] == "bau fanvue login"
+
 # ------------------------------------------------------------------ queue
 def test_queue_adds_the_ai_label_and_refuses_what_must_not_go(tmp_path):
     q = F.Queue(tmp_path)
