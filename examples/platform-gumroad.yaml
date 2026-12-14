@@ -1,0 +1,40 @@
+# Gumroad policy record (bau platform add examples/platform-gumroad.yaml), for the digital
+# products channel (src/bau/gumroad.py). Facts checked on 2026-12-14 against gumroad.com/api/,
+# gumroad.com/prohibited (last revised September 16, 2026) and gumroad.com/pricing.
+# Re-verify and bump last_verified at least every 90 days.
+platform: gumroad
+policy_version: "API v2 (products, files, sales, user); Prohibited Products and Activities of 2026-09-16; pricing page (checked 2026-12-14)"
+ai_content_policy: >-
+  The prohibited list bars "AI services which includes selling access to AI tools, chatbots,
+  image or content generation services, or subscriptions to AI services that are fulfilled
+  outside of Gumroad". BAU sells finished documents only, never access to an AI tool, and
+  refuses a product whose name or description offers one.
+copyright_policy: >-
+  The prohibited list bars "copyrighted media and software" (unauthorized copies) and
+  "reselling private label rights products"; BAU sells only the owner's own documents.
+music_policy: Not applicable (documents only).
+advertising_policy: >-
+  The prohibited list bars "deceptive marketing practices"; BAU refuses guarantees, "risk
+  free", "passive income" and money promises in a product's name or description.
+commercial_content_policy: >-
+  The prohibited list bars "sexually-oriented or pornographic content", "services (including
+  ... business opportunities ...)", "consulting firms", "bulk marketing tools" and "mailing
+  lists". BAU's services are paid through PayPal, the creator's content on Fanvue; neither is
+  sold here, and documents only (no pictures or video) are uploaded.
+api_policy: >-
+  An OAuth application's generated access token (gumroad.com/settings/advanced); scopes
+  include edit_products and view_sales. POST /v2/products publishes immediately unless
+  draft=true, and saves a draft with a warning when publishing is blocked (email not
+  confirmed, no payout method), published later with PUT /v2/products/:id/enable. Files go
+  up through /v2/files/presign, a PUT per 100 MB part (URL valid 900 s) and /v2/files/complete
+  (never retried). GET /v2/sales lists successful sales, 100 a page. 1500 requests a minute
+  per token; 429 with Retry-After.
+automation_policy: >-
+  The owner adds each product and its price at a terminal (bau gumroad add); it is uploaded
+  and listed only on his click on its card in Jarvis, once. BAU reads sales into the ledger by
+  itself, at most hourly, after bau gumroad check found Gumroad answering.
+account_limits: Files up to 20 GB; 1500 API requests a minute per token. Fees 10% + $0.50 a direct sale, 30% through Discover; no monthly charge; Gumroad is the merchant of record for sales tax.
+appeal_process: Gumroad support (support@gumroad.com; the prohibited page asks sellers unsure about content to write there).
+requires_ai_label: false
+source_url: https://gumroad.com/api/
+last_verified: 2026-12-14

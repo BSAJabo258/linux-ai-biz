@@ -56,6 +56,13 @@ def _probe(what: str) -> Any:
         except paypal.PayPalError:
             return False
         return True
+    if what == "gumroad_token":
+        from . import gumroad
+        try:
+            gumroad.access_token()
+        except gumroad.GumroadError:
+            return False
+        return True
     if what == "youtube_keys":
         from . import youtube
         try:
@@ -166,8 +173,7 @@ def activity(home: Path) -> dict[str, Any]:
             "chat": fan_chat.summary(home)}
 
 
-NOT_BUILT = ("digital products (Gumroad: its API facts are checked first)",
-             "outreach from BAU itself (no sending account: you contact prospects yourself)")
+NOT_BUILT = ("outreach from BAU itself (no sending account: you contact prospects yourself)",)
 
 
 def _received(home: Path) -> dict[str, float]:
@@ -186,7 +192,7 @@ def _received(home: Path) -> dict[str, float]:
 def channels(home: Path, probe: Probe | None = None) -> list[dict[str, Any]]:
     """Each channel: its links (as in ``links``), how many are ready, the first fix, what
     really happened and the money received. Only looks."""
-    from . import autopilot, clips, gigs, paypal, services, youtube
+    from . import autopilot, clips, gigs, gumroad, paypal, services, youtube
     from .workstation import _approval
     probe = probe or _probe
     got = _received(home)
@@ -241,6 +247,25 @@ def channels(home: Path, probe: Probe | None = None) -> list[dict[str, Any]]:
     ], f"{sum(pc.values())} prospect(s) ({pc['contacted']} contacted, {pc['won']} won), "
        f"{len(orders)} order(s)" + (": " + ", ".join(f"{n} {s}" for s, n in sorted(by.items()))
                                     if by else ""), "paypal")
+
+    gr = gumroad.status(home)
+    gp = gumroad.products(home)
+    listed = sum(r["status"] == "listed" for r in gp)
+    add("Digital products (Gumroad)", [
+        link("Gumroad access token", bool(probe("gumroad_token")),
+             "on this computer" if probe("gumroad_token") else "missing",
+             f"make an application on Gumroad, then sudo bau keys set {gumroad.TOKEN_KEY} "
+             "(docs/GUMROAD.md)"),
+        link("Gumroad answers", bool(gr.get("connected")),
+             f"checked {gr.get('checked_at')}" if gr.get("connected") else "not checked",
+             "bau gumroad check"),
+        link("a product listed", listed > 0, f"{listed} of {len(gp)}",
+             "bau gumroad add NAME --file ... --price ... --description ..., then Accept "
+             "its card in Jarvis" if not gp else "Accept its card in Jarvis"),
+        agent("producer", "drafts the documents you sell"),
+    ], f"{len(gp)} product(s), {listed} listed, "
+       f"{sum(r['status'] in ('ready', 'draft') for r in gp)} waiting for your Accept",
+        "gumroad", gumroad.FEES)
 
     fv = links(home, probe)
     pictures = next((x for x in fv if x["link"].startswith("pictures")), None)

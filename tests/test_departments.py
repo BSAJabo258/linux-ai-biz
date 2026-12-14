@@ -169,3 +169,12 @@ def test_the_extra_standing_jobs_work_toward_the_first_sale():
     from bau import services
     assert all(k in prospects for k in ("lead_recovery", "receptionist", "reputation"))
     assert {"lead_recovery", "receptionist", "reputation"} <= set(services.OFFERS)
+
+
+def test_the_producer_drafts_a_product_gumroad_allows():
+    # The owner, 2026-12-14: digital products next. The draft job itself names nothing
+    # Gumroad's prohibited list or BAU's rules keep off a product.
+    from bau import gumroad
+    job = next(d["objective"] for d in D.standing() if "Gumroad" in d["objective"])
+    assert job.startswith("Draft one digital product")
+    gumroad.allowed(job.split(":", 1)[1].split("Plain words")[0])
