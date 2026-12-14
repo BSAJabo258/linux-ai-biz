@@ -1063,9 +1063,19 @@ class Assistant:
 
     def t_recall(self, query: str) -> list[dict[str, Any]]:
         from .memory import MemoryLane
-        return [{"title": r.title, "note": r.body[:1500], "kind": r.kind, "saved": r.ts[:10],
-                 "status": r.status, "source": r.source}
-                for _, r in MemoryLane(self.home).search(query, k=5)]
+        from .self_memory import ultron_search
+        own = [{"title": r.title, "note": r.body[:1500], "kind": r.kind, "saved": r.ts[:10],
+                "status": r.status, "source": r.source}
+               for _, r in MemoryLane(self.home).search(query, k=5)]
+        return own + ultron_search(query)       # the laptop's Ultron, read only, second
+
+    def _remember_card(self, p: Any, approved: bool, ok: bool | None = None) -> None:
+        """Every card the owner answers goes in Memory Lane (self_memory.py)."""
+        try:
+            from .self_memory import record_decision
+            record_decision(self.home, p.tool, p.summary, approved, ok)
+        except Exception:  # noqa: BLE001 - memory must never stop a decision
+            pass
 
     def t_lessons(self, limit: int = 5) -> list[dict[str, Any]]:
         from .memory import MemoryLane
@@ -2046,6 +2056,7 @@ class Assistant:
             autopilot.answer(self.home, p.args["task"], "no", by)
         if not approve:
             self.audit.append("jarvis.declined", by, {"tool": p.tool, "pending": p.id, **how})
+            self._remember_card(p, False)
             note = f"[The owner declined: {p.tool}. Nothing was done.]"
             self._log("system", note)
             self.messages.append({"role": "user", "content": note})
@@ -2060,6 +2071,7 @@ class Assistant:
             out, ok = {"error": f"{type(e).__name__}: {e}"[:400]}, False
         self.audit.append("jarvis.confirmed", by,
                           {"tool": p.tool, "pending": p.id, "ok": ok, **how})
+        self._remember_card(p, True, ok)
         note = (f"[The owner confirmed {p.tool}. Result: "
                 f"{json.dumps(out, default=str)[:800]}]")
         self._log("system", note)
