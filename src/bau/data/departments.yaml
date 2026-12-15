@@ -40,3 +40,9 @@
   kind: draft
   every_hours: 8
   objective: Draft one short offer page for one of the services (Lead Recovery Audit, Receptionist Knowledge Pack, Reputation Report and Response Drafts, Business Intelligence QuickStart), taking turns, and one outreach message the owner could use, in plain words with no invented results or testimonials.
+# Digital products (the owner, 2026-12-14): one finished document a day he can sell on his
+# Gumroad (docs/GUMROAD.md); he adds it with bau gumroad add and lists it on his Accept.
+- role: producer
+  kind: draft
+  every_hours: 24
+  objective: "Draft one digital product the owner could offer on Gumroad: a complete checklist, template or workbook a local service business owner can use by himself (for example follow-up scripts for missed inquiries, review reply templates, a customer questions worksheet). Plain words, ready to use, no invented results, no promise of earnings, nothing about AI tools, no lists of people or businesses."

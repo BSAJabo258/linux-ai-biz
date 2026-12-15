@@ -10,7 +10,8 @@ from bau import money
 
 ALL_UP = {"pictures_running": True, "pictures_installed": True, "autopilot_timer": True,
           "fanvue_keys": True, "face_ready": True, "pictures_laptop": False,
-          "paypal_keys_sandbox": True, "paypal_keys_live": True, "youtube_keys": True}
+          "paypal_keys_sandbox": True, "paypal_keys_live": True, "youtube_keys": True,
+          "gumroad_token": True}
 
 
 def probe(**over):
@@ -154,16 +155,21 @@ def test_every_channel_is_read_with_its_next_fix_and_its_own_money(tmp_path):
     ledger = Ledger(home)
     ledger.sale(149.0, factory="paypal", payment_fee=5.0)
     ledger.sale(20.0, factory="fanvue", platform_fee=4.0)
+    ledger.sale(19.0, factory="gumroad", platform_fee=2.4)
     cs = {c["channel"].split(" (")[0]: c for c in money.channels(home, probe())}
-    assert set(cs) == {"Services", "Fanvue", "Campaign clips", "Paid-task scout"}
+    assert set(cs) == {"Services", "Digital products", "Fanvue", "Campaign clips",
+                       "Paid-task scout"}
     s = cs["Services"]
     assert not s["firing"] and s["next_fix"].startswith("bau services offer OFFER --price")
     assert s["happened"].startswith("0 prospect(s)")
     assert s["received_usd"] == 144.0 and cs["Fanvue"]["received_usd"] == 16.0
+    assert cs["Digital products"]["received_usd"] == 16.6
+    assert cs["Digital products"]["next_fix"] == "bau gumroad check"
     assert cs["Campaign clips"]["received_usd"] is None          # paid on its own site
     text = "\n".join(money.channels_report(home, probe()))
-    assert "0 of 4 channels firing" in text and "money not tracked here" in text
-    assert "Not built yet: digital products" in text
+    assert "0 of 5 channels firing" in text and "money not tracked here" in text
+    assert "Not built yet: outreach" in text and "digital products" not in text.split(
+        "Not built yet")[1]
 
 
 def test_the_services_channel_fires_only_when_every_link_is_real(tmp_path):
