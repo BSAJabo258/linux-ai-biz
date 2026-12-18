@@ -1646,7 +1646,8 @@ class Assistant:
             self.pending[pid] = Pending(
                 pid, "clip_post", {"clip": c["clip_id"]},
                 (f"New clip for {c['campaign']} ({c['seconds']:.0f} s, from {c['source_url']}"
-                 f" at {int(c['start'] // 60)}:{int(c['start'] % 60):02d}).\n{c['title']}\n\n"
+                 f" at {int(c['start'] // 60)}:{int(c['start'] % 60):02d}, cut by"
+                 f" {c.get('engine', 'loudness')}).\n{c['title']}\n\n"
                  f"{c['description']}\n\nAccept: it goes up on YouTube Shorts, then submit its"
                  f" link within 30 minutes in the campaign: {c['campaign_url']}\n"
                  "Not now: it is dropped."),
