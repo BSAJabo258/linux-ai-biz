@@ -64,6 +64,8 @@ def fill(home: Path) -> int:
     choice = autopost_choice(home)
     if not choice or not choice.get("on") or _profile(home) is None:
         return 0
+    if not pictures_ready():              # each draft would only fail (166 did, 2026-12-18)
+        return 0
     tasks = A._load(home)["tasks"]
     open_drafts = [t for t in tasks if t["kind"] == "draft"
                    and t["detail"].get("job") in ("fanvue_post", "fanvue_clip")
@@ -116,6 +118,16 @@ def _timely(home: Path, day: dt.date | None = None) -> list[dict[str, str]]:
         if key not in used:
             out.append({**m, "key": key})
     return out[:1]
+
+
+def pictures_ready() -> bool:
+    """A picture engine answers or is installed (ComfyUI here or through the rented card's
+    tunnel, else the processor engine) and the age check can run on this computer: without
+    both, every draft fails before a picture is kept. `bau money` says which is missing."""
+    from . import money
+    from .media import comfy
+    engine = money._probe("pictures_running") or money._probe("pictures_laptop")
+    return bool(engine) and comfy._age_paths()[0].is_file()
 
 
 def explicit_ready(prof: dict[str, Any]) -> bool:
