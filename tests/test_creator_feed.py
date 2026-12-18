@@ -15,6 +15,7 @@ from bau import creator_feed as C
 from bau import fanvue as F
 from bau.models.providers import ScriptedProvider
 
+REAL_PICTURES_READY = C.pictures_ready     # before conftest's stand-in replaces it
 PROFILE = Path(__file__).resolve().parents[1] / "src/bau/data/virtual_creator_profile.example.yaml"
 
 
@@ -44,6 +45,32 @@ def fake_draw(drawn):
 
 def test_nothing_is_made_while_autopost_is_off(home):
     assert C.fill(home) == 0 and J.seed(home) == 0
+
+
+def test_no_drafts_while_no_picture_engine_is_set_up(home, monkeypatch):
+    """The laptop, 2026-12-18: no ComfyUI and no processor engine, and 166 drafts failed one
+    after another. With no engine the feed queues nothing; with one, it drafts again."""
+    F.set_autopost(home, True, "human:owner", "subscribers", 3)
+    monkeypatch.setattr(C, "pictures_ready", lambda: False)
+    assert C.fill(home) == 0 and J.seed(home) == 0
+    monkeypatch.setattr(C, "pictures_ready", lambda: True)
+    assert C.fill(home) == 3
+
+
+def test_pictures_ready_needs_an_engine_and_the_age_check(monkeypatch, tmp_path):
+    from bau import money
+    from bau.media import comfy
+    facts = {"pictures_running": False, "pictures_laptop": False}
+    monkeypatch.setattr(money, "_probe", lambda what: facts.get(what))
+    age = tmp_path / "python"
+    monkeypatch.setattr(comfy, "_age_paths", lambda: (age, tmp_path))
+    assert not REAL_PICTURES_READY()                 # nothing set up
+    facts["pictures_laptop"] = True
+    assert not REAL_PICTURES_READY()                 # an engine, but no age check here
+    age.write_text("")
+    assert REAL_PICTURES_READY()
+    facts.update(pictures_laptop=False, pictures_running=True)
+    assert REAL_PICTURES_READY()                     # ComfyUI answering counts too
 
 
 def test_the_feed_stocks_his_number_a_day_and_each_job_queues_a_labelled_post(home,

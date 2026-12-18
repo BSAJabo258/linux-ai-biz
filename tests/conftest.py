@@ -32,6 +32,14 @@ def no_live_world(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def pictures_engine_ready(monkeypatch):
+    """Tests never probe this computer for a picture engine: the feed may draft unless a test
+    says else (tests/test_creator_feed.py)."""
+    from bau import creator_feed
+    monkeypatch.setattr(creator_feed, "pictures_ready", lambda: True)
+
+
+@pytest.fixture(autouse=True)
 def setup_all_done(monkeypatch, request):
     """Tests never probe this computer's card or services for setup steps: everything is
     set up unless a test says else (tests/test_setup_steps.py). A home with no creator
