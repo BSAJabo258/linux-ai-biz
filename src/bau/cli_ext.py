@@ -869,7 +869,8 @@ def cmd_clips(a):
     try:
         if c == "campaign":
             _out(CL.add_campaign(home, _human(), a.name, a.url, a.source, a.caption,
-                                 a.hashtag or [], a.rate, a.overlay, a.seconds, a.per_day))
+                                 a.hashtag or [], a.rate, a.overlay, a.seconds, a.per_day,
+                                 a.engine))
         elif c == "campaigns":
             _out(CL.campaigns(home))
         elif c == "make":
@@ -881,7 +882,8 @@ def cmd_clips(a):
             print(f"{CL.tick(home)} new clip(s) on cards.")
         else:
             _out([{k: i[k] for k in ("clip_id", "campaign", "status", "seconds", "title",
-                                     "source_url")} | {"url": i["result"].get("url", "")}
+                                     "source_url")} | {"engine": i.get("engine", "loudness"),
+                                                       "url": i["result"].get("url", "")}
                   for i in CL.items(home)])
     except (CL.ClipError, PermissionError) as e:
         print(e, file=sys.stderr)
@@ -3137,6 +3139,9 @@ def register(sub: argparse._SubParsersAction) -> None:
                    "BAU_HOME/clips/overlays")
     x.add_argument("--seconds", type=int, default=40, help="clip length (5 to 180)")
     x.add_argument("--per-day", type=int, default=3, help="clips a day for this campaign")
+    x.add_argument("--engine", choices=["loudness", "chopify"], default="loudness",
+                   help="what cuts the clips: the loudest seconds as they are, or chopify "
+                   "(sentence-bounded, face-following, captioned; docs/CLIPS.md)")
     w.add_parser("campaigns", help="the campaigns you added")
     x = w.add_parser("make", help="clip one stream now")
     x.add_argument("campaign")

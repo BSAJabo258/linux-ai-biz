@@ -25,6 +25,18 @@ minutes of video; a vertical 1080x1920 clip each, with the campaign's overlay. E
 on a card: the owner picks the privacy and answers made-for-kids, Accept uploads it to YouTube
 Shorts and the card gives the campaign link to submit it within 30 minutes. Nothing is posted
 without that Accept: an unsubmitted clip earns nothing.
+
+Two engines cut the clip; the owner picks one per campaign. "loudness" (the default) is the
+above: the clip is the loudest seconds as they are. "chopify" (MIT, github.com/mehbul/chopify,
+read 2026-12-18) downloads three minutes around each loud moment instead and lets chopify, a
+local program, pick the best sentence-bounded clip inside them, follow the streamer's face in the
+vertical crop and burn in word-by-word captions from its own speech-to-text. It runs from its
+own folder (BAU_CHOPIFY_DIR, /opt/bau-tools/chopify or BAU_HOME/tools/chopify) with its models
+already there: it gets only the downloaded minutes as a local file, never a link, never BAU's
+keys, and no model download (HF_HUB_OFFLINE, its models folder set, its face model copied in).
+When it is not ready or finds nothing, the loudness cut is made instead and the card and the
+audit chain say which engine cut each clip. Either way the clip goes through the same checks,
+disclosure and Accept card.
 """
 
 from __future__ import annotations
@@ -32,8 +44,10 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import os
 import re
 import secrets
+import shutil
 import subprocess
 import tempfile
 import urllib.parse
@@ -54,6 +68,11 @@ PER_DAY = 3
 SKIP_START = 120                  # a stream's first minutes are its waiting screen
 W, H = 1080, 1920
 AD = "#ad"
+ENGINES = ("loudness", "chopify")
+CHOP_WINDOW = 180                 # seconds of stream chopify reads around each loud moment
+CHOP_PLACES = ("/opt/bau-tools/chopify",)
+CHOP_ASR = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"     # its speech-to-text model
+CHOP_FACES = "yunet.onnx"                                    # its face finder
 
 Run = Callable[..., subprocess.CompletedProcess]
 
@@ -93,9 +112,11 @@ def _source_ok(url: str) -> bool:
 
 def add_campaign(home: Path, by: str, name: str, url: str, sources: list[str], caption: str,
                  hashtags: list[str], rate_per_1k: float = 0.0, overlay: str = "",
-                 seconds: int = CLIP_SECONDS, per_day: int = PER_DAY) -> dict[str, Any]:
+                 seconds: int = CLIP_SECONDS, per_day: int = PER_DAY,
+                 engine: str = "loudness") -> dict[str, Any]:
     """The owner copies the brief: which channels' streams, the caption and hashtags every
-    clip must carry, the overlay file (put in BAU_HOME/clips/overlays)."""
+    clip must carry, the overlay file (put in BAU_HOME/clips/overlays). He also picks the
+    engine that cuts the clips (ENGINES)."""
     if not by.startswith("human:"):
         raise PermissionError("only the owner adds a campaign (he joins it and reads its brief)")
     if not url.startswith("https://"):
@@ -108,6 +129,8 @@ def add_campaign(home: Path, by: str, name: str, url: str, sources: list[str], c
         raise ClipError("the caption the brief asks every clip to carry")
     if not 5 <= int(seconds) <= MAX_SECONDS:
         raise ClipError(f"a clip is 5 to {MAX_SECONDS} seconds")
+    if engine not in ENGINES:
+        raise ClipError("engine: " + " or ".join(ENGINES))
     if overlay and not (_dir(home) / "overlays" / Path(overlay).name).is_file():
         raise ClipError(f"put the overlay in {_dir(home) / 'overlays'} first")
     cid = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40] or "campaign"
@@ -117,11 +140,12 @@ def add_campaign(home: Path, by: str, name: str, url: str, sources: list[str], c
                  "hashtags": [h if h.startswith("#") else "#" + h for h in hashtags if h],
                  "rate_per_1k": float(rate_per_1k), "overlay": Path(overlay).name if overlay
                  else "", "seconds": int(seconds), "per_day": max(1, int(per_day)),
-                 "added_by": by, "added_at": _now().isoformat(timespec="seconds")}
+                 "engine": engine, "added_by": by, "added_at": _now().isoformat(timespec="seconds")}
     p = _dir(home) / "campaigns.yaml"
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(yaml.safe_dump(data, sort_keys=True))
-    _audit(home).append("clips.campaign_added", by, {"campaign": cid, "url": url})
+    _audit(home).append("clips.campaign_added", by, {"campaign": cid, "url": url,
+                                                     "engine": engine})
     return data[cid]
 
 
@@ -203,12 +227,16 @@ def moments(levels: list[tuple[float, float]], seconds: int, count: int,
 
 # ---------------------------------------------------------------- making the clip
 def render(src: Path, out: Path, seconds: float, overlay: Path | None = None,
-           run: Run = subprocess.run) -> None:
+           run: Run = subprocess.run, skip: float = 0.0) -> None:
     """Vertical 1080x1920: the stream in the middle at full width over a blurred copy of
-    itself, the campaign's overlay on top when it has one."""
+    itself, the campaign's overlay on top when it has one, from `skip` seconds in. A clip
+    that is vertical already (chopify's) fills the frame, so the blur never shows."""
     graph = (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
              f"boxblur=20:2[bg];[0:v]scale={W}:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2[v0]")
-    args = ["ffmpeg", "-hide_banner", "-nostats", "-y", "-i", str(src)]
+    args = ["ffmpeg", "-hide_banner", "-nostats", "-y"]
+    if skip > 0:
+        args += ["-ss", f"{skip:.1f}"]
+    args += ["-i", str(src)]
     if overlay is not None:
         args += ["-i", str(overlay)]
         graph += f";[1:v]scale={W}:-2[ov];[v0][ov]overlay=0:0[v]"
@@ -229,6 +257,85 @@ def duration(video: Path, run: Run = subprocess.run) -> float:
         return float(r.stdout.strip())
     except ValueError:
         raise ClipError("ffprobe could not read the clip") from None
+
+
+# ---------------------------------------------------------------- the chopify engine
+def chopify_dir(home: Path) -> Path | None:
+    """chopify's own folder (its code and its .venv), where the service can read it."""
+    places = [os.environ.get("BAU_CHOPIFY_DIR", ""), *CHOP_PLACES, str(home / "tools" /
+                                                                       "chopify")]
+    for p in places:
+        d = Path(p).expanduser() if p else None
+        if d and (d / "agent.py").is_file() and os.access(d / ".venv" / "bin" / "python",
+                                                          os.X_OK):
+            return d
+    return None
+
+
+def chopify_ready(home: Path) -> str | None:
+    """Why chopify cannot cut clips now (None: it can). Its models must already be in its own
+    models folder: it never downloads anything on the autopilot's turn."""
+    d = chopify_dir(home)
+    if d is None:
+        return ("chopify is not installed where BAU can read it (BAU_CHOPIFY_DIR, "
+                + ", ".join(CHOP_PLACES) + " or BAU_HOME/tools/chopify)")
+    models = d / "models"
+    if not (models / CHOP_ASR).is_dir():
+        return f"chopify's speech-to-text model is not in {models / CHOP_ASR}"
+    if not (models / CHOP_FACES).is_file():
+        return f"chopify's face model is not in {models / CHOP_FACES}"
+    return None
+
+
+def _chopify(run: Run, d: Path, args: list[str], timeout: int) -> dict[str, Any]:
+    """One chopify command; its last line is the answer (NDJSON, `result` or `error`)."""
+    from .keys import safe_env
+    env = {**safe_env(), "CHOPIFY_MODELS_DIR": str(d / "models"), "HF_HUB_OFFLINE": "1",
+           "PYTHONNOUSERSITE": "1"}
+    try:
+        r = run([str(d / ".venv" / "bin" / "python"), str(d / "agent.py"), *args],
+                capture_output=True, text=True, timeout=timeout, cwd=str(d), env=env)
+    except subprocess.TimeoutExpired:
+        raise ClipError("chopify took too long") from None
+    lines = [x for x in (r.stdout or "").splitlines() if x.strip().startswith("{")]
+    try:
+        last = json.loads(lines[-1]) if lines else {}
+    except ValueError:
+        last = {}
+    if last.get("event") == "result" and r.returncode == 0:
+        return last.get("data") or {}
+    why = last.get("message") or (r.stderr or "").strip()[-300:] or "no reason given"
+    raise ClipError(f"chopify failed: {why}"[:400])
+
+
+def chop(home: Path, part: Path, seconds: int, work: Path,
+         run: Run = subprocess.run) -> tuple[Path, float, float] | None:
+    """chopify's best clip inside these downloaded minutes: (its vertical captioned file, its
+    start and end in them), or None when it finds no clip. The minutes were picked by their
+    loudness already, so its own pass mark is set low (it is built for whole podcasts)."""
+    d = chopify_dir(home)
+    if d is None:
+        raise ClipError("chopify is not installed")
+    work.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(d / "models" / CHOP_FACES, work / CHOP_FACES)   # found by its project
+    opts = {"aspect": "9:16", "max_len": int(seconds), "min_len": max(5, int(seconds) // 2),
+            "max_clips": 1, "min_score": 1.0, "asr": "parakeet", "llm": None}
+    made = _chopify(run, d, ["project", "create", "--source", str(part), "--workdir",
+                             str(work / "projects"), "--options-json", json.dumps(opts)], 120)
+    project = str(made.get("path") or "")
+    if not project:
+        raise ClipError("chopify made no project")
+    got = _chopify(run, d, ["project", "prepare", "--project", project], 3600)
+    cands = got.get("candidates") or []
+    if not cands:
+        return None
+    best = cands[0]
+    out = _chopify(run, d, ["project", "render", "--project", project, "--pick", "1",
+                            "--out", str(work / "out")], 1800)
+    mp4 = next((Path(x) for x in out.get("exports") or [] if str(x).endswith(".mp4")), None)
+    if mp4 is None or not mp4.is_file():
+        raise ClipError("chopify rendered no clip")
+    return mp4, float(best["start"]), float(best["end"])
 
 
 # ---------------------------------------------------------------- the queue
@@ -319,7 +426,15 @@ def make(home: Path, cid: str, url: str, run: Run = subprocess.run, count: int =
         sound = next(iter(sorted(t.glob("sound.*"))), None)
         if sound is None:
             raise ClipError("the stream's sound did not download")
-        want = moments(loudness(sound, run), camp["seconds"], count + len(done))
+        seconds = camp["seconds"]
+        engine = camp.get("engine", "loudness")
+        if engine == "chopify" and (why := chopify_ready(home)) is not None:
+            _audit(home).append("clips.engine_fallback", "process:clips",
+                                {"campaign": cid, "why": why[:300]})
+            engine = "loudness"
+        span = max(seconds, CHOP_WINDOW) if engine == "chopify" else seconds
+        levels = loudness(sound, run)
+        want = moments(levels, span, count + len(done))
         taken = [(i["start"], i["end"]) for i in done]
         want = [w for w in want if all(w[1] <= a or w[0] >= b for a, b in taken)][:count]
         overlay = (_dir(home) / "overlays" / camp["overlay"]) if camp["overlay"] else None
@@ -330,18 +445,36 @@ def make(home: Path, cid: str, url: str, run: Run = subprocess.run, count: int =
                          "mp4", "-o", str(part), "--", url], 1800)
             clip_id = "cl_" + secrets.token_hex(5)
             out = out_dir / f"{clip_id}.mp4"
-            render(part, out, end - start, overlay, run)
+            cut, a, b = None, 0.0, min(float(seconds), end - start)
+            if engine == "chopify":
+                try:
+                    got = chop(home, part, seconds, t / f"chop-{int(start)}", run)
+                except ClipError as e:
+                    got = None
+                    _audit(home).append("clips.engine_fallback", "process:clips",
+                                        {"campaign": cid, "why": str(e)[:300]})
+                if got is not None:
+                    cut, a, b = got
+                else:                     # the loudness cut, around these minutes' peak
+                    peak = max((x for x in levels if start <= x[0] <= end),
+                               key=lambda x: x[1], default=(start, 0.0))[0]
+                    a = max(0.0, min(peak - start - seconds * 0.6, end - start - seconds))
+                    b = min(a + seconds, end - start)
+            used = "chopify" if cut is not None else "loudness"
+            render(cut or part, out, b - a, overlay, run, skip=0.0 if cut else a)
             title, desc, tags = words(camp, meta)
             item = {"clip_id": clip_id, "campaign": cid, "campaign_url": camp["url"],
                     "source_url": meta.get("webpage_url") or url,
                     "source_title": (meta.get("title") or "")[:200], "from_campaign": True,
-                    "start": start, "end": end, "seconds": round(duration(out, run), 1),
+                    "start": round(start + a, 1), "end": round(start + b, 1),
+                    "seconds": round(duration(out, run), 1), "engine": used,
                     "file": str(out.relative_to(home)), "sha256": _sha256(out),
                     "title": title, "description": desc, "tags": tags, "status": "REVIEW",
                     "created_at": _now().isoformat(timespec="seconds"), "result": {}}
             _save(home, item)
             _audit(home).append("clips.made", "process:clips", {"clip": clip_id,
-                                                                "campaign": cid})
+                                                                "campaign": cid,
+                                                                "engine": used})
             made.append(item)
     return made
 
