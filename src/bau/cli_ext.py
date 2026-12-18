@@ -1244,6 +1244,38 @@ def _hq_admin(mark: Path) -> str:
     return os.environ.get("SUDO_USER") or getpass.getuser()
 
 
+def cmd_tablet(a):
+    """The tablet over USB (src/bau/tablet.py). Installs ask y at the terminal first."""
+    from .tablet import Tablet
+    t = Tablet(bau_home())
+    c, kw = a.tablet_cmd, {"serial": a.serial}
+    try:
+        if c == "status":
+            out = t.status(**kw)
+        elif c == "shot":
+            out = t.screenshot(**kw)
+        elif c == "install":
+            card = t.apk_card(a.apk, **kw)
+            print(card["summary"])
+            if input("Install it? [y/N] ").strip().lower() != "y":
+                print("Not installed.")
+                return 1
+            out = t.install(a.apk, **kw)
+        else:
+            step = {"open": "open_app", "stop": "stop_app", "errors": "app_errors",
+                    "backup": "backup_app"}[c]
+            out = getattr(t, step)(a.package, **kw)
+    except ValueError as e:
+        print(e)
+        return 1
+    if c not in ("status", "errors", "shot"):
+        AuditLog().append(f"tablet.{c}", f"human:{getpass.getuser()}",
+                          {"target": getattr(a, "package", None) or getattr(a, "apk", None),
+                           "result": out})
+    print(yaml.safe_dump(out, sort_keys=False, allow_unicode=True).rstrip())
+    return 1 if "error" in out else 0
+
+
 def cmd_station(a):
     """The laptop as the operations station (docs/LAPTOP-STATION.md). Never needs sudo."""
     from . import station as S
@@ -3230,6 +3262,21 @@ def register(sub: argparse._SubParsersAction) -> None:
                      "autopilot, Jarvis and money machine are not started here")
     x.add_argument("role", choices=["on", "off"])
     s.set_defaults(fn=cmd_station)
+
+    s = sub.add_parser("tablet", help="your Android tablet over USB: status, screenshot, "
+                       "apps, backups, installs (docs/TABLET.md)")
+    w = s.add_subparsers(dest="tablet_cmd", required=True)
+    w.add_parser("status", help="model, battery, space, the app in front, your apps' versions")
+    w.add_parser("shot", help="save a picture of the tablet's screen on this computer")
+    for name, text in (("open", "open an installed app"), ("stop", "force-close an app"),
+                       ("errors", "the error lines an app logged"),
+                       ("backup", "copy an app's data to this computer (test builds only)")):
+        x = w.add_parser(name, help=text)
+        x.add_argument("package", help="the app, e.g. com.bau.bc16")
+    x = w.add_parser("install", help="install or update an APK from ~/apks (asks y first)")
+    x.add_argument("apk")
+    s.add_argument("--serial", default="", help="which tablet, when more than one is plugged in")
+    s.set_defaults(fn=cmd_tablet)
 
     s = sub.add_parser("catalog", help="every tool BAU knows, one record each, with its "
                        "state (discovered ... enabled, revoked) and the evidence")
