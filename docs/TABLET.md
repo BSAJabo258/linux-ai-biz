@@ -156,3 +156,31 @@ Android version, or your server's network. You test those the first time you use
   `/watch` in place of `/` (for example `http://127.0.0.1:8766/watch?k=…`).
 - The app's code is in `android/`. Its tunnel is tested against a real SSH server with BAU's
   own key line (`android/tunnel`). The app is built by `.github/workflows/android.yml`.
+
+## Jarvis works the tablet over USB
+
+When the tablet is plugged into the laptop with **USB debugging** on (Settings > Developer
+options > USB debugging), Jarvis can look at it and do a few safe things with it. The tablet
+asks "Allow USB debugging?" the first time: press **Allow**. Only a computer you allowed
+there can do anything.
+
+Ask Jarvis ("how is the tablet?", "is BC-16 throwing errors?") or use the terminal:
+
+```
+bau tablet status                 # model, battery, free space, the app in front, BC-16's version
+bau tablet shot                   # a picture of the screen, saved on the laptop only
+bau tablet errors com.bau.bc16    # the error lines one app logged
+bau tablet open com.bau.bc16      # open an app
+bau tablet stop com.bau.bc16      # close an app
+bau tablet backup com.bau.bc16    # copy an app's data to the laptop (test builds only)
+bau tablet install ~/apks/b26/BC16.apk   # shows the file and its SHA-256, asks y first
+```
+
+| Jarvis may | Needs your click |
+|---|---|
+| read the status, take a screenshot (kept on the laptop, never sent to a model), read an app's errors | nothing |
+| open or close an app, copy an app's data to the laptop | nothing (each is written in the audit log) |
+| install or update an APK from `~/apks` or BAU_HOME/tablet/apks | **yes**: a card with the file and its SHA-256; never a downgrade, never "grant every permission" |
+
+Jarvis has no way to uninstall apps, wipe or reset the tablet, run his own commands on it,
+or tap and type on its screen. Backups and screenshots go to BAU_HOME/tablet on the laptop.
