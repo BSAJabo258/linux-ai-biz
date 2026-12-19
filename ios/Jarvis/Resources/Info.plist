@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDisplayName</key>
+    <string>Jarvis</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Jarvis listens while you hold the microphone button, so you can talk instead of typing.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Your words are turned into text on this iPhone, so Jarvis can answer what you said.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Take one photo for Jarvis to look at. It is sent only when you press Send, and only to Claude.</string>
+    <key>UIApplicationSupportsIndirectInputEvents</key>
+    <true/>
+</dict>
+</plist>

@@ -1,0 +1,67 @@
+# Jarvis for iPhone (the app)
+
+Jarvis as an app on your iPhone that works by itself, with no laptop. It is in
+`ios/Jarvis`. (`docs/IPHONE.md` is something else: the laptop's Jarvis page opened in the
+iPhone's browser.)
+
+## What it does
+
+- **Talk:** type, or hold the microphone and speak. Your words are turned into text on the
+  phone when the phone can, then Jarvis answers in his own voice, out loud (you can switch
+  that off).
+- **His brain:** a hosted model reached with your own key: Z.ai's GLM (the key the laptop
+  already uses) and/or Claude. If one is busy, the other answers. You choose which goes first.
+- **Notes on the phone:** "remember that…", "what did I say about…", "forget note 3". The notes
+  stay in the app on this iPhone.
+- **Camera:** take one photo and ask about it. It is sent only when you press Send, and
+  only to Claude (GLM cannot see pictures). The photo is not kept after that answer.
+- **My laptop:** when the laptop is on and Tailscale runs on both, this tab shows the
+  laptop's Jarvis page: the cards to accept, the workstation, the money. It opens only the
+  laptop's own https address.
+
+What it cannot do, on purpose: post, send, buy, approve or change anything outside the
+phone. Those stay on the laptop, behind your Accept. The same rules as the laptop's Jarvis
+apply: nothing about minors, approvals are yours alone, and what a tool returns is data, not
+orders.
+
+**Your keys** are kept in the iPhone's Keychain, on this phone only, and go only to their own
+company (Z.ai or Anthropic). They are never in the code or on GitHub.
+
+**Without internet** the Talk tab cannot answer: an iPhone 13 has no built-in AI model that
+apps can use. Your notes are still there.
+
+## Put it on your iPhone (once, on the laptop)
+
+You do not need Xcode on the laptop. GitHub's Apple build machine builds the app (unsigned)
+each time the code changes, and xtool on the laptop signs it with your own Apple ID and puts it
+on the iPhone.
+
+1. **The iPhone cable helper (once):** `sudo apt-get install usbmuxd`
+2. **Sign in to xtool (once):** type `xtool auth login`. Choose **1: Password** for a free
+   Apple ID. It asks for your Apple ID (the email you sign in to Apple with), your password
+   and the code your iPhone shows, and sends them only to Apple. Never type your password on
+   the command line. `xtool auth status` then says you are logged in.
+3. **Plug the iPhone in**, unlock it and press **Trust**. Turn on Developer Mode
+   (Settings > Privacy & Security) if the iPhone asks.
+4. **Get the newest build and install it**:
+   ```
+   gh run download --repo BSAJabo258/linux-ai-biz --name Jarvis-ipa --dir ~/apks/iphone
+   xtool install --usb ~/apks/iphone/Jarvis-unsigned.ipa
+   ```
+   The first time: Settings > General > VPN & Device Management > your Apple ID > Trust.
+
+With a free Apple ID the app runs for 7 days. Then plug the phone in and run step 4 again.
+
+5. **Open Jarvis**, go to **Settings**, paste your Z.ai key (and a Claude key if you have one).
+   For **My laptop**: on the laptop, run `bau jarvis phone`. It prints the https address. Put
+   that address and the key from `bau jarvis url` (the part after `k=`) in Settings.
+
+## For whoever changes the code
+
+- `Sources/JarvisCore`: plain Swift, no Apple-only parts: the two model connections (Z.ai's
+  OpenAI-style API and Anthropic's Messages API, endpoints and headers in the comment at the
+  top of `Models.swift`), handing over to the next model when one is busy, the phone's tools,
+  the notes and the conversation loop (at most 5 tool steps a turn; a photo turn has no tools).
+- `Sources/Jarvis`: the SwiftUI screens, Keychain, speech, camera and the laptop page.
+- Tests: `swift test` in `ios/Jarvis` (runs on Linux too). `.github/workflows/ios.yml` runs
+  them on a Mac and also compiles the whole app for the iPhone simulator.
