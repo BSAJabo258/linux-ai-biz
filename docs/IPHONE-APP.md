@@ -9,12 +9,17 @@ iPhone's browser.)
 - **Talk:** type, or hold the microphone and speak. Your words are turned into text on the
   phone when the phone can, then Jarvis answers in his own voice, out loud (you can switch
   that off).
-- **His brain:** a hosted model reached with your own key: Z.ai's GLM (the key the laptop
-  already uses) and/or Claude. If one is busy, the other answers. You choose which goes first.
+- **His brain, free:** Google's Gemini (free key, no card: aistudio.google.com/apikey) and
+  Groq (free key, no card: console.groq.com/keys). Gemini answers first; when it is busy, Groq
+  does. A Z.ai or Claude key can be added too, but none is needed.
 - **Notes on the phone:** "remember that…", "what did I say about…", "forget note 3". The notes
   stay in the app on this iPhone.
 - **Camera:** take one photo and ask about it. It is sent only when you press Send, and
-  only to Claude (GLM cannot see pictures). The photo is not kept after that answer.
+  only to a brain that can see (Gemini, or Claude if you added it; Groq and GLM cannot). The photo is not kept after that answer.
+- **Workstation:** the laptop's AI workstation, drawn on the phone and refreshed every 15
+  seconds: what got done today, what waits on you, each worker with health, mood and tasks.
+  It reads only (`/api/workstation`, key in a header, https only); **Full workstation** opens
+  the laptop's own page to assign work and approve.
 - **My laptop:** when the laptop is on and Tailscale runs on both, this tab shows the
   laptop's Jarvis page: the cards to accept, the workstation, the money. It opens only the
   laptop's own https address.
@@ -25,7 +30,7 @@ apply: nothing about minors, approvals are yours alone, and what a tool returns 
 orders.
 
 **Your keys** are kept in the iPhone's Keychain, on this phone only, and go only to their own
-company (Z.ai or Anthropic). They are never in the code or on GitHub.
+company (Google, Groq, Z.ai or Anthropic). They are never in the code or on GitHub.
 
 **Without internet** the Talk tab cannot answer: an iPhone 13 has no built-in AI model that
 apps can use. Your notes are still there.
@@ -52,16 +57,17 @@ on the iPhone.
 
 With a free Apple ID the app runs for 7 days. Then plug the phone in and run step 4 again.
 
-5. **Open Jarvis**, go to **Settings**, paste your Z.ai key (and a Claude key if you have one).
+5. **Open Jarvis**, go to **Settings**, paste your free Gemini key (and a free Groq key as backup).
    For **My laptop**: on the laptop, run `bau jarvis phone`. It prints the https address. Put
    that address and the key from `bau jarvis url` (the part after `k=`) in Settings.
 
 ## For whoever changes the code
 
-- `Sources/JarvisCore`: plain Swift, no Apple-only parts: the two model connections (Z.ai's
-  OpenAI-style API and Anthropic's Messages API, endpoints and headers in the comment at the
+- `Sources/JarvisCore`: plain Swift, no Apple-only parts: the model connections (OpenAI-style
+  APIs: Gemini, Groq and Z.ai; and Anthropic's Messages API, endpoints and headers in the comment at the
   top of `Models.swift`), handing over to the next model when one is busy, the phone's tools,
-  the notes and the conversation loop (at most 5 tool steps a turn; a photo turn has no tools).
+  the notes and the conversation loop (at most 5 tool steps a turn; a photo turn has no tools),
+  and `Workstation.swift`, the read-only client for the laptop's workstation.
 - `Sources/Jarvis`: the SwiftUI screens, Keychain, speech, camera and the laptop page.
 - Tests: `swift test` in `ios/Jarvis` (runs on Linux too). `.github/workflows/ios.yml` runs
   them on a Mac and also compiles the whole app for the iPhone simulator.

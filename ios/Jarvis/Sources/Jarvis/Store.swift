@@ -40,6 +40,12 @@ enum Keychain {
     @AppStorage("speak") var speak = true
     @AppStorage("claudeFirst") var claudeFirst = false
     @AppStorage("laptopAddress") var laptopAddress = ""
+    @AppStorage("geminiModel") var geminiModel = "gemini-flash-latest"
+    @AppStorage("groqModel") var groqModel = "llama-3.3-70b-versatile"
+    @Published var geminiKey = Keychain.get("gemini") {
+        didSet { Keychain.set("gemini", geminiKey) }
+    }
+    @Published var groqKey = Keychain.get("groq") { didSet { Keychain.set("groq", groqKey) } }
     @Published var zaiKey = Keychain.get("zai") { didSet { Keychain.set("zai", zaiKey) } }
     @Published var claudeKey = Keychain.get("claude") {
         didSet { Keychain.set("claude", claudeKey) }
@@ -59,15 +65,19 @@ enum Keychain {
 
     /// The owner's order of brains, from the keys there are.
     func refresh() {
+        // free brains first (Gemini sees photos, Groq is the fast backup), then any paid keys
+        var free: [Model] = []
         var glm: [Model] = []
         var claude: [Model] = []
+        if !geminiKey.isEmpty { free.append(OpenAICompatModel.gemini(key: geminiKey, model: geminiModel)) }
+        if !groqKey.isEmpty { free.append(OpenAICompatModel.groq(key: groqKey, model: groqModel)) }
         if !zaiKey.isEmpty { glm.append(OpenAICompatModel(key: zaiKey)) }
         if !claudeKey.isEmpty { claude.append(ClaudeModel(key: claudeKey)) }
-        jarvis.model = Fallback(claudeFirst ? claude + glm : glm + claude)
+        jarvis.model = Fallback(claudeFirst ? claude + free + glm : free + glm + claude)
         jarvis.callMe = callMe
     }
 
-    var hasModel: Bool { !zaiKey.isEmpty || !claudeKey.isEmpty }
+    var hasModel: Bool { !(geminiKey + groqKey + zaiKey + claudeKey).isEmpty }
     var laptopPage: URL? { Laptop.page(address: laptopAddress, key: laptopKey) }
 }
 #endif

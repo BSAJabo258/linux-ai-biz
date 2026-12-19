@@ -127,7 +127,7 @@ struct TalkView: View {
             Text("Hello, \(store.callMe).").font(.title2.bold())
             Text(store.hasModel
                  ? "Type, or hold the microphone and talk. I keep notes on this phone."
-                 : "Add a Z.ai or Claude key in Settings, and I can answer.")
+                 : "Add a free Gemini key in Settings, and I can answer.")
                 .foregroundStyle(.secondary)
         }
         .padding(.vertical, 24)

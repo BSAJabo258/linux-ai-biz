@@ -84,7 +84,7 @@ public enum ModelError: Error, Equatable, CustomStringConvertible {
         case .refused(let s): return "refused the key: \(s)"
         case .failed(let s): return s
         case .noModel: return "No model is set up yet. Add a key in Settings."
-        case .cannotSee: return "Only Claude can look at photos. Add a Claude key in Settings."
+        case .cannotSee: return "This brain cannot see photos. Add a free Gemini key in Settings."
         }
     }
 }
@@ -140,28 +140,62 @@ func stringArgs(_ any: Any?) -> [String: String] {
 /// Z.ai's GLM, or any other OpenAI-compatible chat endpoint.
 public struct OpenAICompatModel: Model {
     public let name: String
-    public let seesImages = false
+    public let seesImages: Bool
     let endpoint: URL
     let model: String
     let key: String
     let http: HTTP
 
     public static let zaiEndpoint = URL(string: "https://api.z.ai/api/paas/v4/chat/completions")!
+    /// Google's Gemini API, OpenAI-compatible layer (ai.google.dev/gemini-api/docs/openai).
+    /// Free key, no card: aistudio.google.com/apikey. Sees photos.
+    public static let geminiEndpoint = URL(
+        string: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions")!
+    /// GroqCloud, OpenAI-compatible (console.groq.com/docs/openai). Free key, no card:
+    /// console.groq.com/keys.
+    public static let groqEndpoint = URL(string: "https://api.groq.com/openai/v1/chat/completions")!
 
     public init(name: String = "GLM (Z.ai)", endpoint: URL = OpenAICompatModel.zaiEndpoint,
-                model: String = "glm-4.7-flash", key: String, http: HTTP = URLSessionHTTP()) {
+                model: String = "glm-4.7-flash", key: String, seesImages: Bool = false,
+                http: HTTP = URLSessionHTTP()) {
         self.name = name
         self.endpoint = endpoint
         self.model = model
         self.key = key
+        self.seesImages = seesImages
         self.http = http
+    }
+
+    /// Gemini (free tier). The model is the owner's to change in Settings when Google renames it.
+    public static func gemini(key: String, model: String = "gemini-flash-latest",
+                              http: HTTP = URLSessionHTTP()) -> OpenAICompatModel {
+        OpenAICompatModel(name: "Gemini (Google)", endpoint: geminiEndpoint,
+                          model: model.isEmpty ? "gemini-flash-latest" : model, key: key,
+                          seesImages: true, http: http)
+    }
+
+    /// Groq (free tier): fast text answers, a backup when Gemini is busy.
+    public static func groq(key: String, model: String = "llama-3.3-70b-versatile",
+                            http: HTTP = URLSessionHTTP()) -> OpenAICompatModel {
+        OpenAICompatModel(name: "Groq", endpoint: groqEndpoint,
+                          model: model.isEmpty ? "llama-3.3-70b-versatile" : model, key: key,
+                          http: http)
     }
 
     public func reply(system: String, messages: [Message], tools: [ToolSpec]) async throws -> Reply {
         var msgs: [[String: Any]] = [["role": "system", "content": system]]
         for m in messages {
             switch m.role {
-            case .user: msgs.append(["role": "user", "content": m.text])
+            case .user:
+                if seesImages, let jpeg = m.imageJPEG {
+                    msgs.append(["role": "user", "content": [
+                        ["type": "text", "text": m.text],
+                        ["type": "image_url", "image_url":
+                            ["url": "data:image/jpeg;base64," + jpeg.base64EncodedString()]],
+                    ]])
+                } else {
+                    msgs.append(["role": "user", "content": m.text])
+                }
             case .tool: msgs.append(["role": "tool", "tool_call_id": m.toolCallID ?? "",
                                      "content": m.text])
             case .assistant:
