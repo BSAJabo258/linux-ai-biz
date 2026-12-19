@@ -184,3 +184,24 @@ bau tablet install ~/apks/b26/BC16.apk   # shows the file and its SHA-256, asks 
 
 Jarvis has no way to uninstall apps, wipe or reset the tablet, run his own commands on it,
 or tap and type on its screen. Backups and screenshots go to BAU_HOME/tablet on the laptop.
+
+### BAU Watch through the cable (no Wi-Fi needed)
+
+While the tablet is plugged into the laptop, BAU Watch reaches Jarvis through the USB cable.
+Jarvis links it by himself every 20 seconds while he runs. You can also do it at once:
+
+```
+bau tablet link
+```
+
+BAU Watch always tries the cable first and the Wi-Fi address second. Its status line says
+**live · USB cable** when it went through the cable. Nothing else changes: the same tablet
+key signs in, and the laptop's key you checked when pairing is still checked every time.
+When you pull the cable out, BAU Watch goes back to Wi-Fi by itself within 15 seconds.
+
+Never paired yet? Plug the tablet in, then on BAU Watch's pairing screen type **usb** as
+the computer's address. Everything else is the same as step 2 above.
+
+How it works: the laptop maps port 8722 on the tablet to its own SSH port 22 (`adb reverse`).
+Any app on the tablet could reach that port, just as any device on your Wi-Fi can reach port
+22, but only the tablet's own key gets in, and that key can only open Jarvis.

@@ -125,7 +125,8 @@ public class MainActivity extends Activity {
         }));
 
         col.addView(text("2. The computer", 18, INK));
-        EditText host = field("Its address, e.g. 192.168.1.20 or your server's IP",
+        col.addView(text("Plugged into the laptop by USB? Type usb as the address.", 15, DIM));
+        EditText host = field("Its address, e.g. 192.168.1.20, your server's IP, or usb",
                 prefs.getString("host", ""));
         EditText user = field("Your login name there (bauadmin on the cloud server)",
                 prefs.getString("user", ""));
@@ -146,7 +147,9 @@ public class MainActivity extends Activity {
             confirm.setVisibility(View.GONE);
             new Thread(() -> {
                 try {
-                    String[] seen = Tunnel.hostKey(h, 22);
+                    Object[] at = Tunnel.places(h)[Tunnel.USB.equalsIgnoreCase(h) ? 0
+                            : Tunnel.places(h).length - 1];
+                    String[] seen = Tunnel.hostKey((String) at[0], (Integer) at[1]);
                     String fp = seen[0];
                     ui.post(() -> {
                         said.setText("Its key is\n\n" + fp + "\n\nOn that computer, type:\n"
@@ -169,7 +172,8 @@ public class MainActivity extends Activity {
                 } catch (Exception e) {
                     ui.post(() -> said.setText("It did not answer: " + e.getMessage()
                             + "\nThe laptop: is it on, on the same Wi-Fi, with sudo bau hq on "
-                            + "done? The cloud server: is the address right?"));
+                            + "done? By USB: is the cable in and the tablet linked (bau tablet "
+                            + "link)? The cloud server: is the address right?"));
                 }
             }).start();
         }));
@@ -306,26 +310,34 @@ public class MainActivity extends Activity {
             if (old != null) {
                 old.close();
             }
-            try {
-                Tunnel t = Tunnel.open(prefs.getString("host", ""), 22,
-                        prefs.getString("user", ""), prefs.getString("priv", ""),
-                        prefs.getString("pub", ""), prefs.getString("pin", null));
-                if (!watching) {
-                    t.close();
-                    return;
-                }
-                tunnel = t;
-                ui.post(() -> {
-                    status.setText("live · " + prefs.getString("host", ""));
-                    load();
-                });
-            } catch (Exception e) {
-                ui.post(() -> {
-                    if (status != null) {
-                        status.setText("not connected: " + e.getMessage() + " · retrying");
+            Exception last = null;
+            for (Object[] at : Tunnel.places(prefs.getString("host", ""))) {
+                try {
+                    Tunnel t = Tunnel.open((String) at[0], (Integer) at[1],
+                            prefs.getString("user", ""), prefs.getString("priv", ""),
+                            prefs.getString("pub", ""), prefs.getString("pin", null));
+                    if (!watching) {
+                        t.close();
+                        return;
                     }
-                });
+                    tunnel = t;
+                    String via = (Integer) at[1] == Tunnel.USB_PORT ? "USB cable"
+                            : (String) at[0];
+                    ui.post(() -> {
+                        status.setText("live · " + via);
+                        load();
+                    });
+                    return;
+                } catch (Exception e) {
+                    last = e;              // the cable is not in: try the Wi-Fi address next
+                }
             }
+            String why = last == null ? "no address" : last.getMessage();
+            ui.post(() -> {
+                if (status != null) {
+                    status.setText("not connected: " + why + " · retrying");
+                }
+            });
         }).start();
     }
 
