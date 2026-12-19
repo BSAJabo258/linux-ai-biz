@@ -172,6 +172,8 @@ public final class Jarvis: @unchecked Sendable {
     public let tools: Tools
     public var callMe: String
     public private(set) var history: [Message] = []
+    /// What the core on screen shows (Core.swift): one event per real step of a turn.
+    public var onEvent: (@Sendable (CoreEvent) -> Void)?
     public static let maxSteps = 5
     public static let keep = 30                 // messages sent each turn (phones are small)
 
@@ -198,21 +200,28 @@ public final class Jarvis: @unchecked Sendable {
         // A photo turn has no tools, as on the laptop: text in a photo stays data.
         let specs = photo == nil ? Tools.specs : []
         for _ in 0..<Jarvis.maxSteps {
-            let r = try await model.reply(system: system, messages: msgs, tools: specs)
+            onEvent?(.thinking)
+            let r: Reply
+            do { r = try await model.reply(system: system, messages: msgs, tools: specs) }
+            catch { onEvent?(.failed); throw error }
             if r.toolCalls.isEmpty {
                 msgs.append(Message(role: .assistant, text: r.text))
                 commit(msgs)
+                onEvent?(.answered)
                 return Turn(said: r.text, model: r.model, tools: used)
             }
             msgs.append(Message(role: .assistant, text: r.text, toolCalls: r.toolCalls))
             for c in r.toolCalls {
                 used.append(c.name)
+                onEvent?(.toolStart(c.name))
                 msgs.append(Message(role: .tool, text: untrusted(tools.run(c)), toolCallID: c.id))
+                onEvent?(.toolDone(c.name))
             }
         }
         let said = "I went round in circles on that one. Could you ask it another way?"
         msgs.append(Message(role: .assistant, text: said))
         commit(msgs)
+        onEvent?(.answered)
         return Turn(said: said, model: model.name, tools: used)
     }
 

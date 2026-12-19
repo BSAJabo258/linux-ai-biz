@@ -9,11 +9,11 @@ import SwiftUI
 
     var body: some Scene {
         WindowGroup {
-            TabView {
-                TalkView().tabItem { Label("Talk", systemImage: "waveform") }
-                WorkstationView().tabItem { Label("Workstation", systemImage: "person.3.sequence") }
-                LaptopView().tabItem { Label("My laptop", systemImage: "laptopcomputer") }
-                SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }
+            TabView(selection: $store.tab) {
+                TalkView().tabItem { Label("Talk", systemImage: "waveform") }.tag(0)
+                WorkstationView().tabItem { Label("Workstation", systemImage: "person.3.sequence") }.tag(1)
+                LaptopView().tabItem { Label("My laptop", systemImage: "laptopcomputer") }.tag(2)
+                SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }.tag(3)
             }
             .environmentObject(store)
             .preferredColorScheme(.dark)

@@ -9,6 +9,17 @@ iPhone's browser.)
 - **Talk:** type, or hold the microphone and speak. Your words are turned into text on the
   phone when the phone can, then Jarvis answers in his own voice, out loud (you can switch
   that off).
+- **His core:** at the top of Talk, a living core shows what is really happening, nothing
+  invented. It slowly orbits when idle. It turns violet and spins fast while his brain
+  writes an answer. A department lights up and wires into the core while a tool runs:
+  Memory for notes on the phone, and, when the laptop is linked, whatever the laptop's
+  departments are doing (Research, Forge, Finance and the rest). Rings follow your voice
+  while you speak. The centre beats with each word he says. It pulses amber while decisions
+  wait (tap the amber bar to open My laptop and decide there), flashes bright when an answer
+  arrives, and shows a red sweep after a failure. The phone buzzes on send, on an answer, on
+  a failure and on a new decision. With Reduce Motion on, it barely moves. The laptop is read
+  only (`/api/activity` every second, `/api/state` every 8 seconds), with the key in a
+  header, over https.
 - **His brain, free:** Google's Gemini (free key, no card: aistudio.google.com/apikey) and
   Groq (free key, no card: console.groq.com/keys). Gemini answers first; when it is busy, Groq
   does. A Z.ai or Claude key can be added too, but none is needed.
@@ -67,7 +78,10 @@ With a free Apple ID the app runs for 7 days. Then plug the phone in and run ste
   APIs: Gemini, Groq and Z.ai; and Anthropic's Messages API, endpoints and headers in the comment at the
   top of `Models.swift`), handing over to the next model when one is busy, the phone's tools,
   the notes and the conversation loop (at most 5 tool steps a turn; a photo turn has no tools),
-  and `Workstation.swift`, the read-only client for the laptop's workstation.
+  `Workstation.swift`, the read-only client for the laptop's workstation, and `Core.swift`:
+  the core's states (`CoreSignals.mood`), one `CoreEvent` per real step of a turn
+  (`Jarvis.onEvent`), and `LaptopPulse`, which reads the laptop's live feed.
+- `Sources/Jarvis/CoreView.swift` draws the core with SwiftUI Canvas.
 - `Sources/Jarvis`: the SwiftUI screens, Keychain, speech, camera and the laptop page.
 - Tests: `swift test` in `ios/Jarvis` (runs on Linux too). `.github/workflows/ios.yml` runs
   them on a Mac and also compiles the whole app for the iPhone simulator.
