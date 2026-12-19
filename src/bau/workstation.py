@@ -526,6 +526,13 @@ def _boss(home: Path) -> tuple[Any, dict[str, Any]] | None:
     boss = team.show(home).get("boss")
     if not boss:
         return None
+    from .assistant import pick_model
+    try:
+        p, rec = pick_model(home)            # Jarvis's chain: the local model backs the boss
+    except (KeyError, PermissionError, ImportError, ValueError):
+        p, rec = None, None
+    if p is not None and (rec or {}).get("id") == boss:
+        return p, rec
     try:
         p, rec = provider_for(boss, home)
     except (KeyError, PermissionError, ImportError, ValueError):

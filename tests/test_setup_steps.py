@@ -31,7 +31,7 @@ class Box:
                       "search": search, "update": update, "autopilot": autopilot,
                       "room": False, "explicit": False, "video": False,
                       "pictures_installed": pictures, "pictures_running": pictures,
-                      "pictures_cpu": False}
+                      "pictures_cpu": False, "small_memory": False}
         self.opened = []
 
     def probe(self, what):
@@ -492,6 +492,13 @@ def test_without_an_nvidia_card_the_processor_pictures_card_shows(tmp_path):
     laptop.facts["pictures_cpu"] = True                         # installed: the card goes
     assert "pictures_cpu" not in ids(laptop)
     assert "pictures_cpu" not in ids(Box(tmp_path / "b", nvidia=True, driver=True))
+
+
+def test_under_16_gb_the_processor_pictures_card_is_not_offered(tmp_path):
+    # The owner's 8 GB laptop froze running it (2026-12-19): never offer it there.
+    laptop = Box(tmp_path / "a", nvidia=False)
+    laptop.facts["small_memory"] = True
+    assert "pictures_cpu" not in ids(laptop)
 
 
 def test_under_the_service_the_window_is_started_by_the_owners_session(monkeypatch):
