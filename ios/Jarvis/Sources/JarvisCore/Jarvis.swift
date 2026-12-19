@@ -101,7 +101,7 @@ public final class Notes: @unchecked Sendable {
 // MARK: - tools
 
 public struct Tools: Sendable {
-    let notes: Notes
+    public let notes: Notes
     let now: @Sendable () -> Date
     let zone: TimeZone
 
