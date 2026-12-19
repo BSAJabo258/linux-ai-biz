@@ -102,6 +102,16 @@ def test_a_shift_gives_the_agent_the_team_boss_as_jarvis(tmp_path, monkeypatch):
     assert seen.get("jarvis") is boss
 
 
+def test_the_shift_boss_is_jarvis_chain_when_the_boss_is_his_model(tmp_path, monkeypatch):
+    # 2026-12-19: the boss alone (Z.ai) failed every busy reply; Jarvis's chain has the
+    # local model behind it, so a shift gets that chain.
+    from bau import assistant, team
+    chain = (object(), {"id": "glm-4.7-flash-zai", "fallbacks": ["qwen2.5-1.5b-instruct"]})
+    monkeypatch.setattr(team, "show", lambda home: {"boss": "glm-4.7-flash-zai"})
+    monkeypatch.setattr(assistant, "pick_model", lambda home: chain)
+    assert W._boss(tmp_path) == chain
+
+
 def spec(deployment):
     return agents.AgentSpec("a", "p", [], {"deployment": deployment, "context": 16384})
 

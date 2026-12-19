@@ -46,7 +46,8 @@ def setup_all_done(monkeypatch, request):
     profile counts as having one too, except where the setup steps themselves are tested."""
     from bau import setup_steps
     facts = {"nvidia": False, "driver": False, "pictures": False, "search": True,
-             "update": "auto", "autopilot": True, "room": False, "pictures_cpu": True}
+             "update": "auto", "autopilot": True, "room": False, "pictures_cpu": True,
+             "small_memory": False}
     monkeypatch.setattr(setup_steps, "_probe", facts.__getitem__)
     if request.path.name != "test_setup_steps.py":
         real = setup_steps._done
