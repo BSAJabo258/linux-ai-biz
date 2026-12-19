@@ -30,6 +30,14 @@ import java.util.regex.Pattern;
  */
 public final class Tunnel implements AutoCloseable {
     public static final int JARVIS_PORT = 8766;
+    /**
+     * The USB cable: while the tablet is plugged into the laptop, Jarvis maps this port on the
+     * tablet to the laptop's SSH port ({@code adb reverse tcp:8722 tcp:22}, src/bau/tablet.py).
+     * The same sign-in and the same pinned host key then work without Wi-Fi.
+     */
+    public static final int USB_PORT = 8722;
+    /** What the owner types as the computer's address to pair over the cable only. */
+    public static final String USB = "usb";
     static final Pattern URL_KEY = Pattern.compile("http://127\\.0\\.0\\.1:\\d+/\\?k=([A-Za-z0-9_-]{16,})");
     static final String HOST_KEYS = "ecdsa-sha2-nistp256,rsa-sha2-512,rsa-sha2-256";
     static final String KEX = "ecdh-sha2-nistp256,ecdh-sha2-nistp384,diffie-hellman-group14-sha256";
@@ -42,6 +50,19 @@ public final class Tunnel implements AutoCloseable {
         this.session = session;
         this.localPort = localPort;
         this.jarvisKey = jarvisKey;
+    }
+
+    /**
+     * Where to try, in order, for a saved address: the cable first (it needs no Wi-Fi and
+     * fails at once when the tablet is not plugged in), then the address itself on port 22.
+     * Each entry is {host, port}.
+     */
+    public static Object[][] places(String saved) {
+        Object[] usb = {"127.0.0.1", USB_PORT};
+        if (saved == null || saved.isEmpty() || USB.equalsIgnoreCase(saved)) {
+            return new Object[][] {usb};
+        }
+        return new Object[][] {usb, {saved, 22}};
     }
 
     /** A new key for this tablet: [0] the private key (PEM), [1] its public line for the laptop. */

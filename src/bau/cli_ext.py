@@ -1256,6 +1256,8 @@ def cmd_tablet(a):
             out = t.status(**kw)
         elif c == "shot":
             out = t.screenshot(**kw)
+        elif c == "link":
+            out = t.link_watch(**kw)
         elif c == "install":
             card = t.apk_card(a.apk, **kw)
             print(card["summary"])
@@ -2351,6 +2353,8 @@ def cmd_jarvis(a):
         _open_browser(url)
     from . import fan_chat  # fans' messages answered every few minutes
     threading.Thread(target=fan_chat.watch, args=(jv.home,), daemon=True).start()
+    from . import tablet  # BAU Watch through the USB cable when the tablet is plugged in
+    threading.Thread(target=tablet.watch, args=(jv.home,), daemon=True).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
@@ -3273,6 +3277,8 @@ def register(sub: argparse._SubParsersAction) -> None:
     w = s.add_subparsers(dest="tablet_cmd", required=True)
     w.add_parser("status", help="model, battery, space, the app in front, your apps' versions")
     w.add_parser("shot", help="save a picture of the tablet's screen on this computer")
+    w.add_parser("link", help="let BAU Watch reach Jarvis through the USB cable (Jarvis "
+                 "also does it by itself while he runs)")
     for name, text in (("open", "open an installed app"), ("stop", "force-close an app"),
                        ("errors", "the error lines an app logged"),
                        ("backup", "copy an app's data to this computer (test builds only)")):

@@ -13,6 +13,12 @@ What each kind of step may do (assistant.py's three kinds):
            error lines one app logged.
 * act:     open or stop an app that is installed, and copy one app's data to the laptop
            (works only for a debuggable build: Android's ``run-as`` refuses the others).
+* link:    while BAU Watch is on a plugged-in tablet, map its port 8722 to the laptop's SSH
+           port (``adb reverse tcp:8722 tcp:22``), so BAU Watch reaches Jarvis through the
+           cable with the same sign-in and pinned host key as over Wi-Fi (the owner's ask,
+           2026-12-18). Jarvis does it by itself every 20 s while he runs (``watch``); the
+           mapping ends when the cable comes out. Any app on the tablet could reach that port,
+           as any device on the Wi-Fi can reach port 22: SSH still asks for the tablet's key.
 * confirm: install or update an APK from the laptop's own folders. The owner sees the
            file, its size and its SHA-256 on the card first. Never a downgrade (no ``-d``)
            and never "grant every permission" (no ``-g``).
@@ -36,7 +42,11 @@ from typing import Any
 Runner = Callable[[list[str], int], tuple[int, str]]
 
 # The owner's apps whose versions status reports (package -> name the owner uses).
-APPS = {"com.bau.bc16": "BC-16 (DJ Beat Creator)", "com.bau.watch": "BAU Watch"}
+WATCH = "bau.watch"               # BAU Watch's applicationId (android/app/build.gradle.kts)
+APPS = {"com.bau.bc16": "BC-16 (DJ Beat Creator)", WATCH: "BAU Watch"}
+WATCH_PORT = 8722                  # Tunnel.USB_PORT in android/tunnel
+SSH_PORT = 22
+LINK_EVERY = 20
 PACKAGE = re.compile(r"^[A-Za-z][\w]*(\.[A-Za-z][\w]*)+$")
 KEEP_SHOTS = 20
 
@@ -199,6 +209,33 @@ class Tablet:
         path.write_bytes(data)
         return {"saved": str(path), "megabytes": round(len(data) / 1e6, 1)}
 
+    # ------------------------------------------------------------ link
+    def linked(self, serial: str) -> bool:
+        code, out = self.run(["-s", serial, "reverse", "--list"], 15)
+        return code == 0 and f"tcp:{WATCH_PORT} tcp:{SSH_PORT}" in out
+
+    def link_watch(self, serial: str = "") -> dict[str, Any]:
+        """BAU Watch reaches Jarvis through the cable (see the top of this file)."""
+        s = self.pick(serial)
+        if not self._sh(s, ["pm", "path", WATCH]):
+            return {"error": "BAU Watch is not installed on the tablet."}
+        if self.linked(s):
+            return {"linked": s, "already": True}
+        code, out = self.run(["-s", s, "reverse", f"tcp:{WATCH_PORT}", f"tcp:{SSH_PORT}"], 15)
+        if code != 0:
+            return {"error": "adb could not link the cable: " + out.strip()[-200:]}
+        return {"linked": s, "next": "In BAU Watch the status line says 'live · USB cable'."}
+
+    def auto_link(self) -> list[str]:
+        """Each allowed tablet with BAU Watch that is not linked yet; the ones it linked."""
+        done = []
+        for d in self.devices():
+            s = d["serial"]
+            if d["state"] == "device" and not self.linked(s) and \
+                    "linked" in self.link_watch(s):
+                done.append(s)
+        return done
+
     # ------------------------------------------------------------ confirm
     def apk_folders(self) -> list[Path]:
         return [self.home / "tablet" / "apks", Path.home() / "apks"]
@@ -237,3 +274,21 @@ class Tablet:
 def _check_package(package: str) -> None:
     if not PACKAGE.match(package or ""):
         raise ValueError(f"{package!r} is not an Android app name (like com.bau.bc16).")
+
+
+def watch(home: Path, tablet: Tablet | None = None, every: float = LINK_EVERY,
+          sleep: Callable[[float], None] = time.sleep, rounds: int | None = None) -> None:
+    """While Jarvis runs: link BAU Watch through the cable whenever a tablet is plugged in.
+    Quiet when adb is missing or nothing is plugged in; one audit row per new link."""
+    from .audit import AuditLog
+    t = tablet or Tablet(home)
+    n = 0
+    while rounds is None or n < rounds:
+        n += 1
+        try:
+            for serial in t.auto_link():
+                AuditLog(home / "audit" / "chain.jsonl").append(
+                    "tablet.watch_linked", "process:jarvis", {"serial": serial})
+        except Exception:  # a cable pulled mid-call must never stop Jarvis
+            pass
+        sleep(every)
