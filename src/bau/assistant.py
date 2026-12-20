@@ -553,8 +553,13 @@ class Assistant:
                  _schema({"limit": {"type": "integer", "description": "default 5"}}, []),
                  self.t_lessons),
             Tool("plan_mission", "Plan a mission (nothing runs; compliance gates decide "
-                 "whether it is READY). Types come from the mission catalogue.",
-                 _schema({"mission_type": {"type": "string"}, "objective": {"type": "string"}}),
+                 "whether it is READY). mission_type must be one of the catalogue's types "
+                 "(listed in the schema); for finding things out use research.",
+                 # The owner, 2026-12-20: "unknown mission type; known: [...]" after the model
+                 # made one up. The catalogue's own types, so the model can only pick a real one.
+                 _schema({"mission_type": {"type": "string",
+                                           **({"enum": k} if (k := self._mission_kinds()) else {})},
+                          "objective": {"type": "string"}}),
                  self.t_plan_mission, kind="act"),
             Tool("scout_results", "Open-source projects Repo Scout has found so far, best "
                  "first, with licence, security and test status and what is still unknown. "
@@ -1115,6 +1120,13 @@ class Assistant:
         return [{"title": r.title, "lesson": r.body[:2000], "saved": r.ts[:10],
                  "source": r.source}
                 for r in MemoryLane(self.home).recent(100) if r.kind == "lesson"][:n]
+
+    def _mission_kinds(self) -> list[str]:
+        from .jarvis import mission_types
+        try:
+            return sorted(mission_types(self.home))
+        except (OSError, ValueError, TypeError):
+            return []
 
     def t_plan_mission(self, mission_type: str, objective: str) -> dict[str, Any]:
         from .jarvis import Jarvis
