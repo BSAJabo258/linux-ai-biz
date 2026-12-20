@@ -1,6 +1,7 @@
 // The Workstation tab: the laptop's AI workstation, drawn natively and refreshed every 15
 // seconds: what got done today, what waits on the owner, every worker with health, mood and
-// tasks. Read-only; "Full workstation" opens the laptop's own page for assigning and approving.
+// tasks. Read-only; "Full workstation" opens the laptop's /world over the whole screen for
+// assigning and approving.
 #if canImport(UIKit)
 import JarvisCore
 import SwiftUI
@@ -11,6 +12,7 @@ struct WorkstationView: View {
     @State private var problem: String?
     @State private var loading = false
     @State private var updated: Date?
+    @State private var showWorld = false
     private let client = WorkstationClient()
     private let tick = Timer.publish(every: 15, on: .main, in: .common).autoconnect()
 
@@ -49,14 +51,14 @@ struct WorkstationView: View {
             .refreshable { await load() }
             .navigationTitle("Workstation")
             .toolbar {
-                if let full = Laptop.page(address: store.laptopAddress, key: store.laptopKey,
-                                          path: "/workstation") {
-                    NavigationLink {
-                        LaptopPage(url: full).ignoresSafeArea(edges: .bottom)
-                            .navigationTitle("Full workstation")
-                            .navigationBarTitleDisplayMode(.inline)
-                    } label: { Label("Full workstation", systemImage: "rectangle.expand.vertical") }
+                if store.laptopPage != nil {
+                    Button { showWorld = true } label: {
+                        Label("Full workstation", systemImage: "rectangle.expand.vertical")
+                    }
                 }
+            }
+            .fullScreenCover(isPresented: $showWorld) {
+                if let page = store.laptopPage { WorldScreen(url: page) }
             }
             .task { await load() }
             .onReceive(tick) { _ in Task { await load() } }

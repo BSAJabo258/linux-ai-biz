@@ -7,31 +7,35 @@ import WebKit
 
 struct LaptopView: View {
     @EnvironmentObject var store: Store
-    @State private var reload = 0
+    @State private var showWorld = false
 
     var body: some View {
         NavigationStack {
-            Group {
-                if let page = store.laptopPage {
-                    LaptopPage(url: page).id(reload)
-                } else {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Your laptop's Jarvis").font(.title2.bold())
-                        Text("When the laptop is on and Tailscale is running on both, this tab "
-                             + "shows its Jarvis: cards to accept, the workstation and the money. "
-                             + "On the laptop, run bau jarvis phone, then put the https address "
-                             + "and Jarvis's key in Settings.")
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding()
-                }
-            }
-            .navigationTitle("My laptop")
-            .toolbar {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Your laptop's Jarvis").font(.title2.bold())
                 if store.laptopPage != nil {
-                    Button { reload += 1 } label: { Image(systemName: "arrow.clockwise") }
-                        .accessibilityLabel("Reload")
+                    Text("The virtual AI world opens over the whole screen. Close it with the "
+                         + "x in the top corner.")
+                        .foregroundStyle(.secondary)
+                    Button { showWorld = true } label: {
+                        Label("Open the world full screen", systemImage: "arrow.up.left.and.arrow.down.right")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                } else {
+                    Text("When the laptop is on and Tailscale is running on both, this tab "
+                         + "shows its Jarvis: cards to accept, the workstation and the money. "
+                         + "On the laptop, run bau jarvis phone, then put the https address "
+                         + "and Jarvis's key in Settings.")
+                        .foregroundStyle(.secondary)
                 }
+                Spacer()
+            }
+            .padding()
+            .navigationTitle("My laptop")
+            .onAppear { if store.laptopPage != nil { showWorld = true } }
+            .fullScreenCover(isPresented: $showWorld) {
+                if let page = store.laptopPage { WorldScreen(url: page) }
             }
         }
     }
@@ -39,14 +43,22 @@ struct LaptopView: View {
 
 struct LaptopPage: UIViewRepresentable {
     let url: URL
+    var edgeToEdge = false
 
     func makeUIView(context: Context) -> WKWebView {
         let cfg = WKWebViewConfiguration()
         cfg.websiteDataStore = .nonPersistent()       // nothing of the page kept on the phone
+        cfg.allowsInlineMediaPlayback = true
         let web = WKWebView(frame: .zero, configuration: cfg)
         web.navigationDelegate = context.coordinator
         web.isOpaque = false
         web.backgroundColor = .black
+        web.scrollView.backgroundColor = .black
+        if edgeToEdge {
+            // the page handles the notch and home bar itself (env(safe-area-inset-*))
+            web.scrollView.contentInsetAdjustmentBehavior = .never
+            web.scrollView.bounces = false
+        }
         web.load(URLRequest(url: url))
         return web
     }
