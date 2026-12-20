@@ -250,3 +250,35 @@ def test_jarvis_answers_politely_when_the_model_fails_and_keeps_history_clean(tm
     assert a.messages == []                         # no half-finished exchange left behind
     assert a.ask("How is money?").text == "Fine now."
     assert [m["role"] for m in a.messages] == ["user", "assistant"]
+
+
+def test_a_dropped_connection_is_retried_then_answers(monkeypatch):
+    import urllib.error
+    monkeypatch.setenv("ZAI_API_KEY", "test-key-123")
+    prov = build(defaults()["model"]["glm-4.7-flash-zai"])
+    ok, waited = FakeAPI(), []
+    replies = [urllib.error.URLError("[Errno -3] Temporary failure in name resolution"),
+               TimeoutError("The read operation timed out"),
+               ConnectionResetError(104, "Connection reset by peer")]
+
+    def flaky(req, timeout=0):
+        if replies:
+            raise replies.pop()
+        return ok(req, timeout)
+    prov._open, prov.sleep = flaky, waited.append
+    assert prov.complete("s", [{"role": "user", "content": "Hi"}]).text == "Hello! Teal."
+    assert waited == [5, 10, 20]
+
+
+def test_a_connection_that_stays_down_fails_with_its_own_error(monkeypatch):
+    import urllib.error
+    monkeypatch.setenv("ZAI_API_KEY", "test-key-123")
+    prov = build(defaults()["model"]["glm-4.7-flash-zai"])
+    waited = []
+
+    def down(req, timeout=0):
+        raise urllib.error.URLError("[Errno -3] Temporary failure in name resolution")
+    prov._open, prov.sleep = down, waited.append
+    with pytest.raises(urllib.error.URLError, match="name resolution"):
+        prov.complete("s", [{"role": "user", "content": "Hi"}])
+    assert waited == [5, 10, 20, 40]

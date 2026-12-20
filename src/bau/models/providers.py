@@ -283,6 +283,13 @@ class OpenAICompatProvider(LocalHTTPProvider):
                                         "Free services get crowded; try again in a few "
                                         "minutes.") from None
                 self.sleep(_retry_after(e, self.waits[attempt]))
+            except (urllib.error.URLError, TimeoutError, ConnectionError):
+                # The connection itself dropped: a name that did not resolve, a reset, a
+                # timed-out handshake (the laptop on a phone hotspot, 2026-12-20: 13 of 18
+                # workstation jobs failed this way in one day). Same waits, then the error.
+                if attempt == len(self.waits):
+                    raise
+                self.sleep(self.waits[attempt])
         raise AssertionError("unreachable")
 
     def health(self):
