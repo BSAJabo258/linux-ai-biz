@@ -58,7 +58,7 @@ struct WorkstationView: View {
                 }
             }
             .fullScreenCover(isPresented: $showWorld) {
-                if let page = store.laptopPage { WorldScreen(url: page) }
+                LaptopScreen(start: "/workstation")
             }
             .task { await load() }
             .onReceive(tick) { _ in Task { await load() } }

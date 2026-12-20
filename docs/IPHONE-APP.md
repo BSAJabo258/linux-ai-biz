@@ -30,11 +30,14 @@ iPhone's browser.)
 - **Workstation:** the laptop's AI workstation, drawn on the phone and refreshed every 15
   seconds: what got done today, what waits on you, each worker with health, mood and tasks.
   It reads only (`/api/workstation`, key in a header, https only); **Full workstation** opens
-  the laptop's virtual AI world full screen to assign work and approve.
+  the same full screen view on Workstation, to assign work and approve.
 - **My laptop:** when the laptop is on and Tailscale runs on both, this tab opens the
-  laptop's virtual AI world (`/world`) over the whole screen: no bars, edge to edge, upright
-  or sideways. The cards to accept, the workstation, the money. The **x** in the top corner
-  closes it, the arrow beside it reloads. It opens only the laptop's own https address.
+  laptop over the whole screen, laid out like BAU Watch on the tablet: the laptop's own
+  pages edge to edge, and a bar along the bottom with **World**, **Workstation**, **Tasks**
+  and **Jarvis**, the status (live, or not connected and why; it tries again every 15
+  seconds), **Full screen** and **Close**. In full screen the bar goes and **Exit full
+  screen** stays in the top corner. It remembers the last view and full screen, upright or
+  sideways. It opens only the laptop's own https address.
 
 What it cannot do, on purpose: post, send, buy, approve or change anything outside the
 phone. Those stay on the laptop, behind your Accept. The same rules as the laptop's Jarvis
