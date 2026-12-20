@@ -538,3 +538,48 @@ console.log(JSON.stringify({ snap, v, deep }));""")
         assert abs(view["x"] + view["z"] * 900 - 900) < 1
         assert abs(view["y"] + view["z"] * 400 - 560) < 1
     assert out["deep"]["z"] == 3.2           # never zooms the owner back out
+
+
+def test_the_floor_fills_the_screen_and_a_touch_lands_where_it_points(tmp_path):
+    """The owner, 2026-12-20: "the full floor is what should have been full screen, not the
+    surrounding areas". The canvas takes its box's size, the building is fitted to it, the
+    agent panels are a drawer over the floor, and a touch maps back to the drawing."""
+    import json
+    import shutil
+    import subprocess
+
+    import pytest
+    page = (Path(__file__).resolve().parents[1] / "src" / "bau" / "ui" / "jarvis.html").read_text()
+    assert "wStaticNow(); wSize(c);" in page                  # every frame matches the box
+    assert "#w-floorview #w-floor{position:absolute;inset:0;width:100%;height:100%" in page
+    assert "#w-floorview #w-side.open{transform:none}" in page   # panels slide over, not beside
+    assert 'if (a) $("w-side").classList.add("open");' in page   # picking her opens her panel
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js not installed here; CI runs this check")
+    fn = page.split("// The floor fills its whole box", 1)[1].split(
+        "function wStopFollow", 1)[0].split("// the middle of the screen", 1)[0]
+    fn = "const WORLD_W = 1800" + fn.split("const WORLD_W = 1800", 1)[1]
+    point = "function wPoint" + page.split("function wPoint", 1)[1].split("\n", 2)[0] + "\n" + \
+        page.split("function wPoint", 1)[1].split("\n", 2)[1]
+    js = tmp_path / "fit.js"
+    js.write_text(fn + point + """
+const $ = () => C; let C;
+const out = {};
+for (const [w, h] of [[1688, 692], [780, 1600], [1412, 828]]) {   // phone sideways, upright, laptop
+  W_FIT = wFitBox(w, h);
+  const [bx, by, bw, bh] = WORLD_BOX, F = W_FIT;
+  const l = F.x + bx * F.k, t = F.y + by * F.k, r = l + bw * F.k, b = t + bh * F.k;
+  C = { width: w, getBoundingClientRect: () => ({ left: 0, top: 0, width: w / 2 }) };
+  const back = wPoint({ clientX: (F.x + 912 * F.k) / 2, clientY: (F.y + 642 * F.k) / 2 });
+  out[w] = { l, t, r, b, back };
+}
+console.log(JSON.stringify(out));""")
+    r = subprocess.run([node, str(js)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    for w, (cw, ch) in {"1688": (1688, 692), "780": (780, 1600), "1412": (1412, 828)}.items():
+        o = json.loads(r.stdout)[w]
+        assert o["l"] >= -1e-6 and o["t"] >= -1e-6 and o["r"] <= cw + 1e-6 and o["b"] <= ch + 1e-6
+        # the building touches two opposite edges: as large as the screen allows
+        assert min(o["l"], o["t"]) < 1 and (cw - o["r"] < 1 or ch - o["b"] < 1)
+        assert abs(o["back"][0] - 912) < 1e-6 and abs(o["back"][1] - 642) < 1e-6
