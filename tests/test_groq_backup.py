@@ -1,4 +1,4 @@
-"""Llama 3.3 70B on Groq as a free backup brain (the owner's ask 2026-12-20): the record, the
+"""GPT-OSS 120B on Groq as a free backup brain (the owner's ask 2026-12-20): the record, the
 call, and the chain behind Z.ai that Jarvis and the workstation's agents share."""
 
 import json
@@ -26,7 +26,7 @@ def approve(home, *mids):
 
 def test_record_is_a_free_business_cloud_model_that_waits_for_the_owner():
     d = defaults()
-    m, p = d["model"]["llama-3.3-70b-groq"], d["provider"]["groq"]
+    m, p = d["model"]["gpt-oss-120b-groq"], d["provider"]["groq"]
     assert validate("model", m) == [] and validate("provider", p) == []
     assert m["status"] == "REGISTERED" and p["status"] == "REGISTERED"   # the owner approves
     assert m["commercial_use"] is True and m["tools"] is True and m["cost_out_per_mtok"] == 0
@@ -38,7 +38,7 @@ def test_record_is_a_free_business_cloud_model_that_waits_for_the_owner():
 
 def test_it_calls_groqs_endpoint_with_the_key(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "gq-test")
-    prov = build(defaults()["model"]["llama-3.3-70b-groq"])
+    prov = build(defaults()["model"]["gpt-oss-120b-groq"])
     sent = []
 
     class R:
@@ -49,14 +49,16 @@ def test_it_calls_groqs_endpoint_with_the_key(monkeypatch):
             return False
 
         def read(self):
-            return json.dumps({"model": "llama-3.3-70b-versatile",
+            return json.dumps({"model": "openai/gpt-oss-120b",
                                "choices": [{"message": {"content": "Hi."}}]}).encode()
 
     prov._open = lambda req, timeout=0: sent.append(req) or R()
     assert isinstance(prov, OpenAICompatProvider) and prov.complete("s", []).text == "Hi."
     assert sent[0].full_url == "https://api.groq.com/openai/v1/chat/completions"
     assert sent[0].get_header("Authorization") == "Bearer gq-test"
-    assert json.loads(sent[0].data)["model"] == "llama-3.3-70b-versatile"
+    # Groq's firewall answers 403 to urllib's own "Python-urllib/3.x" (2026-12-20)
+    assert sent[0].get_header("User-agent").startswith("bau/")
+    assert json.loads(sent[0].data)["model"] == "openai/gpt-oss-120b"
 
 
 def test_groq_backs_up_zai_once_approved_and_keyed(tmp_path, monkeypatch):
@@ -65,10 +67,10 @@ def test_groq_backs_up_zai_once_approved_and_keyed(tmp_path, monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "g")
     approve(tmp_path, "glm-4.7-flash-zai")
     assert isinstance(build_assistant(tmp_path).provider, OpenAICompatProvider)  # not yet
-    approve(tmp_path, "glm-4.7-flash-zai", "llama-3.3-70b-groq")
+    approve(tmp_path, "glm-4.7-flash-zai", "gpt-oss-120b-groq")
     a = build_assistant(tmp_path)
     assert isinstance(a.provider, FallbackProvider)
-    assert a.model["id"] == "glm-4.7-flash-zai" and a.model["fallbacks"] == ["llama-3.3-70b-groq"]
-    assert [p.model for p in a.provider.providers] == ["glm-4.7-flash", "llama-3.3-70b-versatile"]
+    assert a.model["id"] == "glm-4.7-flash-zai" and a.model["fallbacks"] == ["gpt-oss-120b-groq"]
+    assert [p.model for p in a.provider.providers] == ["glm-4.7-flash", "openai/gpt-oss-120b"]
     monkeypatch.delenv("GROQ_API_KEY")                   # no key: no backup, nothing faked
     assert isinstance(build_assistant(tmp_path).provider, OpenAICompatProvider)

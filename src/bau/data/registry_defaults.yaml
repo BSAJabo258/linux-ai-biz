@@ -237,25 +237,28 @@ model:
     cost_in_per_mtok: 0
     cost_out_per_mtok: 0
     status: REGISTERED
-  llama-3.3-70b-groq:
-    model_id: llama-3.3-70b-groq
-    name: Llama 3.3 70B hosted by Groq - free backup when Z.ai is busy (the owner's ask 2026-12-20)
+  gpt-oss-120b-groq:
+    model_id: gpt-oss-120b-groq
+    name: GPT-OSS 120B hosted by Groq - backup when Z.ai is busy (the owner's ask 2026-12-20)
     version: hosted
     provider: groq
     # Checked 2026-12-20 at console.groq.com: base URL https://api.groq.com/openai/v1
     # (docs/openai), path /openai/v1/chat/completions (docs/your-data), "Authorization:
-    # Bearer" key (docs/models); llama-3.3-70b-versatile is a Production Model, context
-    # 131,072, max completion 32,768 (docs/models); "All models hosted on Groq support tool
-    # use", parallel tool use yes for this model (docs/tool-use). The free plan's numbers
-    # for this model were not on docs/rate-limits (they are in the signed-in console).
+    # Bearer" key (docs/models). llama-3.3-70b-versatile was shut down 08/16/26 for free and
+    # developer tiers, replacement "openai/gpt-oss-120b" (docs/deprecations); the owner's
+    # key's GET /models no longer lists it. openai/gpt-oss-120b is a Production Model,
+    # context 131,072, max completion 65,536 (docs/models); tool use yes, parallel tool use
+    # no (docs/tool-use). Price on the paid tier $0.33 in / $0.71 out per 1M tokens
+    # (docs/models); the free plan charges nothing, within its limits. Groq's firewall
+    # refuses urllib's default User-Agent (providers.OpenAICompatProvider sends bau/...).
     source: Groq API (console.groq.com)
-    license: Llama 3.3 Community License (weights); Groq Services Agreement for the API
+    license: Apache-2.0 (weights); Groq Services Agreement for the API
     commercial_use: true
     deployment: cloud
     adapter: openai_compat
     endpoint: https://api.groq.com/openai/v1
     chat_path: /chat/completions
-    api_model: llama-3.3-70b-versatile
+    api_model: openai/gpt-oss-120b
     api_key_env: GROQ_API_KEY
     trust_level: OFFICIAL
     privacy: cloud

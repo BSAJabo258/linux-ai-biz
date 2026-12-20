@@ -267,7 +267,11 @@ class OpenAICompatProvider(LocalHTTPProvider):
     sleep = staticmethod(time.sleep)
 
     def _headers(self) -> dict[str, str]:
-        return {"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}"}
+        # Groq's firewall refuses urllib's default "Python-urllib/3.x" with 403 (Cloudflare
+        # error 1010) whatever the key; the same key answered 200 as "bau/..." (2026-12-20).
+        from .. import __version__
+        return {"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}",
+                "User-Agent": f"bau/{__version__}"}
 
     def _post(self, path, body):
         for attempt in range(len(self.waits) + 1):

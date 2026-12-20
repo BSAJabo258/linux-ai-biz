@@ -339,7 +339,7 @@ def test_the_installed_build_is_readable_by_the_owner(box, tmp_path):
 
 
 # The owner's laptop, 2026-12-20: the update installed the build with Groq, but only bau init
-# added shipped models to the registry, so "model llama-3.3-70b-groq not registered".
+# added shipped models to the registry, so "model gpt-oss-120b-groq not registered".
 def test_an_installed_update_adds_the_new_builds_records_as_bau(box):
     out = box.go()
     assert out["result"] == "installed" and out["new_records"] == "added"
@@ -369,7 +369,7 @@ def test_the_update_adds_new_records_unapproved_and_keeps_the_owners(tmp_path):
     seed_registry(tmp_path)
     reg = tmp_path / "registry" / "capabilities.yaml"
     data = yaml.safe_load(reg.read_text())
-    data["model"]["llama-3.3-70b-groq"]["status"] = "APPROVED"        # the owner approved it
+    data["model"]["gpt-oss-120b-groq"]["status"] = "APPROVED"        # the owner approved it
     del data["model"]["glm-4.7-flash-zai"]                                       # shipped later
     del data["agent"]["research"]                                      # shipped APPROVED
     reg.write_text(yaml.safe_dump(data))
@@ -377,5 +377,5 @@ def test_the_update_adds_new_records_unapproved_and_keeps_the_owners(tmp_path):
     data = yaml.safe_load(reg.read_text())
     assert sorted(added) == ["glm-4.7-flash-zai", "research"]
     assert data["agent"]["research"]["status"] == "REGISTERED"
-    assert data["model"]["llama-3.3-70b-groq"]["status"] == "APPROVED"
+    assert data["model"]["gpt-oss-120b-groq"]["status"] == "APPROVED"
     assert seed_registry(tmp_path, unapproved=True) == []
