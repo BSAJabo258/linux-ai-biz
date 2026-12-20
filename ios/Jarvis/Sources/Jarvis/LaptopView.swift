@@ -100,6 +100,15 @@ struct LaptopPage: UIViewRepresentable {
             if webView.url?.scheme == "https" { onStatus(true, "live · Tailscale") }
         }
 
+        // The laptop's own Jarvis page may use the microphone (hold to talk); nothing else may,
+        // and never the camera from here. iOS still asks once for the app's own permission.
+        func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                     initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                     decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void) {
+            let own = origin.protocol == "https" && origin.host == laptop.host
+            decisionHandler(own && type == .microphone ? .grant : .deny)
+        }
+
         // A link the page opens in a new window (window.open) opens here instead, if it is
         // the laptop's own; anything else is refused, as for a click.
         func webView(_ webView: WKWebView, createWebViewWith cfg: WKWebViewConfiguration,

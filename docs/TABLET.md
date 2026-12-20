@@ -8,7 +8,7 @@ answer Jarvis from it. Four views, one tap apart:
 | **World** | the operations world: every agent walking to the room of her real job, the Inbox tab and every card waiting for you |
 | **Workstation** | the AI workstation floor: each worker, her health, her tasks |
 | **Tasks** | the task board: every job moving from Waiting to Working to Done (or Your review, or Stopped) as it really happens; a job that just moved glows for a moment |
-| **Jarvis** | Jarvis himself: talk to him, see the briefing, answer his cards |
+| **Jarvis** | Jarvis himself: talk to him (hold the mic: the first time Android asks to let BAU Watch record audio; say Allow), see the briefing, answer his cards |
 
 **Full screen** (the button beside the views) hides Android's own bars and the app's buttons,
 so the world or the workstation fills the whole tablet. A swipe from the edge shows Android's

@@ -20,20 +20,40 @@ struct Line: Identifiable, Equatable {
     @Published var listening = false
     @Published var problem = ""
     @Published var level = 0.0                  // the microphone's real level, 0...1, for the core
-    private let engine = AVAudioEngine()
+    private var engine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private let recognizer = SFSpeechRecognizer()
+    private var held = false                    // the button is still held down
+    private var done: ((String) -> Void)?       // who gets the words once they are final
 
+    /// Found on the owner's iPhone, 2026-12-20: the app's microphone "didn't work". Two causes:
+    /// iOS's permission questions popped up while the button was held, which ended the hold
+    /// before listening began; and on release the words were read at once, before the phone
+    /// had finished turning the speech into text, so a short sentence came back empty. Now the
+    /// first press only asks (then "hold again"), and release waits for the final words.
     func start() {
         problem = ""
+        held = true
+        let speech = SFSpeechRecognizer.authorizationStatus()
+        let mic = AVAudioApplication.shared.recordPermission
+        if speech == .authorized && mic == .granted { begin(); return }
+        if speech == .denied || speech == .restricted {
+            problem = "Allow Speech Recognition for Jarvis in Settings, then hold the mic again."
+            return
+        }
+        if mic == .denied {
+            problem = "Allow the Microphone for Jarvis in Settings, then hold the mic again."
+            return
+        }
+        held = false                            // a question is on screen: this press only asks
         SFSpeechRecognizer.requestAuthorization { status in
-            Task { @MainActor in
-                guard status == .authorized else {
-                    self.problem = "Allow speech recognition for Jarvis in Settings."
-                    return
+            AVAudioApplication.requestRecordPermission { granted in
+                Task { @MainActor in
+                    self.problem = status == .authorized && granted
+                        ? "Thanks. Now hold the mic and talk."
+                        : "Jarvis needs the Microphone and Speech Recognition: allow them in Settings."
                 }
-                self.begin()
             }
         }
     }
@@ -48,14 +68,19 @@ struct Line: Identifiable, Equatable {
             try session.setCategory(.playAndRecord, mode: .measurement,
                                     options: [.duckOthers, .defaultToSpeaker])
             try session.setActive(true, options: .notifyOthersOnDeactivation)
+            engine = AVAudioEngine()            // a fresh engine reads the input as it is now
+            let input = engine.inputNode
+            let format = input.outputFormat(forBus: 0)
+            guard format.sampleRate > 0, format.channelCount > 0 else {
+                problem = "The microphone is busy (a call or another app?). Try again."
+                return
+            }
             let req = SFSpeechAudioBufferRecognitionRequest()
             req.shouldReportPartialResults = true
             if recognizer.supportsOnDeviceRecognition { req.requiresOnDeviceRecognition = true }
             request = req
             heard = ""
-            let input = engine.inputNode
-            input.installTap(onBus: 0, bufferSize: 1024,
-                             format: input.outputFormat(forBus: 0)) { buffer, _ in
+            input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
                 req.append(buffer)
                 let lvl = Ears.rms(buffer)
                 Task { @MainActor in self.level = lvl }
@@ -63,14 +88,16 @@ struct Line: Identifiable, Equatable {
             engine.prepare()
             try engine.start()
             listening = true
-            task = recognizer.recognitionTask(with: req) { result, _ in
-                if let result {
-                    Task { @MainActor in self.heard = result.bestTranscription.formattedString }
+            task = recognizer.recognitionTask(with: req) { result, error in
+                Task { @MainActor in
+                    if let result { self.heard = result.bestTranscription.formattedString }
+                    if result?.isFinal == true || error != nil { self.deliver() }
                 }
             }
+            if !held { stop { _ in } }          // let go while it was starting
         } catch {
             problem = "The microphone did not start: \(error.localizedDescription)"
-            stop()
+            stop { _ in }
         }
     }
 
@@ -81,14 +108,30 @@ struct Line: Identifiable, Equatable {
         return min(1, Double(sqrt(sum / Float(b.frameLength))) * 6)
     }
 
-    func stop() {
+    /// The button is let go: no more sound, and `then` gets the final words (at most 2 s later).
+    func stop(then: @escaping (String) -> Void) {
+        held = false
         level = 0
+        guard listening else { then(""); return }
+        done = then
         engine.stop()
         engine.inputNode.removeTap(onBus: 0)
         request?.endAudio()
-        task?.finish()
         listening = false
         try? AVAudioSession.sharedInstance().setCategory(.playback)
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            self.deliver()
+        }
+    }
+
+    private func deliver() {
+        guard !listening, let then = done else { return }
+        done = nil
+        task?.cancel()
+        task = nil
+        request = nil
+        then(heard)
     }
 }
 
@@ -372,8 +415,9 @@ struct TalkView: View {
                 }
             }
             .onEnded { _ in
-                ears.stop()
-                if !ears.heard.isEmpty { typed = ears.heard; send() }
+                ears.stop { words in
+                    if !words.isEmpty { typed = words; send() }
+                }
             })
     }
 
