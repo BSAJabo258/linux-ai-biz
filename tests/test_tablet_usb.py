@@ -166,3 +166,74 @@ def test_jarvis_tools_kinds_and_card(tmp_path, monkeypatch):
     assert j.t_tablet_status()["battery_percent"] == 94
     with pytest.raises(ValueError):
         j._tablet_card(str(tmp_path / "x.apk"))
+
+
+# ---------------------------------------------------------------- BAU Watch through the cable
+class LinkAdb(FakeAdb):
+    """adb reverse as the real one answers: --list prints the mappings, one per line."""
+
+    def __init__(self, watch: bool = True, refuse: bool = False, **kw):
+        super().__init__(**kw)
+        self.watch, self.refuse, self.rev = watch, refuse, []
+
+    def run(self, args, timeout):
+        if args[2:3] == ["reverse"]:
+            self.calls.append(args)
+            if args[3:] == ["--list"]:
+                return 0, "".join(f"UsbFfs {a} {b}\n" for a, b in self.rev)
+            if self.refuse:
+                return 1, "error: closed"
+            self.rev.append((args[3], args[4]))
+            return 0, ""
+        if args[3:] == ["pm", "path", "bau.watch"]:
+            self.calls.append(args)
+            return (0, "package:/data/app/watch.apk") if self.watch else (1, "")
+        return super().run(args, timeout)
+
+
+def test_bau_watch_is_linked_to_the_laptops_ssh_port_once(tmp_path):
+    adb = LinkAdb()
+    t, _ = tab(tmp_path, adb)
+    out = t.link_watch()
+    assert out["linked"] == "TAB1" and "USB cable" in out["next"]
+    assert adb.rev == [("tcp:8722", "tcp:22")]      # Tunnel.USB_PORT -> the laptop's sshd
+    assert t.link_watch().get("already") and len(adb.rev) == 1
+
+
+def test_no_link_without_bau_watch_or_when_adb_refuses(tmp_path):
+    t, adb = tab(tmp_path, LinkAdb(watch=False))
+    assert "not installed" in t.link_watch()["error"] and adb.rev == []
+    t, _ = tab(tmp_path, LinkAdb(refuse=True))
+    assert "could not link" in t.link_watch()["error"]
+
+
+def test_jarvis_links_each_plugged_in_tablet_by_himself_and_audits_it(tmp_path):
+    import json
+
+    from bau import tablet as T
+    adb = LinkAdb(devices=DEVICES + "TAB2 unauthorized usb:1-2\n")
+    t, _ = tab(tmp_path, adb)
+    T.watch(tmp_path, t, sleep=lambda s: None, rounds=3)
+    assert adb.rev == [("tcp:8722", "tcp:22")]      # once, for the allowed tablet only
+    rows = [json.loads(x) for x in (tmp_path / "audit" / "chain.jsonl").read_text()
+            .splitlines()]
+    assert [(r["event"], r["data"]) for r in rows] == [("tablet.watch_linked",
+                                                        {"serial": "TAB1"})]
+    # nothing plugged in, or adb gone mid-call: quiet, and Jarvis keeps running
+    T.watch(tmp_path, tab(tmp_path, LinkAdb(devices="List of devices attached\n"))[0],
+            sleep=lambda s: None, rounds=1)
+
+    class Broken:
+        def auto_link(self):
+            raise OSError("cable pulled")
+    T.watch(tmp_path, Broken(), sleep=lambda s: None, rounds=1)
+
+
+def test_status_names_bau_watch_by_its_real_app_id(tmp_path):
+    from bau import tablet as T
+    assert T.WATCH == "bau.watch" and T.APPS[T.WATCH] == "BAU Watch"
+    gradle = Path(__file__).resolve().parents[1] / "android" / "app" / "build.gradle.kts"
+    assert f'applicationId = "{T.WATCH}"' in gradle.read_text()
+    tunnel = (Path(__file__).resolve().parents[1] / "android" / "tunnel" / "src" / "main" /
+              "java" / "bau" / "watch" / "Tunnel.java").read_text()
+    assert f"USB_PORT = {T.WATCH_PORT};" in tunnel   # the app and Jarvis agree on the port

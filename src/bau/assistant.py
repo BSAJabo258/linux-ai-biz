@@ -762,6 +762,11 @@ class Assistant:
                  "(BAU_HOME/tablet/backups). Only a debuggable test build allows it.",
                  _schema({"package": {"type": "string"}, "serial": {"type": "string"}},
                          ["package"]), self.t_tablet_backup_app, kind="act"),
+            Tool("tablet_link_watch", "Let BAU Watch on the plugged-in tablet reach Jarvis "
+                 "through the USB cable (no Wi-Fi needed). Jarvis also does this by himself "
+                 "every 20 seconds while he runs.",
+                 _schema({"serial": {"type": "string"}}, []), self.t_tablet_link_watch,
+                 kind="act"),
             Tool("tablet_install_apk", "Put an APK install for the tablet on the owner's "
                  "screen (APKs in ~/apks or BAU_HOME/tablet/apks only). The owner reads the "
                  "file and its SHA-256 and confirms; you cannot install by yourself.",
@@ -1975,6 +1980,9 @@ class Assistant:
 
     def t_tablet_backup_app(self, package: str, serial: str = "") -> dict[str, Any]:
         return self._tablet("backup_app", package=package, serial=serial)
+
+    def t_tablet_link_watch(self, serial: str = "") -> dict[str, Any]:
+        return self._tablet("link_watch", serial=serial)
 
     def _tablet_card(self, apk: str, serial: str = "") -> dict[str, Any]:
         from .tablet import Tablet
