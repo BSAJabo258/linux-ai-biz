@@ -489,3 +489,15 @@ def test_a_card_with_choices_cannot_be_answered_by_voice(server):
     code, out = call(url, "/api/confirm", {"id": pid, "approve": True, "via": "voice"})
     assert code == 200 and out["retry"] and pid in a.pending
     assert not client.http.json_of("/video/init/")                    # nothing posted
+
+
+def test_plan_mission_offers_only_real_mission_types(tmp_path):
+    """The owner, 2026-12-20: "unknown mission type; known: [...]" after the model made one up.
+    The tool's schema lists the catalogue's own types, and a made-up one is still refused."""
+    from bau.jarvis import mission_types
+    a = make(tmp_path)
+    t = a.tools["plan_mission"]
+    schema = t.schema
+    assert schema["properties"]["mission_type"]["enum"] == sorted(mission_types(tmp_path))
+    assert "research" in schema["properties"]["mission_type"]["enum"]
+    assert "unknown mission type" in a.t_plan_mission("market_scan", "look around")["error"]
