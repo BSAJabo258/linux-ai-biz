@@ -62,6 +62,10 @@ def no_real_platform_keys(tmp_path, monkeypatch):
     from bau import fanvue, tiktok
     for mod in (fanvue, tiktok):
         monkeypatch.setattr(mod.app_credentials, "__defaults__", (tmp_path / "no-platforms.env",))
+    # Nor /etc/bau/models.env: `bau` commands load it into os.environ, and once the owner's
+    # laptop held a Groq key the api_keys card leaked into a later test (2026-12-20).
+    from bau import assistant
+    monkeypatch.setattr(assistant.load_env_file, "__defaults__", (tmp_path / "no-models.env",))
 
 
 @pytest.fixture(autouse=True)

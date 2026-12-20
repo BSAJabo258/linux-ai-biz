@@ -3,8 +3,9 @@
 The owner's choice (2026-11-01, "fully automatic"): once a night the desktop installs the
 newest BAU that passed every check, by itself, and puts the previous one back by itself if
 Jarvis's side fails. This replaces "a person promotes each update" for BAU's own code only;
-models, keys and approvals are untouched. Off until the owner turns it on (`sudo bau update
-auto`), never a default.
+keys and approvals are untouched. Models and agents shipped with a new build are added to
+the registry REGISTERED (`_add_new_records`), for the owner to bench and approve. Off until
+the owner turns it on (`sudo bau update auto`), never a default.
 
 Where updates come from: CI (.github/workflows/update-wheel.yml) builds the wheel only after
 the ci workflow passed on a push to main, and puts it with bau-update.json (commit, wheel,
@@ -198,6 +199,15 @@ def _healthy(runner: Callable[[list[str]], int], ui_check: Callable[[], bool],
     return None
 
 
+def _add_new_records(runner: Callable[[list[str]], int]) -> str:
+    """Records the new build ships that the registry lacks (bau init only did this before,
+    so Groq never appeared after the 2026-12-20 update). As the bau account, which owns the
+    registry; never approves; a failure is said, not a reason to go back."""
+    ok = runner(["runuser", "-u", RUN_AS, "--", str(VENV / "bin" / "python"), "-I", "-c",
+                 "from bau.runtime import seed_registry; seed_registry(unapproved=True)"]) == 0
+    return "added" if ok else "not added: run bau init"
+
+
 def run(opener: Any = None, runner: Callable[[list[str]], int] | None = None,
         state_dir: Path = STATE, conf: Path = CONF, first_dir: Path = FIRST,
         audit: Callable[[tuple[str, dict[str, Any]]], None] | None = None,
@@ -265,6 +275,7 @@ def run(opener: Any = None, runner: Callable[[list[str]], int] | None = None,
         (state_dir / "state.json").write_text(json.dumps({"commit": m["commit"],
                                                           "wheel": m["wheel"]}))
         (state_dir / "state.json").chmod(0o644)             # bau update status, as the owner
+        rec["new_records"] = _add_new_records(runner)
         return done("update.installed", {"result": "installed", **rec})
     back = _pip(runner, previous) and _healthy(runner, ui_check, sleep, ui_was_up) is None
     shutil.rmtree(incoming, ignore_errors=True)
