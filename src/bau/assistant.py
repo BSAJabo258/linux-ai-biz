@@ -1184,7 +1184,7 @@ class Assistant:
         """Use another approved model for this conversation. The owner may switch now; a
         model's tool request waits until the owner's next message, because the old and new
         model use different message formats mid-turn."""
-        from .automaton import free_only
+        from .automaton import costs_nothing, free_only
         from .registry import CapabilityRegistry
         from .runtime import provider_for
         row = self._model_row(model)
@@ -1194,8 +1194,8 @@ class Assistant:
             return {"model": model, "changed": False}
         rec = CapabilityRegistry(self.home / "registry" / "capabilities.yaml").data[
             "model"][model]
-        if free_only(self.home) and rec.get("deployment") != "local":
-            raise PermissionError(f"{model} runs off this computer and free-only is on")
+        if free_only(self.home) and rec.get("deployment") != "local" and not costs_nothing(rec):
+            raise PermissionError(f"{model} costs money and free-only is on")
         provider, rec = provider_for(model, self.home)
         self.provider = provider
         self.model = {**rec, "id": model}
@@ -1208,15 +1208,15 @@ class Assistant:
                 "fallbacks": list(self.model.get("fallbacks") or [])}
 
     def _ask_model(self, model: str, question: str) -> dict[str, Any]:
-        from .automaton import free_only
+        from .automaton import costs_nothing, free_only
         from .runtime import provider_for
         from .usage import Metered, Usage
         row = self._model_row(model)
         if not row["usable"]:
             raise ValueError(f"{model} cannot be used: {row['why']}")
-        if free_only(self.home) and row["where"] != "local":
-            raise PermissionError(f"{model} runs off this computer and free-only is on")
         provider, rec = provider_for(model, self.home)
+        if free_only(self.home) and row["where"] != "local" and not costs_nothing(rec):
+            raise PermissionError(f"{model} costs money and free-only is on")
         metered = Metered(provider, Usage(self.home, self.audit),
                           lambda name: rec if name == model else self._price(name),
                           model, f"jarvis:model:{model}")
@@ -2878,8 +2878,8 @@ def pick_model(home: Path | None = None) -> tuple[Provider | None, dict[str, Any
     hosted: list[tuple[Provider, dict[str, Any], str]] = []
     local: tuple[Provider, dict[str, Any], str] | None = None
     first: tuple[Provider, dict[str, Any], str] | None = None
-    from .automaton import free_only
-    free = free_only(home)                   # the $0 automaton: only this computer's models
+    from .automaton import costs_nothing, free_only
+    free = free_only(home)                   # the $0 automaton: only what costs nothing
     for mid in dict.fromkeys(m for m in order if m):
         try:
             provider, rec = provider_for(mid, home)
@@ -2887,7 +2887,7 @@ def pick_model(home: Path | None = None) -> tuple[Provider | None, dict[str, Any
             continue
         if rec.get("lane") == "content_only":
             continue                         # content-lane models never run Jarvis
-        if free and rec.get("deployment") != "local":
+        if free and rec.get("deployment") != "local" and not costs_nothing(rec):
             continue
         key = rec.get("api_key_env")
         if key and not os.environ.get(key):

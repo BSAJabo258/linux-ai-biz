@@ -78,8 +78,16 @@ CRITICAL_DAYS = 7
 
 
 def free_only(home: Path | None = None) -> bool:
-    """While it runs with no money left, nothing that costs money is used (no hosted models)."""
+    """While it runs with no money left, nothing that costs money is used: this computer's
+    models, and hosted models that cost nothing (`costs_nothing`)."""
     return running(home) and status(home)["money_left_usd"] <= 0
+
+
+def costs_nothing(rec: dict) -> bool:
+    """A model record priced at $0 in and out (Z.ai's Flash, Groq's free plan). The owner's
+    choice 2026-12-20: on $0 the automaton may still use these, so the backup brain works.
+    A record without prices counts as costing money."""
+    return (rec.get("cost_in_per_mtok") == 0 and rec.get("cost_out_per_mtok") == 0)
 
 
 def _human(by: str) -> None:

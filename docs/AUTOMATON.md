@@ -17,8 +17,9 @@ Every 30 minutes the autopilot:
 ## Its two lines
 
 - **Money:** it may spend what you give it from its start. With `--budget 0` (your choice)
-  it uses only this computer's own models and free tools; Claude and other paid models are
-  skipped while it runs. Any spending past the budget and it dies.
+  it uses only what costs nothing: this computer's own models, free tools, and online
+  models priced at $0 (Z.ai's Flash, Groq's free plan; your choice 2026-12-20, so the
+  backup brain keeps working). Claude and other paid models are skipped while it runs. Any spending past the budget and it dies.
 - **Time:** it must earn something every 30 days (`--days`). Each payment resets the clock.
   No income for 30 days and it dies. Income is the money actually kept, read from the
   ledger (`economics/revenue.jsonl`): the sale less Fanvue's cut and payment fees; a refund
@@ -32,7 +33,7 @@ fighting chance, the safe way.
 - **Earnings it may spend:** `--reinvest 50 --cap 20` lets it also spend half of what it
   has really earned, up to $20. Only money that is in the ledger counts.
 - **Survival tiers** (from its own numbers, like Conway's): **normal** (money left: paid
-  models may help), **low_compute** (no money left: this computer's models only),
+  models may help), **low_compute** (no money left: this computer's models and $0 online models only),
   **critical** (7 days or fewer left to earn), **dead**.
 - **Growing:** with `--grow-at 100`, once it has earned $100 a card asks you to raise its
   posts a day (then again at twice as much). Your Accept, never its own.
