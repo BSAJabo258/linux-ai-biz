@@ -147,8 +147,10 @@ Android version, or your server's network. You test those the first time you use
 
 ## Good to know
 
-- **Updates:** a new build of the app replaces the release. This build is signed with a
-  one-time build key, so to update, uninstall the old app first and pair again (step 3).
+- **Updates:** a new build of the app replaces the release. Since 2026-12-20 every build is
+  signed with one permanent key (kept in the repository's secrets, never in the code), so
+  each new version installs over the last and stays paired. The first build with that key
+  still needs the old app removed once (Jarvis can back up and restore its pairing).
 - **Another laptop, or a new install:** press **Pair again** in the app.
 - **Take a tablet's access away:** on the laptop, remove its line (it ends in
   `bau-watch-…`) from `~/.ssh/authorized_keys`. `sudo bau hq off` closes SSH for everyone.
