@@ -52,3 +52,14 @@
   kind: research
   every_hours: 24
   objective: "Find what checklists, templates and short guides for local service businesses sell for on public marketplaces: three examples, one line each, exactly: PRODUCT: title | https link | price | what it contains in one sentence."
+# More ways in (the owner, 2026-12-20: "more money makin activity"): freelance marketplaces
+# where buyers already look for these services, and a ready listing for each, written for
+# the owner to put up. Drafts and research only.
+- role: researcher
+  kind: research
+  every_hours: 24
+  objective: "Find freelance marketplaces where buyers already look for one of the four services (lead follow-up audits, receptionist knowledge packs, review replies, small-business research): three of them, one line each, exactly: MARKETPLACE: name | https link to its seller rules | its fee | what it says about AI-made work."
+- role: producer
+  kind: draft
+  every_hours: 24
+  objective: "Draft one freelance marketplace listing for one of the services, taking turns: a title under 80 characters, three packages (basic, standard, premium) each with what it delivers and a delivery time, the questions to ask the buyer, and a short description that says plainly the work is AI-assisted and checked by a person, with no invented reviews or results."

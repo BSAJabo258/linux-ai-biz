@@ -185,3 +185,14 @@ def test_the_easy_sales_jobs_are_drafts_and_research_only():
     assert report["role"] == "finance" and "price test" in report["objective"]
     assert "too few sales" in report["objective"]
     assert sum(d["role"] == "finance" for d in jobs) == D.MAX_OPEN
+
+
+def test_the_marketplace_jobs_find_buyers_and_draft_honest_listings():
+    # The owner, 2026-12-20: "more money makin activity". Where buyers already look, with
+    # each marketplace's own rules on AI-made work, and listings that say so plainly.
+    jobs = D.standing()
+    where = next(d for d in jobs if "MARKETPLACE:" in d["objective"])
+    assert where["role"] == "researcher" and "AI-made work" in where["objective"]
+    listing = next(d for d in jobs if "marketplace listing" in d["objective"])
+    assert listing["role"] == "producer" and listing["kind"] == "draft"
+    assert "AI-assisted" in listing["objective"] and "no invented reviews" in listing["objective"]
