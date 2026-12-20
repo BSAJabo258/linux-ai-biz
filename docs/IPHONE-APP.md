@@ -26,7 +26,9 @@ iPhone's browser.)
   header, over https.
 - **His brain, free:** Google's Gemini (free key, no card: aistudio.google.com/apikey) and
   Groq (free key, no card: console.groq.com/keys). Gemini answers first; when it is busy, Groq
-  does. A Z.ai or Claude key can be added too, but none is needed.
+  does. A Z.ai or Claude key can be added too, but none is needed. With a Z.ai key, Jarvis
+  uses GLM-4.7-Flash and, when Z.ai says it is overloaded, its older GLM-4.5-Flash (both free
+  on Z.ai's pricing page, read 2026-12-20).
 - **Notes on the phone:** "remember that…", "what did I say about…", "forget note 3". The notes
   stay in the app on this iPhone.
 - **Camera:** take one photo and ask about it. It is sent only when you press Send, and

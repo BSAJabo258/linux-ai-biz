@@ -174,6 +174,13 @@ public struct OpenAICompatModel: Model {
                           seesImages: true, http: http)
     }
 
+    /// Z.ai's older free model, the backup when GLM-4.7-Flash is overloaded (HTTP 429, the
+    /// owner's phone and tablet 2026-12-20). docs.z.ai/guides/overview/pricing, read
+    /// 2026-12-20: GLM-4.7-Flash and GLM-4.5-Flash both Free for input and output.
+    public static func zaiBackup(key: String, http: HTTP = URLSessionHTTP()) -> OpenAICompatModel {
+        OpenAICompatModel(name: "GLM 4.5 (Z.ai)", model: "glm-4.5-flash", key: key, http: http)
+    }
+
     /// Groq (free tier): fast text answers, a backup when Gemini is busy.
     public static func groq(key: String, model: String = "llama-3.3-70b-versatile",
                             http: HTTP = URLSessionHTTP()) -> OpenAICompatModel {

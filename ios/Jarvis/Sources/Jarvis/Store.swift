@@ -72,7 +72,7 @@ enum Keychain {
         var claude: [Model] = []
         if !geminiKey.isEmpty { free.append(OpenAICompatModel.gemini(key: geminiKey, model: geminiModel)) }
         if !groqKey.isEmpty { free.append(OpenAICompatModel.groq(key: groqKey, model: groqModel)) }
-        if !zaiKey.isEmpty { glm.append(OpenAICompatModel(key: zaiKey)) }
+        if !zaiKey.isEmpty { glm += [OpenAICompatModel(key: zaiKey), OpenAICompatModel.zaiBackup(key: zaiKey)] }
         if !claudeKey.isEmpty { claude.append(ClaudeModel(key: claudeKey)) }
         jarvis.model = Fallback(claudeFirst ? claude + free + glm : free + glm + claude)
         jarvis.callMe = callMe
