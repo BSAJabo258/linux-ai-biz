@@ -103,6 +103,8 @@ sudo bash /opt/bau-payload/install.sh
 - It never updates the live stick. The stick is rebuilt instead (docs/BUILD-ISO.md).
 - It never installs a version that failed a check on GitHub, and never a file whose
   fingerprint doesn't match.
-- It never changes your models, keys, approvals or settings. It only replaces BAU's program
-  in `/opt/bau/venv`.
+- It never changes your models, keys, approvals or settings. It replaces BAU's program
+  in `/opt/bau/venv`, and adds any new model or agent the new version ships to your list,
+  switched off (REGISTERED) until you bench and approve it. Nothing already on your list
+  changes.
 - It never runs unless you turned it on.

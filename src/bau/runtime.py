@@ -85,22 +85,27 @@ TOOL_SPECS: dict[str, ToolSpec] = {
 }
 
 
-def seed_registry(home: Path | None = None) -> None:
+def seed_registry(home: Path | None = None, unapproved: bool = False) -> list[str]:
     """Add shipped records the registry does not have yet. Records already there (and the
-    owner's approvals in them) are never changed."""
+    owner's approvals in them) are never changed. With `unapproved` (the nightly update), a
+    new record shipped APPROVED or ACTIVE comes in REGISTERED: approving stays the owner's.
+    Returns the keys added."""
     reg = CapabilityRegistry((home or bau_home()) / "registry" / "capabilities.yaml")
     seed = yaml.safe_load((shipped_data() / "registry_defaults.yaml").read_text())
     from .registry import REQUIRED
-    added = False
+    added = []
     for kind, recs in seed.items():
         for rec in recs.values():
             key = rec[REQUIRED[kind][0]]
             if key not in reg.data[kind]:
+                if unapproved and rec.get("status") in ("APPROVED", "ACTIVE"):
+                    rec = {**rec, "status": "REGISTERED"}
                 reg.data[kind][key] = rec
-                added = True
+                added.append(key)
     if added or not reg.path.exists():
         reg.path.parent.mkdir(parents=True, exist_ok=True)
         reg.path.write_text(yaml.safe_dump(reg.data, sort_keys=True))
+    return added
 
 
 def build_gateway(home: Path | None = None, trust=None) -> Gateway:
