@@ -82,6 +82,7 @@ They only read and draft: no agent posts, sends, pays or signs anything.
 | Finished, but its result failed the check (it waits for your review) | −12 |
 | A job stalled (paused, waiting) | −12 |
 | A job failed or was cancelled | −25 (a failed shift −20) |
+| It failed because of something outside the worker (no network, a name lookup or TLS that failed, Z.ai busy, waiting for the network) | nothing: retried later, no strike |
 | A day without work | −4, never below 25 (waiting never kills) |
 
 Moods: thriving (80+), steady (50+), strained (25+), critical (below 25). A critical worker gets
@@ -173,7 +174,8 @@ A **strike** is a task the worker ran and failed by itself, or whose result fail
 
 No strike when the failure came from outside the worker: no network, a service or model not
 answering, HOLD, a budget or rate limit. Its automatic retry of the same task adds no strike
-either. Health (above) still moves as before; the strikes come on top.
+either, and since 2026-12-20 it costs no health either (ten producers had died of Z.ai's busy
+answers and network drops).
 
 Each worker's card shows its record, worked out from checked results only, so nothing an agent
 says about itself moves it: **xp** (10 per delivered and checked task), **reliability** (its
