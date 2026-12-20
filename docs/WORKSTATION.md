@@ -65,6 +65,8 @@ How it runs, with nothing new to switch on:
    asks again.
 2. Each morning the autopilot puts each approved agent's task in its inbox; the
    productivity manager checks it (internal work only); a shift runs whenever work waits.
+   A task that failed because of something outside the agent (Z.ai busy, the network
+   down) comes back after an hour instead of waiting for the next day.
 3. The agent walks to its room in the world and works there; every tool goes through the
    gateway; its result goes through the same fact check as a mission.
 4. **Work delivered** pops up with the report: checked (every fact backed by its tools) or

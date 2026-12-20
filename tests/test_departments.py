@@ -74,6 +74,25 @@ def test_standing_work_only_for_approved_agents_each_on_its_own_clock(tmp_path):
     assert {t["objective"] for t in D.due(tmp_path, now=much_later)} <= set(jobs)
 
 
+def test_a_job_an_outside_failure_stopped_comes_back_within_the_hour(tmp_path):
+    """The owner, 2026-12-20: a day of Z.ai outages left every worker idle until the next day.
+    A standing job that failed because Z.ai was busy is given out again after an hour; one the
+    worker failed by herself keeps its usual clock."""
+    AF.approve("finance", "human:owner", tmp_path)
+    made = D.due(tmp_path)
+    st = W._load(tmp_path)
+    busy = "RuntimeError: ProviderError: https://api.z.ai/api/paas/v4 is busy (HTTP 429)"
+    for t in st["tasks"]:
+        t.update(status="failed", result=busy)
+    st["tasks"][1].update(result="the answer cites no source")        # her own mistake
+    W._save(tmp_path, st)
+    soon = dt.datetime.now(dt.UTC) + dt.timedelta(minutes=30)
+    assert D.due(tmp_path, now=soon) == []                           # not in a loop
+    hour = dt.datetime.now(dt.UTC) + dt.timedelta(minutes=70)
+    again = D.due(tmp_path, now=hour)
+    assert [t["objective"] for t in again] == [made[0]["objective"]]
+
+
 def test_no_new_standing_work_while_the_owner_has_her_card(tmp_path):
     AF.approve("finance", "human:owner", tmp_path)
     D.due(tmp_path)
