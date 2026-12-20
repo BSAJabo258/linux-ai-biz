@@ -11,6 +11,7 @@ hotspot.
   (top right) goes back to the full Jarvis page. Cards that wait for you still pop up over it.
 - Two fingers on the Floor zoom in where they are; one finger drags; a double tap resets.
 - Tap a character, then **Follow NAME** to keep the camera on her as she works; **See it all** goes back to the whole office.
+- The floor fills the screen edge to edge; turn the phone sideways for the biggest view. Tapping a character (or **Panels**) slides her panel in over the floor; **Close** puts it away.
 - Coming back to it after the phone slept fetches the world again at once.
 - Turn the phone sideways for the HQ picture: it is wide.
 
