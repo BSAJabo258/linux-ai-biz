@@ -170,3 +170,29 @@ def test_it_counts_the_money_fanvue_really_paid(home):  # noqa: F811
     assert s["last_income_at"] == day(5).isoformat(timespec="seconds")
     assert not M.check(home, day(34)).get("dead")                # 30 days after day 5 ...
     assert M.check(home, day(35))["dead"]["why"] == "no income in 30 days"   # ... not day 6
+
+
+# The owner's choice (2026-12-20): on $0 the automaton may still use hosted models priced at
+# $0 (Z.ai Flash, then Groq), the local model last; anything that costs money stays out.
+def test_a_zero_budget_still_uses_hosted_models_that_cost_nothing(home, monkeypatch):  # noqa: F811
+    from bau import assistant
+
+    class Hosted:
+        waits = 1
+        timeout = 1
+
+    price = {"glm-4.7-flash-zai": 0, "claude-opus-5-5": 15}
+
+    def provider_for(mid, h):
+        if mid == "qwen3.5-9b":
+            return object(), {"deployment": "local", "api_key_env": None}
+        if mid in price:
+            return Hosted(), {"deployment": "cloud", "api_key_env": None,
+                              "cost_in_per_mtok": price[mid], "cost_out_per_mtok": price[mid]}
+        raise KeyError(mid)
+    monkeypatch.setattr("bau.runtime.provider_for", provider_for)
+    M.start(home, "human:owner", "subscribers", 1)
+    assert M.free_only(home)
+    _, rec = assistant.pick_model(home)
+    assert rec["id"] == "glm-4.7-flash-zai" and rec["fallbacks"] == ["qwen3.5-9b"]
+    assert not M.costs_nothing({"cost_in_per_mtok": 0})          # no full price: it costs
