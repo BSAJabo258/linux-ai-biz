@@ -80,6 +80,18 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(busy.sent.count, 1)
     }
 
+    func testABusyGLM47HandsTheTurnToTheFreeGLM45() async throws {
+        let busy = FakeHTTP([(429, "overloaded")])
+        let ok = FakeHTTP([(200, glmText)])
+        let f = Fallback([OpenAICompatModel(key: "z", http: busy),
+                          OpenAICompatModel.zaiBackup(key: "z", http: ok)])
+        let r = try await f.reply(system: "S", messages: [Message(role: .user, text: "hi")],
+                                  tools: [])
+        XCTAssertEqual(r.model, "GLM 4.5 (Z.ai)")
+        let b = try JSONSerialization.jsonObject(with: ok.sent[0].httpBody!) as! [String: Any]
+        XCTAssertEqual(b["model"] as? String, "glm-4.5-flash")
+    }
+
     func testAPhotoGoesOnlyToAModelThatSees() async throws {
         let glm = FakeHTTP([(200, glmText)])
         let f = Fallback([OpenAICompatModel(key: "a", http: glm)])
