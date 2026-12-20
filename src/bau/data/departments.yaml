@@ -7,7 +7,7 @@
 - role: finance
   kind: review
   every_hours: 24
-  objective: Write today's earnings report from the ledger and the Fanvue records.
+  objective: Write today's earnings report from the ledger and the Fanvue records, and suggest one price test for the subscription or an unlock with the numbers that support it, or say plainly that there are too few sales to tell.
 - role: marketer
   kind: research
   every_hours: 24
@@ -40,3 +40,26 @@
   kind: draft
   every_hours: 8
   objective: Draft one short offer page for one of the services (Lead Recovery Audit, Receptionist Knowledge Pack, Reputation Report and Response Drafts, Business Intelligence QuickStart), taking turns, and one outreach message the owner could use, in plain words with no invented results or testimonials.
+# Easy first sales (the owner, 2026-12-20: "give jarvis other easy money makin tasks"). Still
+# drafts and research only: small digital products the owner can list and what they fetch
+# elsewhere. The price test rides on the daily earnings report (Fanvue work stays in the
+# first four jobs, and finance already holds two standing jobs).
+- role: producer
+  kind: draft
+  every_hours: 24
+  objective: "Draft one small digital product the owner could list for sale: a checklist, template or short guide for local service businesses, built on what the four services know (answering inquiries, a receptionist knowledge pack, replying to reviews, a business quickstart). Give its title, a one-paragraph description, a suggested price and the full contents, in plain words with no invented results."
+- role: researcher
+  kind: research
+  every_hours: 24
+  objective: "Find what checklists, templates and short guides for local service businesses sell for on public marketplaces: three examples, one line each, exactly: PRODUCT: title | https link | price | what it contains in one sentence."
+# More ways in (the owner, 2026-12-20: "more money makin activity"): freelance marketplaces
+# where buyers already look for these services, and a ready listing for each, written for
+# the owner to put up. Drafts and research only.
+- role: researcher
+  kind: research
+  every_hours: 24
+  objective: "Find freelance marketplaces where buyers already look for one of the four services (lead follow-up audits, receptionist knowledge packs, review replies, small-business research): three of them, one line each, exactly: MARKETPLACE: name | https link to its seller rules | its fee | what it says about AI-made work."
+- role: producer
+  kind: draft
+  every_hours: 24
+  objective: "Draft one freelance marketplace listing for one of the services, taking turns: a title under 80 characters, three packages (basic, standard, premium) each with what it delivers and a delivery time, the questions to ask the buyer, and a short description that says plainly the work is AI-assisted and checked by a person, with no invented reviews or results."

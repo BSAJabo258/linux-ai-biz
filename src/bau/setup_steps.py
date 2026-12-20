@@ -152,6 +152,9 @@ def pictures_installed(root: Path = Path("/")) -> bool:
             .is_file())
 
 
+CPU_PICTURES_MIN_RAM = 15 * 1024**3   # a "16 GB" laptop reports a little under 16 GiB
+
+
 def _probe(what: str) -> object:
     """Facts about this computer, read-only."""
     if what == "nvidia":
@@ -166,6 +169,10 @@ def _probe(what: str) -> object:
         return _answers("http://127.0.0.1:8188/system_stats")
     if what == "pictures_installed":
         return pictures_installed()
+    if what == "small_memory":
+        from .machine import _memory
+        total = _memory(Path("/"))["total"]
+        return total is not None and total < CPU_PICTURES_MIN_RAM
     if what == "pictures_cpu":
         from .media import sdcpp
         return sdcpp.ready()
@@ -299,7 +306,12 @@ def _done(step: str, home: Path, probe: Probe) -> bool | None:
     if step == "pictures":
         return None if not (probe("nvidia") and probe("driver")) else bool(probe("pictures"))
     if step == "pictures_cpu":            # no NVIDIA card: the processor engine (sdcpp.py)
-        return None if probe("nvidia") or probe("pictures") else bool(probe("pictures_cpu"))
+        # Not offered under 16 GB: on the owner's 8 GB laptop its build and model conversion
+        # froze the computer (7 tries left in /var/tmp, 2026-12-19); pictures go to the
+        # rented graphics card instead (picstation, docs/PICTURES.md).
+        if probe("nvidia") or probe("pictures") or probe("small_memory"):
+            return None
+        return bool(probe("pictures_cpu"))
     if step == "pictures_start":          # installed, but not answering (money.py's link)
         if not (probe("nvidia") and probe("driver")) or not probe("pictures_installed"):
             return None

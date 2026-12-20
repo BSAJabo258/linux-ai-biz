@@ -169,3 +169,30 @@ def test_the_extra_standing_jobs_work_toward_the_first_sale():
     from bau import services
     assert all(k in prospects for k in ("lead_recovery", "receptionist", "reputation"))
     assert {"lead_recovery", "receptionist", "reputation"} <= set(services.OFFERS)
+
+
+def test_the_easy_sales_jobs_are_drafts_and_research_only():
+    # The owner, 2026-12-20: "give jarvis other easy money makin tasks". Small digital
+    # products drafted for the owner to list, their going prices with a link each, and a
+    # price test inside the daily earnings report; nothing goes out by itself.
+    jobs = D.standing()
+    product = next(d for d in jobs if "digital product" in d["objective"])
+    assert product["role"] == "producer" and product["kind"] == "draft"
+    assert "no invented results" in product["objective"]
+    prices = next(d for d in jobs if "PRODUCT:" in d["objective"])
+    assert prices["role"] == "researcher" and "https link" in prices["objective"]
+    report = jobs[0]
+    assert report["role"] == "finance" and "price test" in report["objective"]
+    assert "too few sales" in report["objective"]
+    assert sum(d["role"] == "finance" for d in jobs) == D.MAX_OPEN
+
+
+def test_the_marketplace_jobs_find_buyers_and_draft_honest_listings():
+    # The owner, 2026-12-20: "more money makin activity". Where buyers already look, with
+    # each marketplace's own rules on AI-made work, and listings that say so plainly.
+    jobs = D.standing()
+    where = next(d for d in jobs if "MARKETPLACE:" in d["objective"])
+    assert where["role"] == "researcher" and "AI-made work" in where["objective"]
+    listing = next(d for d in jobs if "marketplace listing" in d["objective"])
+    assert listing["role"] == "producer" and listing["kind"] == "draft"
+    assert "AI-assisted" in listing["objective"] and "no invented reviews" in listing["objective"]

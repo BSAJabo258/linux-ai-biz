@@ -936,7 +936,10 @@ def cmd_services(a):
         if a.sv_cmd == "offer":
             who = _human()
             out = SV.set_price(home, a.offer, a.price, who)
-            AuditLog().append("services.price", who, out)
+            # The offer's key and price only: the audit chain refuses any field called
+            # "name", even an offer's (the owner hit it 2026-12-20; the price was saved).
+            AuditLog().append("services.price", who,
+                              {"offer": out["offer"], "price_usd": out["price_usd"]})
             _out(out)
         elif a.sv_cmd == "order":
             who = _human()

@@ -54,6 +54,13 @@ if [[ -d /run/live/medium ]]; then
   say "This is the live stick: an install here is gone at restart. Install BAU to a disk first."
   exit 1
 fi
+# Under 16 GB the build and the 6.9 GB model's conversion froze the owner's 8 GB laptop
+# (2026-12-19, seven tries); a "16 GB" machine reports a little under 15 GiB free of the kernel.
+if (( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) < 15 * 1024 * 1024 )); then
+  say "This computer has under 16 GB of memory: building and converting here freezes it."
+  say "Draw pictures on a rented graphics card instead (docs/PICTURES.md, \"A rented graphics card\")."
+  exit 1
+fi
 if (( $(df --output=avail -k / | tail -1) < 20 * 1024 * 1024 )); then
   say "Needs 20 GB free on / (the model is converted there once)."; exit 1
 fi
