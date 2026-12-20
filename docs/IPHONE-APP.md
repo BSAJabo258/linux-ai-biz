@@ -9,6 +9,10 @@ iPhone's browser.)
 - **Talk:** type, or hold the microphone and speak. Your words are turned into text on the
   phone when the phone can, then Jarvis answers in his own voice, out loud (you can switch
   that off).
+  The first time, pressing the mic only asks iOS for the Microphone and Speech Recognition;
+  allow both, then hold the mic again and talk. When you let go, Jarvis waits up to two
+  seconds for your last words before sending. The laptop's Jarvis page inside My laptop may
+  use the microphone too (only that page, never the camera).
 - **His core:** at the top of Talk, a living core shows what is really happening, nothing
   invented. It slowly orbits when idle. It turns violet and spins fast while his brain
   writes an answer. A department lights up and wires into the core while a tool runs:

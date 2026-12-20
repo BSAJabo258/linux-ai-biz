@@ -18,6 +18,10 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -198,6 +202,48 @@ public class MainActivity extends Activity {
         return pub;
     }
 
+    // ------------------------------------------------------------------ the microphone
+
+    // Found 2026-12-20: hold-to-talk on Jarvis's page never worked in the app (the tablet's
+    // own keyboard mic did), because WebView refuses getUserMedia unless the app holds
+    // RECORD_AUDIO and grants the page's request. Only the tunnel's own page, only the
+    // microphone (never the camera), and only after the owner allows it in Android's dialog.
+    private static final int MIC = 7;
+    private PermissionRequest micAsk;
+
+    static boolean onlyMic(String[] resources) {
+        if (resources == null || resources.length == 0) return false;
+        for (String r : resources) {
+            if (!PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) return false;
+        }
+        return true;
+    }
+
+    private void askMic(PermissionRequest r) {
+        if (!local(r.getOrigin()) || !onlyMic(r.getResources())) { r.deny(); return; }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED) {
+            r.grant(r.getResources());
+            return;
+        }
+        if (micAsk != null) micAsk.deny();
+        micAsk = r;
+        requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, MIC);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        if (code != MIC || micAsk == null) return;
+        PermissionRequest r = micAsk;
+        micAsk = null;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+            r.grant(r.getResources());
+        } else {
+            r.deny();
+        }
+    }
+
     // ------------------------------------------------------------------ watching
 
     private void showWatch() {
@@ -216,6 +262,10 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 return !local(r.getUrl());      // only the tunnel's own end, never the web
             }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(PermissionRequest r) { askMic(r); }
         });
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
 
