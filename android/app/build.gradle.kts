@@ -16,6 +16,22 @@ android {
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    // One permanent key (the owner, 2026-12-20): each CI build used to sign with a new
+    // throwaway debug key, so the tablet refused every update ("signatures do not match")
+    // until the app was removed and paired again. CI hands the key over from the
+    // repository's secrets; without it (a local build) the usual debug key signs.
+    val keystore = System.getenv("BAU_WATCH_KEYSTORE")
+    if (keystore != null && file(keystore).exists()) {
+        signingConfigs {
+            getByName("debug") {
+                storeFile = file(keystore)
+                storeType = "pkcs12"
+                storePassword = System.getenv("BAU_WATCH_KEY_PASSWORD")
+                keyAlias = "bauwatch"
+                keyPassword = System.getenv("BAU_WATCH_KEY_PASSWORD")
+            }
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

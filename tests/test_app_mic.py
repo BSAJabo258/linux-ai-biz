@@ -52,3 +52,23 @@ def test_the_iphone_app_waits_for_the_final_words_and_asks_before_listening():
     laptop = (IOS / "LaptopView.swift").read_text()
     assert 'let own = origin.protocol == "https" && origin.host == laptop.host' in laptop
     assert "decisionHandler(own && type == .microphone ? .grant : .deny)" in laptop
+
+
+def test_every_tablet_release_is_signed_with_the_one_permanent_key():
+    """Each CI build signed with a new throwaway debug key, so the tablet refused every update
+    ("signatures do not match") until the app was removed (the owner, 2026-12-20)."""
+    wf = (ROOT / ".github" / "workflows" / "android.yml").read_text()
+    build = wf.split("- name: build the app", 1)[1].split("- uses: actions/upload-artifact", 1)[0]
+    assert "KEYSTORE_B64: ${{ secrets.BAU_WATCH_KEYSTORE_B64 }}" in build
+    assert 'export BAU_WATCH_KEYSTORE="$RUNNER_TEMP/bau-watch.p12"' in build
+    # a release to main without the key fails rather than shipping one that will not install
+    assert 'elif [ "${GITHUB_EVENT_NAME}" = push ] && [ "${GITHUB_REF}" = refs/heads/main ]; then' \
+        in build and "exit 1" in build
+    assert build.index("gradle -p android :app:assembleDebug") < build.index("apksigner")
+    assert 'grep -qi "certificate SHA-256 digest: ${WATCH_CERT_SHA256}"' in build
+    assert 'rm -f "$RUNNER_TEMP/bau-watch.p12"' in build
+    gradle = (ROOT / "android" / "app" / "build.gradle.kts").read_text()
+    assert 'val keystore = System.getenv("BAU_WATCH_KEYSTORE")' in gradle
+    assert 'storePassword = System.getenv("BAU_WATCH_KEY_PASSWORD")' in gradle
+    # the key itself never lives in the repository
+    assert not list(ROOT.glob("**/*.p12")) and not list(ROOT.glob("**/*.jks"))

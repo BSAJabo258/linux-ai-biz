@@ -40,9 +40,30 @@ jobs:
       - name: the tunnel's tests
         run: gradle -p android :tunnel:test -PtunnelOnly --no-daemon
       - name: build the app
+        env:
+          KEYSTORE_B64: ${{ secrets.BAU_WATCH_KEYSTORE_B64 }}
+          BAU_WATCH_KEY_PASSWORD: ${{ secrets.BAU_WATCH_KEY_PASSWORD }}
+          WATCH_CERT_SHA256: "24eaf687f1acff700d6f652a5debac24c6fab6b5aeb69c833a2554209872db25"
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          # the permanent key (docs/TABLET.md): the tablet installs each update over the last
+          if [ -n "$KEYSTORE_B64" ]; then
+            umask 077
+            printf %s "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/bau-watch.p12"
+            export BAU_WATCH_KEYSTORE="$RUNNER_TEMP/bau-watch.p12"
+          elif [ "${GITHUB_EVENT_NAME}" = push ] && [ "${GITHUB_REF}" = refs/heads/main ]; then
+            echo "::error::secret BAU_WATCH_KEYSTORE_B64 missing: a release would not install over the last"
+            exit 1
+          fi
           gradle -p android :app:assembleDebug --no-daemon
+          rm -f "$RUNNER_TEMP/bau-watch.p12"
+          # proof it carries the permanent key: its certificate's SHA-256 (public, not a secret)
+          if [ -n "$KEYSTORE_B64" ]; then
+            signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+            "$signer" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk \
+              | grep -qi "certificate SHA-256 digest: ${WATCH_CERT_SHA256}" \
+              || { echo "::error::the APK is not signed with the permanent key"; exit 1; }
+          fi
           mkdir -p dist
           cp android/app/build/outputs/apk/debug/app-debug.apk dist/bau-watch.apk
           (cd dist && sha256sum bau-watch.apk > bau-watch.apk.sha256 && cat bau-watch.apk.sha256)
