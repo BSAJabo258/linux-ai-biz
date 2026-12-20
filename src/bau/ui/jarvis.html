@@ -304,7 +304,7 @@ body.game #worldbox.overlay{inset:0}body.game #confirm{bottom:max(16px,env(safe-
 #w-tabs button[aria-pressed="true"]{background:var(--cyan);color:var(--solid)}
 #w-inbox-n:not(:empty){display:inline-block;min-width:18px;margin-left:4px;padding:0 5px;border-radius:9px;background:var(--amber);color:var(--solid);font-weight:700}
 #mcbox.overlay{z-index:16}
-#w-floor{touch-action:none}
+#w-floor{touch-action:none}#w-cam{display:inline-flex;gap:6px;margin-left:8px}#w-cam button{font-size:12px;padding:4px 10px}
 /* A phone: the tabs stay one row you swipe, so the floor keeps the screen. */
 @media (max-width:720px),(max-height:500px){#w-tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
   #w-tabs>*{flex:none}#w-tabs .w-gap{display:none}}
@@ -628,7 +628,7 @@ code.cmd{display:block;background:var(--field);border:1px solid var(--line);padd
       <text x="26" y="58" text-anchor="middle" font-size="10" font-weight="800" fill="#ffcf4d" font-family="URW Gothic,sans-serif">BSA</text></svg>
     <div class="hq-bar">BAUBSA JARVIS • AUTOMATION • PRODUCTIVITY • INNOVATION</div>
   </div></div>
-  <div id="w-floorview" hidden><div id="w-counts"></div><div id="w-help">Scroll to zoom · drag to move · double-click to see it all · click a character</div>
+  <div id="w-floorview" hidden><div id="w-counts"></div><div id="w-help">Scroll or pinch to zoom · drag to move · double-click to see it all · click a character <span id="w-cam"><button class="act" id="w-follow" hidden title="Keep the camera on her while she works and walks">Follow</button><button class="act" id="w-all" hidden title="Back to the whole headquarters">See it all</button></span></div>
   <div id="w-wrap"><canvas id="w-floor" width="1800" height="1120" aria-label="The floor: each character is one of your agents"></canvas>
   <div id="w-side"><section class="w-panel"><h3>Agents</h3><div id="w-list" aria-label="Agents"></div></section>
   <section class="w-panel"><h3>Current tasks</h3><div id="w-tasks"></div></section>
@@ -3486,6 +3486,18 @@ const SPOTS = { work: [[0.7, 1.6], [3.4, 1.6], [1.2, 2.9], [2.9, 2.9]],
   other: [[0.9, 1.8], [2.3, 1.8], [3.4, 1.8], [0.9, 3.1], [2.3, 3.1], [3.4, 3.1]] };
 let OPS = null, worldTimer = null, worldAnim = 0, W_HITS = [], W_SEL = null, W_STATIC = null, W_STATIC_KEY = "";
 let W_SHEET = null, W_META = null, W_MOVE = {}, W_LAST = 0, W_VIEW = { z: 1, x: 0, y: 0 }, W_DRAG = null;
+// Follow (the owner's headquarters plan, 2026-12-20: "follow an individual worker during an
+// assignment, return to the overall office view"): the camera stays on one character, where
+// her real job puts her and while she walks there; a drag, a pinch, a scroll or See it all ends it.
+let W_FOLLOW = null;
+const W_FOLLOW_Z = 2.4;
+function wFollowView(v, fx, fy, cw, ch, k) {   // one step of the camera toward a point (k = 1: there)
+  const z = v.z + (Math.max(v.z, W_FOLLOW_Z) - v.z) * k, tx = cw / 2 - z * fx, ty = ch / 2 - z * fy;
+  return { z, x: v.x + (tx - v.x) * k, y: v.y + (ty - v.y) * k }; }
+function wCamButtons() { const f = $("w-follow"); f.hidden = !W_SEL; if (W_SEL) {
+    const on = !!W_FOLLOW && W_FOLLOW === W_SEL.name; f.textContent = on ? "Following " + W_SEL.name : "Follow " + W_SEL.name; f.setAttribute("aria-pressed", String(on)); }
+  $("w-all").hidden = !W_FOLLOW && W_VIEW.z === 1; }
+function wStopFollow() { if (W_FOLLOW) { W_FOLLOW = null; wCamButtons(); } }
 const iso = (x, y, z = 0) => [OX + (x - y) * TW / 2, OY + (x + y) * TH / 2 - z];
 function poly(x, pts, fill, stroke, lw) { x.beginPath(); pts.forEach(([a, b], i) => x[i ? "lineTo" : "moveTo"](a, b)); x.closePath();
   if (fill) { x.fillStyle = fill; x.fill(); } if (stroke) { x.strokeStyle = stroke; x.lineWidth = lw || 1; x.stroke(); } }
@@ -3777,6 +3789,9 @@ function drawWorld(t) {
   const ink = getComputedStyle(document.documentElement).getPropertyValue("--ink").trim() || "#cfefff", light = document.documentElement.dataset.theme === "light";
   wStaticNow();
   x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = light ? "#dbe7ef" : "#02060b"; x.fillRect(0, 0, c.width, c.height);
+  if (W_FOLLOW) { const m = W_MOVE[W_FOLLOW];
+    if (!m || !OPS.agents.some(a => a.name === W_FOLLOW)) wStopFollow();    // retired or gone: back to free camera
+    else { const [fx, fy] = iso(m.x, m.y, 60); W_VIEW = wFollowView(W_VIEW, fx, fy, c.width, c.height, REDUCED ? 1 : 0.12); } }
   x.setTransform(W_VIEW.z, 0, 0, W_VIEW.z, W_VIEW.x, W_VIEW.y);              // your zoom and position
   x.drawImage(W_STATIC, 0, 0); wAmbient(x, t); wHQLive(x, t, light); if (!W_SHEET) return;
   const dt = Math.min(0.1, (t - (W_LAST || t)) / 1000); W_LAST = t;
@@ -4046,36 +4061,39 @@ function showMode(m) { W_MODE = m; $("hqview").hidden = m !== "hq"; $("w-floorvi
   if (m === "inbox") renderInbox(); if (m === "desk") renderDesk(); }
 function showFloor() { showMode("floor"); }
 function openRoom(id) { const c = $("w-floor"), [rx, ry, rw, rh] = W_ROOMS[id], [mx, my] = iso(rx + rw / 2, ry + rh / 2), z = id === "hq" ? 1.8 : 2.4;
-  W_VIEW = { z, x: c.width / 2 - z * mx, y: c.height / 2 - z * my }; showFloor(); }
+  W_FOLLOW = null; W_VIEW = { z, x: c.width / 2 - z * mx, y: c.height / 2 - z * my }; wCamButtons(); showFloor(); }
 $("w-to-hq").onclick = () => showMode("hq");
 $("w-to-inbox").onclick = () => showMode("inbox");
 $("w-to-desk").onclick = () => showMode("desk");
 $("w-to-mc").onclick = () => { overlay("mcbox", true); showMc("status"); };
 $("w-shift").onclick = () => runShift($("w-shift-said"));
-$("w-to-floor").onclick = () => { W_VIEW = { z: 1, x: 0, y: 0 }; showFloor(); };
+$("w-to-floor").onclick = () => { W_FOLLOW = null; W_VIEW = { z: 1, x: 0, y: 0 }; wCamButtons(); showFloor(); };
 showMode("hq");
 function wPoint(e) { const c = $("w-floor"), r = c.getBoundingClientRect();
   return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; }
-$("w-floor").addEventListener("wheel", (e) => { e.preventDefault(); const [mx, my] = wPoint(e), z0 = W_VIEW.z;   // zoom where you point
+$("w-floor").addEventListener("wheel", (e) => { e.preventDefault(); wStopFollow(); const [mx, my] = wPoint(e), z0 = W_VIEW.z;   // zoom where you point
   const z = Math.min(3.5, Math.max(1, z0 * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); W_VIEW.x = mx - (mx - W_VIEW.x) * z / z0; W_VIEW.y = my - (my - W_VIEW.y) * z / z0; W_VIEW.z = z;
-  if (z === 1) W_VIEW.x = W_VIEW.y = 0; if (REDUCED && OPS) drawWorld(0); }, { passive: false });
+  if (z === 1) W_VIEW.x = W_VIEW.y = 0; wCamButtons(); if (REDUCED && OPS) drawWorld(0); }, { passive: false });
 $("w-floor").onpointerdown = (e) => { W_DRAG = { p: wPoint(e), v: { ...W_VIEW }, moved: false }; };
 addEventListener("pointermove", (e) => { if (!W_DRAG || W_VIEW.z === 1) return; const [mx, my] = wPoint(e);
-  if (Math.hypot(mx - W_DRAG.p[0], my - W_DRAG.p[1]) > 6) W_DRAG.moved = true; W_VIEW.x = W_DRAG.v.x + mx - W_DRAG.p[0]; W_VIEW.y = W_DRAG.v.y + my - W_DRAG.p[1]; if (REDUCED && OPS) drawWorld(0); });
+  if (Math.hypot(mx - W_DRAG.p[0], my - W_DRAG.p[1]) > 6) { W_DRAG.moved = true; wStopFollow(); } W_VIEW.x = W_DRAG.v.x + mx - W_DRAG.p[0]; W_VIEW.y = W_DRAG.v.y + my - W_DRAG.p[1]; if (REDUCED && OPS) drawWorld(0); });
 addEventListener("pointerup", () => { setTimeout(() => { W_DRAG = null; }, 0); });
 // Two fingers on the floor zoom it where they are (the owner's iPhone, 2026-12-14); the
 // page itself does not zoom.
 let W_PINCH = null;
 function wMid(t) { return wPoint({ clientX: (t[0].clientX + t[1].clientX) / 2, clientY: (t[0].clientY + t[1].clientY) / 2 }); }
-$("w-floor").addEventListener("touchstart", (e) => { if (e.touches.length !== 2) return; e.preventDefault(); W_DRAG = null;
+$("w-floor").addEventListener("touchstart", (e) => { if (e.touches.length !== 2) return; e.preventDefault(); W_DRAG = null; wStopFollow();
   W_PINCH = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), v: { ...W_VIEW }, m: wMid(e.touches) }; }, { passive: false });
 $("w-floor").addEventListener("touchmove", (e) => { if (!W_PINCH || e.touches.length !== 2) return; e.preventDefault();
   const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), [mx, my] = W_PINCH.m, v = W_PINCH.v;
   const z = Math.min(3.5, Math.max(1, v.z * d / W_PINCH.d)); W_VIEW = { z, x: mx - (mx - v.x) * z / v.z, y: my - (my - v.y) * z / v.z };
   if (z === 1) W_VIEW.x = W_VIEW.y = 0; if (REDUCED && OPS) drawWorld(0); }, { passive: false });
-$("w-floor").addEventListener("touchend", () => { W_PINCH = null; });
-$("w-floor").ondblclick = () => { W_VIEW = { z: 1, x: 0, y: 0 }; if (REDUCED && OPS) drawWorld(0); };
-function loadList() { [...$("w-list").children].forEach(b => b.setAttribute("aria-pressed", String(!!W_SEL && b.dataset.name === W_SEL.name))); }
+$("w-floor").addEventListener("touchend", () => { W_PINCH = null; wCamButtons(); });
+function wSeeAll() { W_FOLLOW = null; W_VIEW = { z: 1, x: 0, y: 0 }; wCamButtons(); if (REDUCED && OPS) drawWorld(0); }
+$("w-floor").ondblclick = wSeeAll;
+$("w-all").onclick = wSeeAll;
+$("w-follow").onclick = () => { if (!W_SEL) return; W_FOLLOW = W_FOLLOW === W_SEL.name ? null : W_SEL.name; wCamButtons(); if (REDUCED && OPS) drawWorld(0); };
+function loadList() { [...$("w-list").children].forEach(b => b.setAttribute("aria-pressed", String(!!W_SEL && b.dataset.name === W_SEL.name))); wCamButtons(); }
 function wDot(a) { return a.state === "working" ? "working" : a.state === "waiting for you" ? "waiting" : a.room === "repair" ? "stopped" : a.state === "done" ? "done" : ""; }
 $("w-floor").onclick = (e) => { if (W_DRAG && W_DRAG.moved) return; const [px, py] = wPoint(e);
   const mx = (px - W_VIEW.x) / W_VIEW.z, my = (py - W_VIEW.y) / W_VIEW.z;

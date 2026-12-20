@@ -497,3 +497,44 @@ def test_the_world_and_the_workstation_go_truly_full_screen():
            "bau" / "watch" / "MainActivity.java").read_text()
     assert 'button("Full screen", b -> setFull(true))' in app
     assert "BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE" in app and 'getBoolean("full", false)' in app
+
+
+def test_the_floor_camera_follows_one_worker_and_comes_back_to_see_it_all(tmp_path):
+    """The owner's headquarters plan, 2026-12-20: follow one worker during her assignment and
+    return to the whole office. The camera math runs in Node; the wiring is read."""
+    import json
+    import shutil
+    import subprocess
+
+    import pytest
+    page = (Path(__file__).resolve().parents[1] / "src" / "bau" / "ui" / "jarvis.html").read_text()
+    assert 'id="w-follow"' in page and 'id="w-all"' in page
+    # a drag, a scroll and a pinch each hand the camera back to the owner
+    assert "W_DRAG.moved = true; wStopFollow();" in page
+    assert '"wheel", (e) => { e.preventDefault(); wStopFollow();' in page
+    assert "W_DRAG = null; wStopFollow();" in page
+    assert '$("w-all").onclick = wSeeAll;' in page
+    assert '$("w-floor").ondblclick = wSeeAll;' in page
+    # a worker who retires is not followed into nothing
+    assert "if (!m || !OPS.agents.some(a => a.name === W_FOLLOW)) wStopFollow();" \
+        in page
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js not installed here; CI runs this check")
+    fn = "const W_FOLLOW_Z = 2.4;\n" + page.split("const W_FOLLOW_Z = 2.4;\n", 1)[1].split(
+        "function wCamButtons", 1)[0]
+    js = tmp_path / "cam.js"
+    js.write_text(fn + """
+let v = { z: 1, x: 0, y: 0 };
+const snap = wFollowView(v, 900, 400, 1800, 1120, 1);
+for (let i = 0; i < 80; i++) v = wFollowView(v, 900, 400, 1800, 1120, 0.12);
+const deep = wFollowView({ z: 3.2, x: 0, y: 0 }, 900, 400, 1800, 1120, 1);
+console.log(JSON.stringify({ snap, v, deep }));""")
+    r = subprocess.run([node, str(js)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    for view in (out["snap"], out["v"]):     # she ends up in the middle of the screen, zoomed in
+        assert abs(view["z"] - 2.4) < 1e-3
+        assert abs(view["x"] + view["z"] * 900 - 900) < 1
+        assert abs(view["y"] + view["z"] * 400 - 560) < 1
+    assert out["deep"]["z"] == 3.2           # never zooms the owner back out
