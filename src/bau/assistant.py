@@ -434,6 +434,9 @@ class Assistant:
             "service_deliver": Tool("service_deliver", "The owner delivers a service report.",
                                     _schema({"order": {"type": "string"}}),
                                     self.t_service_deliver, kind="confirm"),
+            "gumroad_publish": Tool("gumroad_publish", "The owner lists a digital product on "
+                                    "Gumroad.", _schema({"product": {"type": "string"}}),
+                                    self.t_gumroad_publish, kind="confirm"),
             "gig_digest": Tool("gig_digest", "The owner has looked at the new paid gigs.",
                                _schema({}), self.t_gig_digest, kind="confirm"),
             "fanvue_drop": Tool("fanvue_drop", "The owner sends this week's Fanvue drop.",
@@ -1026,12 +1029,19 @@ class Assistant:
             paid = paypal_sync(self.home)
         except Exception as e:  # noqa: BLE001 - the ledger still answers without PayPal
             paid = {"error": f"PayPal payments not read: {e}"[:200]}
+        sold = None
+        try:                                   # Gumroad's sales, once checked
+            from .gumroad import sync_if_due as gumroad_sync
+            sold = gumroad_sync(self.home)
+        except Exception as e:  # noqa: BLE001 - the ledger still answers without Gumroad
+            sold = {"error": f"Gumroad sales not read: {e}"[:200]}
         since = dt.datetime.now(dt.UTC) - dt.timedelta(days=days)
         m = metrics(Ledger(self.home), since=since)
         keep = ("revenue", "profit", "fees", "costs_by_kind", "gross_margin", "net_margin",
                 "ai_cost_to_revenue")
         return {"days": days, **{k: m[k] for k in keep if k in m},
-                **({"fanvue": synced} if synced else {}), **({"paypal": paid} if paid else {})}
+                **({"fanvue": synced} if synced else {}), **({"paypal": paid} if paid else {}),
+                **({"gumroad": sold} if sold else {})}
 
     def t_brain_lookup(self, query: str) -> dict[str, Any]:
         from .brain import Brain
@@ -1690,6 +1700,17 @@ class Assistant:
                  "Accept: you send it to the customer and the order is marked delivered. "
                  "Not now: it stays here until you are happy with it."), _now(),
                 click_only=True)
+        # Digital products (docs/GUMROAD.md): one card each, listed only on his Accept.
+        from . import gumroad
+        shown = {p.args["product"] for p in self.pending.values()
+                 if p.tool == "gumroad_publish"}
+        for r in gumroad.waiting(self.home):
+            snooze = self.setup_snoozed.get("gumroad:" + r["id"])
+            if r["id"] in shown or (snooze and now - snooze < SETUP_SNOOZE_S):
+                continue
+            pid = "gr_" + secrets.token_hex(4)
+            self.pending[pid] = Pending(pid, "gumroad_publish", {"product": r["id"]},
+                                        gumroad.card_text(r), _now(), click_only=True)
         # Paid gigs for agents (docs/GIGS.md): one card for what is new, read only.
         from . import gigs
         fresh = gigs.new_gigs(self.home)
@@ -1810,6 +1831,7 @@ class Assistant:
                 if p.tool in ("setup_step", "autopilot_answer", "fanvue_review", "fan_reply",
                               "fanvue_drop", "governor_finding", "clip_post", "agent_approve",
                               "service_invoice", "service_deliver", "gig_digest",
+                              "gumroad_publish",
                               "work_review", "work_hold", "upgrade_decide")]
 
     def t_agent_approve(self, agent: str) -> dict[str, Any]:
@@ -1882,6 +1904,15 @@ class Assistant:
         o = services.deliver(self.home, order, self.owner)
         return {"done": True, "said": f"Marked delivered. Send {self.home / o['report_file']} "
                                       f"to {o['email']}."}
+
+    def t_gumroad_publish(self, product: str) -> dict[str, Any]:
+        from . import gumroad
+        r = gumroad.publish(self.home, product, gumroad.GumroadClient(), self.owner)
+        if r["status"] != "listed":
+            return {"done": False, "said": f"Gumroad kept it as a draft: {r['warning']}. "
+                                           "Fix that on Gumroad; the card comes back."}
+        return {"done": True, "open": r.get("url", ""),
+                "said": f"Listed on Gumroad: {r.get('url') or r['name']}."}
 
     def t_gig_digest(self) -> dict[str, Any]:
         from . import gigs
@@ -2093,6 +2124,8 @@ class Assistant:
         if not approve and p.tool == "clip_post":            # Not now: the clip is dropped
             from . import clips
             clips.drop(self.home, p.args["clip"], by)
+        if not approve and p.tool == "gumroad_publish":      # Not now: asked again later
+            self.setup_snoozed["gumroad:" + p.args["product"]] = time.monotonic()
         if not approve and p.tool == "gig_digest":           # Not now: seen all the same
             from . import gigs
             gigs.mark_seen(self.home, by)

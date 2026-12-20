@@ -196,3 +196,13 @@ def test_the_marketplace_jobs_find_buyers_and_draft_honest_listings():
     listing = next(d for d in jobs if "marketplace listing" in d["objective"])
     assert listing["role"] == "producer" and listing["kind"] == "draft"
     assert "AI-assisted" in listing["objective"] and "no invented reviews" in listing["objective"]
+
+
+def test_the_producer_drafts_a_product_gumroad_allows():
+    # The owner, 2026-12-14: digital products next. The draft job itself names nothing
+    # Gumroad's prohibited list or BAU's rules keep off a product.
+    from bau import gumroad
+    job = next(d["objective"] for d in D.standing() if "Gumroad" in d["objective"])
+    assert job.startswith("Draft one small digital product")
+    gumroad.allowed(job.split(":", 1)[1].split("Give its title")[0])
+    assert "nothing about AI tools" in job and "no promise of earnings" in job
