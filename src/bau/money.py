@@ -63,6 +63,13 @@ def _probe(what: str) -> Any:
         except gumroad.GumroadError:
             return False
         return True
+    if what == "firecrawl_key":
+        from . import trends
+        try:
+            trends.api_key()
+        except trends.TrendError:
+            return False
+        return True
     if what == "youtube_keys":
         from . import youtube
         try:
@@ -286,6 +293,20 @@ def channels(home: Path, probe: Probe | None = None) -> list[dict[str, Any]]:
              "on" if working else ("paused" if timer else "off"), auto_fix),
     ], f"{len(clips.review(home))} clip(s) waiting for your Accept", None,
         "the campaign pays on its own site: not in the ledger yet")
+
+    from . import offers, trends
+    ol = offers.load(home)
+    fc = bool(probe("firecrawl_key"))
+    add("Affiliate offers (Impact, TikTok)", [
+        link("Firecrawl key for Jarvis", fc, "on this computer" if fc else "missing",
+             f"sudo bau keys set {trends.KEY} (docs/TRENDS.md)"),
+        link("your credit caps", bool(trends.caps(home)),
+             "set" if trends.caps(home) else "not set", "bau trends cap --daily 25 --monthly 1000"),
+        link("an offer you joined", bool(ol), ", ".join(ol) or "none",
+             "join a program on Impact, then bau offers add ... (docs/TRENDS.md)"),
+        agent("producer", "drafts the promo scripts"),
+    ], f"{len(trends.signals(home))} trend result(s) saved, {len(ol)} offer(s)", "affiliate",
+        "commissions come from Impact's report you download: bau offers import FILE.csv")
 
     try:
         import json

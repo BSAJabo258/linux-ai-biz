@@ -161,3 +161,109 @@ def test_cli_add_refused_without_terminal(tmp_path, monkeypatch, capsys):
                    "--disclosure", "#ad", "--channel", "tiktok", "--keyword", "p"])
     assert rc == 3 and "human at a terminal" in capsys.readouterr().err
     assert OF.load(tmp_path) == {}
+
+
+# ------------------------------------------------------------------ to the floor
+
+
+def _evidence(home, n=6):
+    TR.set_caps(home, 25, 1000, OWNER)
+    urls = [f"https://a.example/{i}" for i in range(n)]
+    TR.find(home, "usb microphone", key="k", opener=Opener(_answer(*urls)), now=NOW)
+
+
+def test_missions_send_ranked_offers_once_a_week(tmp_path):
+    _offer(tmp_path)
+    OF.add(tmp_path, "pill", network="Impact", merchant="Vita", product="sleep supplement",
+           commission="10%", link="https://v.example/a", disclosure="#ad affiliate link",
+           channels=["tiktok"], keywords=["usb microphone"], by=OWNER)
+    _evidence(tmp_path)
+    got = []
+
+    def assign(home, role, objective, by, kind, source_note):
+        got.append((role, kind, objective))
+        return {"id": f"t{len(got)}"}
+
+    out = {x["offer"]: x for x in OF.missions(tmp_path, OWNER, now=NOW, assign=assign)}
+    assert out["acme-mic"]["sent"] and not out["pill"]["sent"]
+    assert out["pill"]["why"] == "legal review first"
+    role, kind, objective = got[0]
+    assert (role, kind) == ("producer", "draft")
+    assert "#ad - I earn a commission" in objective and "the owner posts" in objective
+    again = OF.missions(tmp_path, OWNER, now=NOW + dt.timedelta(days=1), assign=assign)
+    assert len(got) == 1 and not again[0]["sent"]
+    with pytest.raises(PermissionError):
+        OF.missions(tmp_path, "process:autopilot", now=NOW, assign=assign)
+
+
+def test_missions_skip_offers_without_evidence(tmp_path):
+    _offer(tmp_path)
+    out = OF.missions(tmp_path, OWNER, now=NOW, assign=lambda *a, **k: pytest.fail("sent"))
+    assert out == [{"offer": "acme-mic", "sent": False, "why": "PAUSE"}]
+
+
+# ------------------------------------------------------------------ commissions
+
+HEAD = "Action ID,Campaign,Action Date,Lock Date,Sale Amount,Action Earning,Status\n"
+
+
+def _csv(tmp_path, body, name="r.csv"):
+    p = tmp_path / name
+    p.write_text(HEAD + body)
+    return p
+
+
+def _revenue(home):
+    from bau.economics import Ledger, received_usd
+    return [received_usd(r) for r in Ledger(home).revenue]
+
+
+def test_import_counts_locked_once_and_lists_pending(tmp_path):
+    _offer(tmp_path)
+    p = _csv(tmp_path, "A1,Acme Audio US,2026-11-01,2026-12-01,$120.00,$9.60,Locked\n"
+                       "A2,Acme Audio US,2026-12-10,2027-01-10,80,6.40,Pending\n")
+    r = OF.import_report(tmp_path, p, OWNER, now=NOW)
+    assert (r["counted"], r["counted_usd"], r["pending"], r["pending_usd"]) == (1, 9.6, 1, 6.4)
+    assert _revenue(tmp_path) == [9.6]
+    r = OF.import_report(tmp_path, p, OWNER, now=NOW)
+    assert r["counted"] == 0 and r["already"] == 1 and _revenue(tmp_path) == [9.6]
+    # after its lock date the pending one counts
+    r = OF.import_report(tmp_path, p, OWNER, now=dt.datetime(2027, 1, 11, tzinfo=dt.UTC))
+    assert r["counted"] == 1 and _revenue(tmp_path) == [9.6, 6.4]
+
+
+def test_import_reversal_goes_back_out(tmp_path):
+    _offer(tmp_path)
+    OF.import_report(tmp_path, _csv(tmp_path, "A1,Acme Audio,11/01/2026,12/01/2026,120,9.60,"
+                                              "Locked\n"), OWNER, now=NOW)
+    r = OF.import_report(tmp_path, _csv(tmp_path, "A1,Acme Audio,11/01/2026,12/01/2026,120,"
+                                                  "9.60,Reversed\n", "r2.csv"), OWNER, now=NOW)
+    assert r["reversed"] == 1 and _revenue(tmp_path) == [9.6, -9.6]
+
+
+def test_import_refuses_other_files_and_agents(tmp_path):
+    bad = tmp_path / "x.csv"
+    bad.write_text("Date,Amount\n2026-12-01,5\n")
+    with pytest.raises(OF.OfferError, match="missing columns.*Action ID"):
+        OF.import_report(tmp_path, bad, OWNER, now=NOW)
+    with pytest.raises(PermissionError):
+        OF.import_report(tmp_path, bad, "agent:finance", now=NOW)
+    r = OF.import_report(tmp_path, _csv(tmp_path, "A9,Acme,x,not a date,1,2,Locked\n"),
+                         OWNER, now=NOW)
+    assert r["unreadable"] == [2] and _revenue(tmp_path) == []
+
+
+# ------------------------------------------------------------------ what pays
+
+
+def test_report_ranks_by_real_commission(tmp_path):
+    _offer(tmp_path)
+    OF.add(tmp_path, "cam", network="Impact", merchant="Lensly", product="webcam",
+           commission="5%", link="https://l.example/a", disclosure="#ad", channels=["tiktok"],
+           keywords=["webcam"], by=OWNER)
+    OF.import_report(tmp_path, _csv(tmp_path, "A1,Lensly,2026-11-01,2026-12-01,50,2.50,"
+                                              "Locked\n"), OWNER, now=NOW)
+    rows = OF.report(tmp_path)
+    assert [r["offer"] for r in rows] == ["cam", "acme-mic"]
+    assert rows[0]["counted_usd"] == 2.5 and "never placed by BAU" in rows[0]["advice"]
+    assert rows[1]["advice"] == "not tested yet"

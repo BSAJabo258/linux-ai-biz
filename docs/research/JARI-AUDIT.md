@@ -71,16 +71,16 @@ The first deliverable is a working pipeline, not a dashboard.
    (other sources later), the owner's daily and monthly credit caps, every signal saved with its
    source URL so the Opportunity Miner's 2-evidence rule can pass honestly.
 3. **Wire into `opportunity.py`.** Trend signal + matching offer → `Opportunity` with real
-   evidence → rank (built 2026-12-21: `bau offers rank`) → top 3 go to the floor as missions
-   (planned).
-4. **`affiliate_promo` factory in `factories.yaml`.** Stages: research → hook/script (writer) →
+   evidence → rank (built 2026-12-21: `bau offers rank`) → top 3 go to the floor as draft
+   tasks for the producer (built 2026-12-21: `bau offers missions`).
+4. **`affiliate_promo` factory in `factories.yaml` (built 2026-12-21).** Stages: research → hook/script (writer) →
    claim check (qa) → creative (clips/picstation) → affiliate disclosure gate → rights gate →
    owner approval → publish. Ships inactive, like every factory.
-5. **Tracked links (planned module `links`).** One Bitly link per creative per channel; nightly
+5. **Tracked links (planned module `links`; deferred by the owner 2026-12-21: Impact's reporting first).** One Bitly link per creative per channel; nightly
    click read-back into the ledger as `kind: clicks` (not revenue).
-6. **Commission import.** Read the joined network's report (API or CSV the owner drops in)
+6. **Commission import (built 2026-12-21: `bau offers import`, Impact's CSV; its API reference needs a login).** Read the joined network's report (API or CSV the owner drops in)
    into `revenue.jsonl` as real rows. The automaton then counts them like PayPal income.
-7. **Revenue Optimizer.** Rank campaigns by commission per creative, not by views; pause
+7. **Revenue Optimizer (built 2026-12-21 as `bau offers report`).** Rank campaigns by commission per creative, not by views; pause
    losers, make variants of winners. Propose (never place) a capped paid test once a
    campaign has real sales.
 

@@ -1,13 +1,11 @@
 # Affiliate offers and the trend hunter
 
 Your decision of 2026-12-21: Impact first, TikTok first, a separate Firecrawl key for Jarvis
-capped at 25 credits a day, Bitly later, paid ads off. This page covers the first two steps of
-that plan (`docs/research/JARI-AUDIT.md`, section 5): the offer list and the trend hunter, and
-how they rank together.
+capped at 25 credits a day, Bitly later, paid ads off. This page covers that plan
+(`docs/research/JARI-AUDIT.md`, section 5) from finding trends to counting commissions.
 
-What is **not** built yet: the affiliate promo factory (making the posts), tracked links,
-importing Impact's commission report, and sending the top offers to the floor as missions.
-Nothing on this page posts, spends money or joins a program.
+Nothing on this page posts, spends money or joins a program. Tracked short links (Bitly)
+are not built: your choice was to use Impact's own reporting first.
 
 ## 1. Give Jarvis his Firecrawl key
 
@@ -71,6 +69,52 @@ keywords as evidence. With fewer than two results it stays PAUSE. The other inpu
 and written in the code (`offers.rank`): one value point per two matching results (at most
 5), $0 start-up cost, capability fit 3, automation 2 (every post waits for you), risk 4 in a
 regulated area, else 2. It is a ranking of evidence, not a promise of sales.
+
+## 5. Send the best offers to the floor
+
+```bash
+bau offers missions
+```
+
+You run this. The top three offers that are not PAUSE (enough evidence) and not marked for
+legal review become a draft task for the producer: a hook, a script under 45 seconds,
+on-screen text and a caption whose first line is the offer's disclosure, word for word, with
+facts only from the merchant's page and the saved sources. The same offer is not sent again
+for a week. Drafts only: you post.
+
+The full recipe is the `affiliate_promo` factory (`bau factory list`): research, script,
+claim check, your checklist (disclosure first, no invented results or testimonials, sfw),
+production, the publish and rights gates, your approval, then publishing. Like every
+factory it ships switched off.
+
+## 6. Bring in what Impact paid
+
+In Impact, open Reports, then the action listing report, press Download and choose CSV.
+Then:
+
+```bash
+bau offers import ~/Downloads/actions.csv
+```
+
+- An action counts as money once, after its **Lock Date** (Impact: the date it "locks and
+  subsequently becomes payable"), as the ledger's `affiliate` channel.
+- Pending actions are listed, not counted. Import again later and they count once locked.
+- An action already counted that Impact later reverses goes back out as a refund row.
+- A file without Impact's columns (Action ID, Campaign, Lock Date, Action Earning) is
+  refused; rows it cannot read are listed by line number.
+- Actions are matched to your offers by the merchant's name in the Campaign column.
+
+`bau money` shows this channel and the money it really brought in.
+
+## 7. See what pays
+
+```bash
+bau offers report
+```
+
+Each offer by commissions counted, pending and reversed, best first, with what to do next:
+an earning offer is worth more variants of its best post, and a small capped paid test may
+be proposed to you. BAU never places an ad: paid ads stay off until you decide otherwise.
 
 ## TikTok, for later steps
 

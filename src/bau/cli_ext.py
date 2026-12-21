@@ -967,9 +967,23 @@ def cmd_offers(a):
             print(f"Offer {a.id} removed." if gone else f"No offer {a.id}.")
         elif a.of_cmd == "rank":
             _out(OF.rank(home))
+        elif a.of_cmd == "missions":
+            who = _human()
+            out = OF.missions(home, who, top=a.top)
+            AuditLog().append("offers.missions", who,
+                              {"sent": [x["offer"] for x in out if x["sent"]]})
+            _out(out)
+        elif a.of_cmd == "import":
+            who = _human()
+            out = OF.import_report(home, Path(a.file), who)
+            AuditLog().append("offers.import", who, {k: out[k] for k in (
+                "counted", "counted_usd", "reversed", "reversed_usd", "pending")})
+            _out(out)
+        elif a.of_cmd == "report":
+            _out(OF.report(home))
         else:
             _out(list(OF.load(home).values()))
-    except (OF.OfferError, PermissionError) as e:
+    except (OF.OfferError, PermissionError, KeyError, ValueError) as e:
         print(f"bau offers: {e}", file=sys.stderr)
         return EXIT_BLOCKED
     return EXIT_OK
@@ -3410,6 +3424,13 @@ def register(sub: argparse._SubParsersAction) -> None:
                    help="words that match trend results (repeat for more)")
     x = w.add_parser("remove", help="you, at a terminal: take an offer off")
     x.add_argument("id")
+    x = w.add_parser("missions", help="you: the best-ranked offers become draft tasks for "
+                     "the producer")
+    x.add_argument("--top", type=int, default=3)
+    x = w.add_parser("import", help="you: Impact's action report (CSV you downloaded) into "
+                     "the ledger")
+    x.add_argument("file")
+    w.add_parser("report", help="each offer by real commissions, with what to do next")
     s.set_defaults(fn=cmd_offers)
 
     s = sub.add_parser("trends", help="trend hunter: Firecrawl search inside your credit caps "
