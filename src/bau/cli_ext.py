@@ -995,6 +995,88 @@ def cmd_offers(a):
     return EXIT_OK
 
 
+def cmd_merchant(a):
+    """Our own products: what we own, product lines, packages, the daily board."""
+    from . import merchant as M
+    home = bau_home()
+    try:
+        if a.mc_cmd == "scan":
+            who = _human()
+            out = M.scan(home, Path(a.folder), who)
+            AuditLog().append("merchant.scan", who, {"files": sum(out["counts"].values())})
+            _out(out)
+        elif a.mc_cmd == "assets":
+            _out({f: {k: v for k, v in r.items() if k != "files"}
+                  for f, r in M.assets(home).items()})
+        elif a.mc_cmd == "add":
+            who = _human()
+            rec = M.add_product(home, a.id, name=a.name, line=a.line, price=a.price,
+                                keywords=a.keyword, sources=a.source, kinds=a.kind, by=who,
+                                note=a.note or "")
+            AuditLog().append("merchant.add", who, {"product": rec["id"]})
+            _out(rec)
+        elif a.mc_cmd == "package":
+            who = _human()
+            out = M.package(home, a.id, by=who, own_work=a.own_work, sampler=a.sampler,
+                            license_file=Path(a.license) if a.license else None)
+            AuditLog().append("merchant.package", who, {"product": a.id})
+            _out(out)
+        elif a.mc_cmd == "board":
+            print(M.board_text(M.board(home)))
+        else:
+            _out(list(M.products(home).values()))
+    except (M.MerchantError, PermissionError, OSError) as e:
+        print(f"bau merchant: {e}", file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
+def cmd_guides(a):
+    """How-to guides we write and sell, and their short videos (docs/GUIDES.md)."""
+    from . import guides as G
+    home = bau_home()
+    try:
+        if a.gd_cmd == "new":
+            who = _human()
+            g = G.new(home, a.id, title=a.title, chapters=a.chapter,
+                      notes=[Path(n) for n in a.notes], by=who)
+            AuditLog().append("guides.new", who, {"guide": g["id"]})
+            _out(g)
+        elif a.gd_cmd == "show":
+            _out(G._load(home, a.id))
+        elif a.gd_cmd == "fix":
+            _out(G.fix(home, a.id, a.chapter, _human()))
+        elif a.gd_cmd == "build":
+            who = _human()
+            out = G.build(home, a.id, author=a.author, by=who)
+            AuditLog().append("guides.build", who, {"guide": a.id})
+            _out(out)
+        elif a.gd_cmd == "videos":
+            _out(G.videos(home, a.id, by=_human(),
+                          background=Path(a.background) if a.background else None,
+                          music=Path(a.music) if a.music else None, own_music=a.own_music))
+        elif a.gd_cmd == "post":
+            who = _human()
+            from . import youtube as Y
+            ch = G.post(home, a.id, a.chapter, client=Y.YouTubeClient(home), by=who,
+                        privacy=a.privacy, made_for_kids=a.made_for_kids == "yes",
+                        link=a.link)
+            AuditLog().append("guides.post", who, {"guide": a.id, "chapter": a.chapter,
+                                                   "privacy": a.privacy})
+            _out(ch["posted"])
+        else:
+            _out([{"id": g["id"], "title": g["title"], "status": g["status"],
+                   "chapters": {c["n"]: c["state"] for c in g["chapters"]}}
+                  for g in G.guides(home)])
+    except (G.GuideError, PermissionError, OSError) as e:
+        print(f"bau guides: {e}", file=sys.stderr)
+        return EXIT_BLOCKED
+    except Exception as e:  # noqa: BLE001 - a YouTube refusal, said plainly
+        print(f"bau guides: {type(e).__name__}: {e}"[:400], file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
 def cmd_trends(a):
     """The trend hunter: Firecrawl web search inside the owner's credit caps."""
     from . import trends as TR
@@ -3441,6 +3523,68 @@ def register(sub: argparse._SubParsersAction) -> None:
                      "on or off is yours, at a terminal; alone it shows the last run")
     x.add_argument("switch", nargs="?", choices=("on", "off"))
     s.set_defaults(fn=cmd_offers)
+
+    s = sub.add_parser("merchant", help="our own products: what we own, product lines, "
+                       "packages, the daily opportunity board (docs/MERCHANT.md)")
+    w = s.add_subparsers(dest="mc_cmd")
+    w.add_parser("products", help="every product line")
+    w.add_parser("assets", help="each folder scanned, by kind")
+    w.add_parser("board", help="today's commercial opportunity board")
+    x = w.add_parser("scan", help="you, at a terminal: list a folder of your work (read only)")
+    x.add_argument("folder")
+    x = w.add_parser("add", help="you, at a terminal: a product line made from your work")
+    x.add_argument("id", help="short name, e.g. producer-vault")
+    x.add_argument("--name", required=True)
+    x.add_argument("--line", required=True, choices=("music", "workflow", "design", "apparel",
+                                                     "software", "research", "other"))
+    x.add_argument("--price", type=float, help="US dollars; leave out while undecided")
+    x.add_argument("--keyword", action="append", required=True,
+                   help="what buyers search for (repeat for more)")
+    x.add_argument("--source", action="append", required=True,
+                   help="a scanned folder (repeat for more)")
+    x.add_argument("--kind", action="append", required=True,
+                   help="audio, midi, project, image or document (repeat for more)")
+    x.add_argument("--note")
+    x = w.add_parser("package", help="you, at a terminal: the product's zip and a free "
+                     "sampler zip, for bau gumroad add")
+    x.add_argument("id")
+    x.add_argument("--own-work", action="store_true",
+                   help="your word that every file is your own original work")
+    x.add_argument("--sampler", type=int, default=5, help="files per kind in the free sampler")
+    x.add_argument("--license", help="a text file with your licence terms, put in the zip")
+    s.set_defaults(fn=cmd_merchant)
+
+    s = sub.add_parser("guides", help="how-to guides we write and sell, and their short "
+                       "videos (docs/GUIDES.md)")
+    w = s.add_subparsers(dest="gd_cmd")
+    w.add_parser("list", help="every guide and its chapters")
+    x = w.add_parser("show", help="one guide in full")
+    x.add_argument("id")
+    x = w.add_parser("new", help="you, at a terminal: a guide from your own notes")
+    x.add_argument("id", help="short name, e.g. idea-to-income")
+    x.add_argument("--title", required=True)
+    x.add_argument("--chapter", action="append", required=True,
+                   help="a chapter title, in order (3 to 15)")
+    x.add_argument("--notes", action="append", required=True,
+                   help="a .md or .txt file of your own notes (repeat for more)")
+    x = w.add_parser("fix", help="you: check a kept-back chapter again after editing it")
+    x.add_argument("id")
+    x.add_argument("chapter", type=int)
+    x = w.add_parser("build", help="you: the chapters into a PDF and an EPUB for Gumroad")
+    x.add_argument("id")
+    x.add_argument("--author", required=True)
+    x = w.add_parser("videos", help="you: each chapter's short vertical video")
+    x.add_argument("id")
+    x.add_argument("--background", help="your own picture behind the words")
+    x.add_argument("--music", help="your own beat under the words")
+    x.add_argument("--own-music", action="store_true", help="your word the beat is yours")
+    x = w.add_parser("post", help="you: one chapter's video to YouTube Shorts")
+    x.add_argument("id")
+    x.add_argument("chapter", type=int)
+    x.add_argument("--privacy", required=True, choices=("public", "unlisted", "private"))
+    x.add_argument("--made-for-kids", required=True, choices=("yes", "no"))
+    x.add_argument("--link", required=True, help="the guide's https Gumroad page")
+    s.set_defaults(fn=cmd_guides)
 
     s = sub.add_parser("trends", help="trend hunter: Firecrawl search inside your credit caps "
                        "(docs/TRENDS.md)")

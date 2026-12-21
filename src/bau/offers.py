@@ -235,6 +235,9 @@ def hunt(home: Path, *, now: dt.datetime | None = None, find: Any = None,
     turn = st.get("next") if isinstance(st.get("next"), dict) else {}
     offers = [o for _, o in sorted(load(home).items()) if o.get("keywords")
               and not o.get("legal_review_required")]
+    from . import merchant  # our own products' buyers too (the owner, 2026-12-21)
+    offers += [{"id": f"own:{p['id']}", "keywords": p["keywords"]}
+               for _, p in sorted(merchant.products(home).items()) if p.get("keywords")]
     queue: list[tuple[str, str]] = []
     for rnd in range(max(len(o["keywords"]) for o in offers) if offers else 0):
         for o in offers:
@@ -267,7 +270,9 @@ def tick(home: Path, *, now: dt.datetime | None = None, find: Any = None, assign
     from .governor import hold_reason
     from .station import is_station
     now = now or dt.datetime.now(dt.UTC)
-    if is_station() or hold_reason(home) is not None or not auto(home)["on"] or not load(home):
+    from . import merchant
+    if is_station() or hold_reason(home) is not None or not auto(home)["on"] or \
+            not (load(home) or merchant.products(home)):
         return 0
     st_path = _state_path(home, "hunt.json")
     if _read_json(st_path, {}).get("day") == now.date().isoformat():
