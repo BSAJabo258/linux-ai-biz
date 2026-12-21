@@ -489,6 +489,21 @@ def cmd_scout(a):
                 _out({g: items[:a.top] for g, items in sl.items()})
             else:
                 print(W.report(sl, a.top))
+        elif a.scout_cmd == "search":
+            from .scout.query import QueryError
+            try:
+                _out(sc.source.search_mode(a.mode, a.query, a.per_page, a.page))
+            except QueryError as e:
+                print(f"not sent: {e}", file=sys.stderr)
+                return EXIT_ERROR
+        elif a.scout_cmd == "blueprint":
+            from . import blueprint as B
+            bp = B.read(sc.home, a.repo, sc.source)
+            print(B.summary(bp))
+        elif a.scout_cmd == "blueprints":
+            from . import blueprint as B
+            _out(B.recheck(sc.home, sc.source, a.word) if a.recheck
+                 else B.catalog(sc.home, a.word))
         elif a.scout_cmd == "report":
             text = S.report(sc, a.run, a.top)
             if a.out:
@@ -502,6 +517,9 @@ def cmd_scout(a):
     except subprocess.CalledProcessError as e:
         print(f"download failed: {(e.stderr or b'').decode(errors='replace')[-300:]}",
               file=sys.stderr)
+        return EXIT_BLOCKED
+    except S.SourceError as e:                # GitHub refused, asked to wait, or offline
+        print(f"GitHub did not answer: {e}. This is not 'nothing found'.", file=sys.stderr)
         return EXIT_BLOCKED
     return EXIT_OK
 
@@ -3023,6 +3041,21 @@ def register(sub: argparse._SubParsersAction) -> None:
                      "have, ignore - with the reasons")
     x.add_argument("--top", type=int, default=10)
     x.add_argument("--json", action="store_true")
+    from .scout.query import MODES
+    x = w.add_parser("search", help="one GitHub search in one mode (repositories, code, "
+                     "issues, pulls, commits, topics, workflows); the query is checked first")
+    x.add_argument("mode", choices=list(MODES))
+    x.add_argument("query", help='words and qualifiers, e.g. "retry backoff language:python"')
+    x.add_argument("--per-page", type=int, default=10)
+    x.add_argument("--page", type=int, default=1)
+    x = w.add_parser("blueprint", help="read one project from GitHub at its current commit: "
+                     "layout, dependencies, CI, verification class (downloads nothing)")
+    x.add_argument("repo", help="OWNER/NAME")
+    x = w.add_parser("blueprints", help="the saved blueprints (research memory)")
+    x.add_argument("--word", help="only those whose name, topics, kind or dependencies "
+                   "contain this")
+    x.add_argument("--recheck", action="store_true",
+                   help="ask GitHub whether each project moved since it was read")
     x = w.add_parser("report", help="a plain-words report of a run (latest by default)")
     x.add_argument("--run")
     x.add_argument("--top", type=int, default=10)
