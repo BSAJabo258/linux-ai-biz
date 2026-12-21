@@ -981,6 +981,12 @@ def cmd_offers(a):
             _out(out)
         elif a.of_cmd == "report":
             _out(OF.report(home))
+        elif a.of_cmd == "auto":
+            if a.switch in ("on", "off"):
+                who = _human()
+                out = OF.set_auto(home, a.switch == "on", who)
+                AuditLog().append("offers.auto", who, {"on": out["on"]})
+            _out(OF.auto(home))
         else:
             _out(list(OF.load(home).values()))
     except (OF.OfferError, PermissionError, KeyError, ValueError) as e:
@@ -3431,6 +3437,9 @@ def register(sub: argparse._SubParsersAction) -> None:
                      "the ledger")
     x.add_argument("file")
     w.add_parser("report", help="each offer by real commissions, with what to do next")
+    x = w.add_parser("auto", help="the daily run (trend search in your caps, then drafts): "
+                     "on or off is yours, at a terminal; alone it shows the last run")
+    x.add_argument("switch", nargs="?", choices=("on", "off"))
     s.set_defaults(fn=cmd_offers)
 
     s = sub.add_parser("trends", help="trend hunter: Firecrawl search inside your credit caps "

@@ -139,13 +139,19 @@ REASSIGN_DAYS = 7
 
 def missions(home: Path, by: str, top: int = 3, now: dt.datetime | None = None,
              assign: Any = None) -> list[dict[str, Any]]:
-    """The best-ranked offers become draft tasks for the producer (the owner runs this).
+    """The best-ranked offers become draft tasks for the producer: the owner runs this, or
+    the autopilot once a day while the owner's switch is on (``tick``).
 
     Skipped: PAUSE or KILL (not enough evidence), regulated offers (legal review first), and
     an offer already sent within ``REASSIGN_DAYS``. The task asks for a script and caption
     only; posting stays the owner's.
     """
-    _human(by)
+    if by.startswith("process:autopilot"):
+        if not auto(home)["on"]:
+            raise PermissionError("automatic missions are off: the owner turns them on "
+                                  "(bau offers auto on)")
+    else:
+        _human(by)
     now = now or dt.datetime.now(dt.UTC)
     if assign is None:
         from .workstation import assign
@@ -173,6 +179,115 @@ def missions(home: Path, by: str, top: int = 3, now: dt.datetime | None = None,
     sent_path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_json(sent_path, sent)
     return out
+
+
+# ------------------------------------------------------------------ the daily run
+# The owner's operating rule (2026-12-21): Jarvis researches, creates and tests within the
+# limits he approved, and recommends what to scale; it never spends money, accepts a contract
+# or publishes. Here the limits are his offers (added by him), his Firecrawl caps (set by
+# him) and his switch (`bau offers auto on`, off until he turns it on). The run makes drafts
+# only: posting stays his.
+
+AUTO_MAX_SEARCHES = 6        # 6 searches x 10 results = about 12 credits, under a 25-a-day cap
+AUTO_LIMIT = 10
+
+
+def _state_path(home: Path, name: str) -> Path:
+    return home / "offers" / name
+
+
+def _read_json(p: Path, default: dict[str, Any]) -> dict[str, Any]:
+    try:
+        d = json.loads(p.read_text())
+        return d if isinstance(d, dict) else default
+    except (OSError, ValueError):
+        return default
+
+
+def auto(home: Path) -> dict[str, Any]:
+    """The owner's switch for the daily run, and what the last run did."""
+    sw = _read_json(_state_path(home, "auto.json"), {"on": False})
+    run = _read_json(_state_path(home, "hunt.json"), {})
+    return {"on": bool(sw.get("on")), "set_by": sw.get("by"), "set_at": sw.get("at"),
+            "last_run": run.get("last")}
+
+
+def set_auto(home: Path, on: bool, by: str, now: dt.datetime | None = None) -> dict[str, Any]:
+    if not by.startswith("human:"):
+        raise PermissionError("only the owner turns the daily run on or off, at a terminal")
+    now = now or dt.datetime.now(dt.UTC)
+    p = _state_path(home, "auto.json")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_json(p, {"on": bool(on), "by": by, "at": now.isoformat(timespec="seconds")})
+    return auto(home)
+
+
+def hunt(home: Path, *, now: dt.datetime | None = None, find: Any = None,
+         max_searches: int = AUTO_MAX_SEARCHES, audit: Any = None) -> dict[str, Any]:
+    """Search the offers' keywords, taking turns between offers and keywords from one day to
+    the next, inside the owner's caps. Stops at the first refusal (a cap, no key, Firecrawl
+    down): nothing is sent past a cap, and the reason is kept for the owner."""
+    from . import trends
+    now = now or dt.datetime.now(dt.UTC)
+    find = find or trends.find
+    st_path = _state_path(home, "hunt.json")
+    st = _read_json(st_path, {})
+    turn = st.get("next") if isinstance(st.get("next"), dict) else {}
+    offers = [o for _, o in sorted(load(home).items()) if o.get("keywords")
+              and not o.get("legal_review_required")]
+    queue: list[tuple[str, str]] = []
+    for rnd in range(max(len(o["keywords"]) for o in offers) if offers else 0):
+        for o in offers:
+            if rnd < len(o["keywords"]):
+                i = (int(turn.get(o["id"], 0)) + rnd) % len(o["keywords"])
+                queue.append((o["id"], o["keywords"][i]))
+    queue = queue[:max(0, max_searches)]
+    done, credits, new, stopped = [], 0, 0, None
+    for oid, kw in queue:
+        try:
+            r = find(home, kw, AUTO_LIMIT, now=now, audit=audit)
+        except trends.TrendError as e:
+            stopped = str(e)[:200]
+            break
+        done.append(kw)
+        credits += int(r.get("credits") or 0)
+        new += int(r.get("new") or 0)
+        turn[oid] = int(turn.get(oid, 0)) + 1
+    st["next"] = turn
+    st_path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_json(st_path, st)
+    return {"searched": done, "credits": credits, "new_results": new, "stopped": stopped}
+
+
+def tick(home: Path, *, now: dt.datetime | None = None, find: Any = None, assign: Any = None,
+         audit: Any = None) -> int:
+    """The autopilot's turn (every 30 minutes; works once a day): while the owner's switch is
+    on, hunt for trend evidence, then send the best-ranked offers to the producer as drafts.
+    Returns how many drafts were sent."""
+    from .governor import hold_reason
+    from .station import is_station
+    now = now or dt.datetime.now(dt.UTC)
+    if is_station() or hold_reason(home) is not None or not auto(home)["on"] or not load(home):
+        return 0
+    st_path = _state_path(home, "hunt.json")
+    if _read_json(st_path, {}).get("day") == now.date().isoformat():
+        return 0
+    h = hunt(home, now=now, find=find, audit=audit)
+    try:
+        out = missions(home, "process:autopilot", now=now, assign=assign)
+        note = None
+    except (KeyError, ValueError, PermissionError) as e:   # e.g. the producer not approved yet
+        out, note = [], f"no drafts sent: {e}"[:200]
+    sent = [x["offer"] for x in out if x.get("sent")]
+    if audit is not None and sent:
+        audit.append("offers.missions", "process:autopilot", {"sent": sent})
+    st = _read_json(st_path, {})
+    st["day"] = now.date().isoformat()
+    st["last"] = {"at": now.isoformat(timespec="seconds"), **h, "drafts_sent": sent,
+                  "held": [f"{x['offer']}: {x['why']}" for x in out if not x.get("sent")],
+                  "note": note}
+    atomic_write_json(st_path, st)
+    return len(sent)
 
 
 def _brief(o: dict[str, Any], r: dict[str, Any]) -> str:

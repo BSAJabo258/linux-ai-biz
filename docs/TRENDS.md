@@ -116,6 +116,25 @@ Each offer by commissions counted, pending and reversed, best first, with what t
 an earning offer is worth more variants of its best post, and a small capped paid test may
 be proposed to you. BAU never places an ad: paid ads stay off until you decide otherwise.
 
+## 8. Let it run every day (optional)
+
+```bash
+bau offers auto on      # you, at a terminal; `bau offers auto off` stops it
+bau offers auto         # the switch and what the last run did
+```
+
+While the switch is on, the autopilot works once a day:
+
+1. Up to 6 searches on your offers' keywords (about 12 credits), taking turns between offers
+   and keywords from day to day. Your caps still apply: the first search that would pass a
+   cap is not sent, and the run stops there with the reason kept.
+2. Then the same step as `bau offers missions`: the best-ranked offers go to the producer as
+   draft tasks, each offer at most once in 7 days.
+
+It makes drafts only. It never posts, spends, or joins a program. It waits while BAU is on
+HOLD, on the operations-station laptop, and until the producer is approved (the last run
+says so). Offers marked for legal review are not searched or sent.
+
 ## TikTok, for later steps
 
 An unaudited TikTok app posts privately only (`src/bau/tiktok.py`). Public automatic posting
