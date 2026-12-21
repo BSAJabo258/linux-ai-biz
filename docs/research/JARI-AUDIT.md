@@ -63,23 +63,24 @@ them for the owner by hand.
 
 The first deliverable is a working pipeline, not a dashboard.
 
-1. **Offer book (planned new module `offers`).** Affiliate programs and products the owner has joined:
+1. **Offer book (built 2026-12-21: `src/bau/offers.py`, `bau offers`).** Affiliate programs and products the owner has joined:
    network, merchant, commission, cookie days, link, disclosure text, allowed channels.
-   Jarvis may *suggest* programs; only the owner adds an approved one (a planned owner-only command,
+   Jarvis may *suggest* programs; only the owner adds an approved one (`bau offers add`,
    human at a terminal). No offer, no campaign.
-2. **Trend Hunter (planned module `trends` beside Repo Scout).** Pluggable sources (Firecrawl/Alexandria
-   first, free public sources where they exist), daily call cap, every signal saved with its
+2. **Trend Hunter (built 2026-12-21: `src/bau/trends.py`, `bau trends`).** Firecrawl search first
+   (other sources later), the owner's daily and monthly credit caps, every signal saved with its
    source URL so the Opportunity Miner's 2-evidence rule can pass honestly.
 3. **Wire into `opportunity.py`.** Trend signal + matching offer → `Opportunity` with real
-   evidence → rank → top 3 go to the floor as missions.
-4. **`affiliate_promo` factory in `factories.yaml`.** Stages: research → hook/script (writer) →
+   evidence → rank (built 2026-12-21: `bau offers rank`) → top 3 go to the floor as draft
+   tasks for the producer (built 2026-12-21: `bau offers missions`).
+4. **`affiliate_promo` factory in `factories.yaml` (built 2026-12-21).** Stages: research → hook/script (writer) →
    claim check (qa) → creative (clips/picstation) → affiliate disclosure gate → rights gate →
    owner approval → publish. Ships inactive, like every factory.
-5. **Tracked links (planned module `links`).** One Bitly link per creative per channel; nightly
+5. **Tracked links (planned module `links`; deferred by the owner 2026-12-21: Impact's reporting first).** One Bitly link per creative per channel; nightly
    click read-back into the ledger as `kind: clicks` (not revenue).
-6. **Commission import.** Read the joined network's report (API or CSV the owner drops in)
+6. **Commission import (built 2026-12-21: `bau offers import`, Impact's CSV; its API reference needs a login).** Read the joined network's report (API or CSV the owner drops in)
    into `revenue.jsonl` as real rows. The automaton then counts them like PayPal income.
-7. **Revenue Optimizer.** Rank campaigns by commission per creative, not by views; pause
+7. **Revenue Optimizer (built 2026-12-21 as `bau offers report`).** Rank campaigns by commission per creative, not by views; pause
    losers, make variants of winners. Propose (never place) a capped paid test once a
    campaign has real sales.
 
@@ -89,3 +90,8 @@ The first deliverable is a working pipeline, not a dashboard.
 - Which posting channel to connect first (official API sign-in).
 - Whether to give Jarvis its own Firecrawl and Bitly API keys, and a daily spend cap for
   Firecrawl calls.
+
+**The owner's answer (2026-12-21):** Impact first (he signs up and accepts its terms), TikTok
+first through the existing adapter (an unaudited TikTok app posts privately only), a separate
+Firecrawl key for Jarvis at 25 credits a day within the free 1,000 a month with no paid
+overage, Bitly later, paid ads off.

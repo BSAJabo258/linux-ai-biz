@@ -105,3 +105,16 @@ gods_eye_media:
     - {id: rights_check, type: gate, domain: monetize}
     - {id: approval, type: approval, capability: publish.video}
     - {id: publish, type: tool, capability: publish.video}
+affiliate_promo:
+  description: Affiliate promotion - one original short video for one joined offer (the owner's plan 2026-12-21, docs/TRENDS.md)
+  mission_type: publish_video
+  stages:
+    - {id: research, type: agent, agent: research, prompt: "Read the offer (bau offers list) and its trend evidence; list only facts from the merchant's own page and the cited sources."}
+    - {id: script, type: agent, agent: writer, prompt: "Write a hook, a script under 45 seconds and a caption whose first line is the offer's disclosure, word for word."}
+    - {id: claim_check, type: agent, agent: qa, prompt: "Check every claim against its source; list any invented result, price, review, testimonial or earnings claim."}
+    - {id: editorial_qa, type: checklist, items: [disclosure_first_line, claims_substantiated, no_fake_testimonials, no_earnings_claims, sfw_only]}
+    - {id: production, type: checklist, items: [visuals_produced, music_licensed, captions_burned_in]}
+    - {id: ai_disclosure, type: gate, domain: publish}
+    - {id: rights_check, type: gate, domain: monetize}
+    - {id: approval, type: approval, capability: publish.video}
+    - {id: publish, type: tool, capability: publish.video}

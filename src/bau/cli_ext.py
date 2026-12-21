@@ -946,6 +946,69 @@ def cmd_gigs(a):
     return EXIT_OK
 
 
+def cmd_offers(a):
+    """The offer list: affiliate programs the owner joined (docs/TRENDS.md)."""
+    from . import offers as OF
+    home = bau_home()
+    try:
+        if a.of_cmd == "add":
+            who = _human()
+            rec = OF.add(home, a.id, network=a.network, merchant=a.merchant, product=a.product,
+                         commission=a.commission, link=a.link, disclosure=a.disclosure,
+                         channels=a.channel, keywords=a.keyword, by=who,
+                         cookie_days=a.cookie_days)
+            AuditLog().append("offers.add", who, {"offer": rec["id"], "network": rec["network"]})
+            _out(rec)
+        elif a.of_cmd == "remove":
+            who = _human()
+            gone = OF.remove(home, a.id, who)
+            if gone:
+                AuditLog().append("offers.remove", who, {"offer": a.id})
+            print(f"Offer {a.id} removed." if gone else f"No offer {a.id}.")
+        elif a.of_cmd == "rank":
+            _out(OF.rank(home))
+        elif a.of_cmd == "missions":
+            who = _human()
+            out = OF.missions(home, who, top=a.top)
+            AuditLog().append("offers.missions", who,
+                              {"sent": [x["offer"] for x in out if x["sent"]]})
+            _out(out)
+        elif a.of_cmd == "import":
+            who = _human()
+            out = OF.import_report(home, Path(a.file), who)
+            AuditLog().append("offers.import", who, {k: out[k] for k in (
+                "counted", "counted_usd", "reversed", "reversed_usd", "pending")})
+            _out(out)
+        elif a.of_cmd == "report":
+            _out(OF.report(home))
+        else:
+            _out(list(OF.load(home).values()))
+    except (OF.OfferError, PermissionError, KeyError, ValueError) as e:
+        print(f"bau offers: {e}", file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
+def cmd_trends(a):
+    """The trend hunter: Firecrawl web search inside the owner's credit caps."""
+    from . import trends as TR
+    home = bau_home()
+    try:
+        if a.tr_cmd == "cap":
+            _out(TR.set_caps(home, a.daily, a.monthly, _human()))
+        elif a.tr_cmd == "find":
+            r = TR.find(home, a.query, a.limit, audit=AuditLog())
+            _out({k: r[k] for k in ("query", "credits", "new", "spent", "caps")}
+                 | {"results": [{"title": s["title"], "url": s["url"]} for s in r["results"]]})
+        else:
+            _out({"caps": TR.caps(home) or "not set: bau trends cap --daily N --monthly N",
+                  "spent": TR.spent(home), "saved_results": len(TR.signals(home))})
+    except (TR.TrendError, PermissionError) as e:
+        print(f"bau trends: {e}", file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
 def cmd_services(a):
     """Productized services: offers, orders, the order's path (docs/SERVICES.md)."""
     from . import services as SV
@@ -3339,6 +3402,48 @@ def register(sub: argparse._SubParsersAction) -> None:
     x = w.add_parser("min", help="you: leave out gigs paying less than this")
     x.add_argument("usd", type=float)
     s.set_defaults(fn=cmd_gigs)
+
+    s = sub.add_parser("offers", help="affiliate offers you joined, ranked on trend evidence "
+                       "(docs/TRENDS.md)")
+    w = s.add_subparsers(dest="of_cmd")
+    w.add_parser("list", help="every offer")
+    w.add_parser("rank", help="each offer through the Opportunity Miner")
+    x = w.add_parser("add", help="you, at a terminal: an affiliate program you joined")
+    x.add_argument("id", help="short name, e.g. mic-shure-mv7")
+    x.add_argument("--network", required=True, help="e.g. Impact")
+    x.add_argument("--merchant", required=True)
+    x.add_argument("--product", required=True)
+    x.add_argument("--commission", required=True, help="as the program states it, e.g. 8%%")
+    x.add_argument("--cookie-days", type=int)
+    x.add_argument("--link", required=True, help="your https affiliate link from the network")
+    x.add_argument("--disclosure", required=True,
+                   help="the line every post shows, e.g. '#ad - I earn a commission'")
+    x.add_argument("--channel", action="append", required=True,
+                   help="tiktok, youtube or instagram (repeat for more)")
+    x.add_argument("--keyword", action="append", required=True,
+                   help="words that match trend results (repeat for more)")
+    x = w.add_parser("remove", help="you, at a terminal: take an offer off")
+    x.add_argument("id")
+    x = w.add_parser("missions", help="you: the best-ranked offers become draft tasks for "
+                     "the producer")
+    x.add_argument("--top", type=int, default=3)
+    x = w.add_parser("import", help="you: Impact's action report (CSV you downloaded) into "
+                     "the ledger")
+    x.add_argument("file")
+    w.add_parser("report", help="each offer by real commissions, with what to do next")
+    s.set_defaults(fn=cmd_offers)
+
+    s = sub.add_parser("trends", help="trend hunter: Firecrawl search inside your credit caps "
+                       "(docs/TRENDS.md)")
+    w = s.add_subparsers(dest="tr_cmd")
+    w.add_parser("status", help="caps, credits spent, saved results")
+    x = w.add_parser("cap", help="you, at a terminal: Firecrawl credits a day and a month")
+    x.add_argument("--daily", type=int, required=True)
+    x.add_argument("--monthly", type=int, required=True)
+    x = w.add_parser("find", help="one search (about 2 credits per 10 results)")
+    x.add_argument("query")
+    x.add_argument("--limit", type=int, default=10)
+    s.set_defaults(fn=cmd_trends)
 
     s = sub.add_parser("station", help="the laptop as Jarvis's operations station "
                        "(docs/LAPTOP-STATION.md)")
