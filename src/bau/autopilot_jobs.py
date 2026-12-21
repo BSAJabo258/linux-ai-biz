@@ -270,6 +270,12 @@ def seed(home: Path, days: int = 7) -> int:
         n += services.tick(home)              # service orders: paid → researcher → report card
     except Exception:  # noqa: BLE001 - the rest of the autopilot's work goes on
         pass
+    from . import offers
+    try:
+        from .audit import AuditLog
+        n += offers.tick(home, audit=AuditLog(home / "audit" / "chain.jsonl"))  # affiliate drafts
+    except Exception:  # noqa: BLE001 - the rest of the autopilot's work goes on
+        pass
     from . import gigs
     try:
         gigs.tick(home)                       # paid agent gigs: read the index, hourly

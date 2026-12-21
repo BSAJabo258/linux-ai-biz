@@ -267,3 +267,93 @@ def test_report_ranks_by_real_commission(tmp_path):
     assert [r["offer"] for r in rows] == ["cam", "acme-mic"]
     assert rows[0]["counted_usd"] == 2.5 and "never placed by BAU" in rows[0]["advice"]
     assert rows[1]["advice"] == "not tested yet"
+
+
+# ------------------------------------------------------------------ the daily run
+
+
+@pytest.fixture
+def daily(tmp_path, monkeypatch):
+    monkeypatch.setattr("bau.station.is_station", lambda *a, **k: False)
+    monkeypatch.setattr("bau.governor.hold_reason", lambda *a, **k: None)
+    _offer(tmp_path)
+    TR.set_caps(tmp_path, 25, 1000, OWNER)
+    return tmp_path
+
+
+def _finder(urls_per_call=2, fail_after=None):
+    calls = []
+
+    def find(home, q, limit, now=None, audit=None):
+        if fail_after is not None and len(calls) >= fail_after:
+            raise TR.TrendError("not sent: would pass your caps")
+        calls.append(q)
+        return TR.find(home, q, limit, key="k", now=now, opener=Opener(_answer(
+            *[f"https://r.example/{q.replace(' ', '-')}/{len(calls)}/{i}"
+              for i in range(urls_per_call)])))
+    find.calls = calls
+    return find
+
+
+def _assigner():
+    got = []
+
+    def assign(home, role, objective, by, kind, source_note):
+        got.append({"role": role, "by": by, "kind": kind})
+        return {"id": f"t{len(got)}"}
+    assign.got = got
+    return assign
+
+
+def test_daily_run_is_off_until_the_owner_turns_it_on(daily):
+    assert OF.auto(daily)["on"] is False
+    find, assign = _finder(), _assigner()
+    assert OF.tick(daily, now=NOW, find=find, assign=assign) == 0
+    assert find.calls == [] and assign.got == []
+    with pytest.raises(PermissionError):
+        OF.set_auto(daily, True, "process:autopilot")
+    with pytest.raises(PermissionError):
+        OF.missions(daily, "process:autopilot", now=NOW, assign=assign)
+
+
+def test_daily_run_hunts_then_sends_drafts_once_a_day(daily):
+    OF.set_auto(daily, True, OWNER, now=NOW)
+    find, assign = _finder(urls_per_call=3), _assigner()
+    assert OF.tick(daily, now=NOW, find=find, assign=assign) == 1
+    assert find.calls == ["podcast mic", "usb microphone"]      # saved sorted
+    assert assign.got == [{"role": "producer", "by": "process:autopilot", "kind": "draft"}]
+    last = OF.auto(daily)["last_run"]
+    assert last["drafts_sent"] == ["acme-mic"] and last["new_results"] == 6
+    # the same day: nothing more; Firecrawl is not called again
+    assert OF.tick(daily, now=NOW + dt.timedelta(hours=5), find=find, assign=assign) == 0
+    assert len(find.calls) == 2
+
+
+def test_hunt_takes_turns_and_stops_at_the_cap(daily):
+    OF.add(daily, "zeta-cam", network="Impact", merchant="Zeta", product="webcam",
+           commission="5%", link="https://z.example/a", disclosure="affiliate link",
+           channels=["tiktok"], keywords=["webcam", "streaming cam", "4k cam"], by=OWNER)
+    find = _finder()
+    h = OF.hunt(daily, now=NOW, find=find, max_searches=3)
+    assert find.calls == ["podcast mic", "4k cam", "usb microphone"]
+    h = OF.hunt(daily, now=NOW + dt.timedelta(days=1), find=find, max_searches=2)
+    assert find.calls[3:] == ["podcast mic", "streaming cam"]   # next turn; acme wraps round
+    stopped = OF.hunt(daily, now=NOW + dt.timedelta(days=2), find=_finder(fail_after=1),
+                      max_searches=5)
+    assert len(stopped["searched"]) == 1 and "caps" in stopped["stopped"]
+    assert h["stopped"] is None
+
+
+def test_daily_run_waits_on_hold_station_and_missing_producer(daily, monkeypatch):
+    OF.set_auto(daily, True, OWNER, now=NOW)
+    monkeypatch.setattr("bau.governor.hold_reason", lambda *a, **k: "owner hold")
+    assert OF.tick(daily, now=NOW, find=_finder(), assign=_assigner()) == 0
+    monkeypatch.setattr("bau.governor.hold_reason", lambda *a, **k: None)
+    monkeypatch.setattr("bau.station.is_station", lambda *a, **k: True)
+    assert OF.tick(daily, now=NOW, find=_finder(), assign=_assigner()) == 0
+    monkeypatch.setattr("bau.station.is_station", lambda *a, **k: False)
+
+    def no_producer(*a, **k):
+        raise KeyError("producer is not approved")
+    assert OF.tick(daily, now=NOW, find=_finder(), assign=no_producer) == 0
+    assert "producer" in OF.auto(daily)["last_run"]["note"]
