@@ -54,6 +54,57 @@ Or ask Jarvis: "what's new in open source this week?" (the `open_source_watch` t
 - **Test next** means "worth `bau scout inspect`, a sandbox test and a benchmark" - never
   "adopt". Cost is always *unknown until benchmarked*. You decide what is integrated.
 
+## GitHub intelligence: every kind of search, blueprints and research memory
+
+The owner's spec (2026-12-21): use GitHub as a research place, not only a list of projects,
+and only call something verified with evidence. Nothing here downloads, installs or runs
+a project.
+
+**Search one kind of thing at a time.** Each kind has its own rules, and BAU checks the
+query before it goes to GitHub:
+
+```bash
+bau scout search repositories "retry backoff language:python stars:>200"
+bau scout search code "exponential backoff language:python"      # needs GITHUB_TOKEN
+bau scout search issues "rate limit repo:OWNER/NAME state:open"
+bau scout search pulls "rate limit repo:OWNER/NAME is:merged"
+bau scout search commits "fix retry repo:OWNER/NAME"
+bau scout search topics "web-scraping is:featured"
+bau scout search workflows "pytest language:yaml"                # CI files
+```
+
+- A filter that belongs to another kind of search is refused before anything is sent,
+  and the answer names the kind that takes it (for example `stars:` works for
+  repositories, not code).
+- GitHub's own limits are checked first: 256 characters of words, at most 5 AND / OR /
+  NOT, a word in every code search, and a token for code search.
+- GitHub's search cannot find discussions, releases or `symbol:`. BAU says so instead of
+  sending a search that would come back wrong. A project's latest release is in its
+  blueprint.
+- When GitHub runs out of time it returns part of the answer. BAU passes that on as
+  `"incomplete": true`, so a short list is never taken as everything.
+
+**Blueprints are pinned to a commit.** `bau scout blueprint OWNER/NAME` reads the
+project's file tree at the exact commit its main branch is on, plus its manifests, CI
+workflow files and latest release. It says how BAU could use the project and gives it one
+verification class:
+
+| Class | Means | Needs |
+|---|---|---|
+| A | Verified implementation | Scout's own sandbox ran its tests and they **passed, at this same commit** |
+| B | Partially verified | source code, tests and CI workflow files, a push in the last year, not archived; nothing was run here |
+| C | Architectural reference | mostly documents or prompts, no program |
+| D | Experimental | archived, untouched for a year, or missing tests or CI |
+
+The README, a green CI badge or workflow files alone can never make a project A. Today
+nothing reaches A yet: that needs sandbox test results written back to Scout (next phases,
+item 1). The blueprint also lists what is missing for the next class.
+
+**Research memory.** `bau scout blueprints` lists every saved blueprint, newest first, with
+its class, licence and commit. `--word retry` filters by name, topics, kind or
+dependencies. `--recheck` asks GitHub where each project is now and marks the ones that
+moved as stale; read a stale one again with `bau scout blueprint`.
+
 ## GitHub's rate limits
 
 Checked 2026-10-09 against GitHub's *Rate limits* and *Best practices* pages for the REST
@@ -121,6 +172,11 @@ stdlib plus PyYAML, which BAU already uses.
    work.
 6. **More sources.** Package registries and model registries, as further adapters beside
    `scout/github.py`.
+7. **Comparing projects for one capability.** Put several blueprints for the same need side
+   by side (what each really does, evidence, upkeep, security, dependencies, licence, how
+   hard to join) and name the common pattern. Planned, not built.
+8. **Jarvis tools for search and blueprints.** Today they are terminal commands and an
+   autopilot job. Planned, not built.
 
 ## Branch protection (the owner sets this once)
 
@@ -146,6 +202,21 @@ GitHub REST search API, checked 2026-10-09 at docs.github.com/en/rest/search/sea
 - The search items carry the license `spdx_id`, `fork`, `archived`, `pushed_at` and
   `size` fields.
 
-The details are recorded in `scout/github.py`. GitHub is a research source here, not a
+Search modes, checked 2026-12-21 at docs.github.com (rest/search/search, rest/commits/commits
+and the search-github pages for repositories, code (legacy syntax, which the REST endpoint
+uses), issues and pull requests, commits and topics):
+
+- Code, commits, issues (pull requests too) and topics each have their own `/search/...`
+  endpoint, up to 100 results a page.
+- Code search needs a token and allows 10 a minute. Qualifiers for repositories, users
+  or commits do not work in it. It needs a search word unless it uses `filename:`, and it
+  searches only the default branch.
+- Queries over 256 characters of words, or with more than five AND / OR / NOT, fail. A
+  timed-out search sets `incomplete_results`.
+- `GET /repos/{owner}/{repo}/commits/{ref}` with `application/vnd.github.sha` returns the
+  commit id.
+
+The qualifier tables are in `src/bau/scout/query.py`, and the rest is recorded in
+`scout/github.py`. GitHub is a research source here, not a
 publishing platform, so there is no `examples/platform-*.yaml` record: BAU never posts to
 GitHub through the scout.
