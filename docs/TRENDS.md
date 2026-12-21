@@ -125,7 +125,7 @@ bau offers auto         # the switch and what the last run did
 
 While the switch is on, the autopilot works once a day:
 
-1. Up to 6 searches on your offers' keywords (about 12 credits), taking turns between offers
+1. Up to 6 searches on your offers' and your own products' (`docs/MERCHANT.md`) keywords (about 12 credits), taking turns between offers
    and keywords from day to day. Your caps still apply: the first search that would pass a
    cap is not sent, and the run stops there with the reason kept.
 2. Then the same step as `bau offers missions`: the best-ranked offers go to the producer as
