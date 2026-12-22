@@ -37,6 +37,23 @@ keys, and no model download (HF_HUB_OFFLINE, its models folder set, its face mod
 When it is not ready or finds nothing, the loudness cut is made instead and the card and the
 audit chain say which engine cut each clip. Either way the clip goes through the same checks,
 disclosure and Accept card.
+
+Whop's Content Rewards (docs.whop.com/memberships-and-access/third-party-apps/content-rewards,
+read 2026-12-21; the method behind the "Whop clipping" videos, the owner's ask that day): a
+creator runs a clipping campaign with a reward per 1,000 views, a budget, a minimum payout
+before a video reaches review and a maximum payout per video, the platforms it accepts
+(TikTok, YouTube Shorts, X, Instagram Reels), the footage clippers may use ("Available
+content", often a shared folder) and its requirements; the creator approves each submission
+and Whop then pays by views. So a campaign here may name its footage as a folder of the
+files the owner downloaded from the campaign (`footage`) instead of channels.
+
+Picking the moments: YouTube's "Most Replayed" graph when the video has one (yt-dlp gives it
+as `heatmap`, segments with a value from 0 to 1): the parts viewers rewatch; else the loudest
+seconds. Volume: up to 100 clips a day per campaign, YouTube's default of 100 video uploads a
+day per project (developers.google.com/youtube/data/determine_quota_cost, read 2026-12-21).
+The owner posts a campaign's whole batch with one command (`post_batch`) and gets the links to
+submit; `export` puts clips and their captions in a folder for the platforms BAU does not
+post to.
 """
 
 from __future__ import annotations
@@ -65,6 +82,12 @@ EXTRACTORS = "youtube.*,twitch.*,kick.*"
 CLIP_SECONDS = 40
 MAX_SECONDS = 180                 # YouTube: a vertical video up to three minutes is a Short
 PER_DAY = 3
+MAX_PER_DAY = 100                 # YouTube's default video uploads a day per project
+NETWORKS = ("whop", "contentrewards", "other")
+PLATFORMS = ("youtube", "tiktok", "instagram", "x")
+VIDEO_EXT = (".mp4", ".mov", ".mkv", ".webm", ".m4v")
+BATCH_LIMIT = 20                  # clips one Accept posts
+HEAT_FLOOR = 0.4                  # a replayed part counts from 40% of the video's peak
 SKIP_START = 120                  # a stream's first minutes are its waiting screen
 W, H = 1080, 1920
 AD = "#ad"
@@ -113,7 +136,9 @@ def _source_ok(url: str) -> bool:
 def add_campaign(home: Path, by: str, name: str, url: str, sources: list[str], caption: str,
                  hashtags: list[str], rate_per_1k: float = 0.0, overlay: str = "",
                  seconds: int = CLIP_SECONDS, per_day: int = PER_DAY,
-                 engine: str = "loudness") -> dict[str, Any]:
+                 engine: str = "loudness", network: str = "other",
+                 platforms: list[str] | None = None, min_payout: float = 0.0,
+                 max_payout: float = 0.0, footage: str = "") -> dict[str, Any]:
     """The owner copies the brief: which channels' streams, the caption and hashtags every
     clip must carry, the overlay file (put in BAU_HOME/clips/overlays). He also picks the
     engine that cuts the clips (ENGINES)."""
@@ -122,9 +147,22 @@ def add_campaign(home: Path, by: str, name: str, url: str, sources: list[str], c
     if not url.startswith("https://"):
         raise ClipError("the campaign's own link, starting https://")
     sources = [s.strip().rstrip("/") for s in sources if s.strip()]
-    if not sources or not all(_source_ok(s) for s in sources):
+    if not all(_source_ok(s) for s in sources):
         raise ClipError("sources: the streamer's own channel links from the brief (https, "
                         "on " + ", ".join(SOURCE_HOSTS) + ")")
+    folder = Path(footage).expanduser().resolve() if footage else None
+    if folder is not None and not folder.is_dir():
+        raise ClipError(f"no folder at {folder}: put the campaign's footage there first")
+    if not sources and folder is None:
+        raise ClipError("give the brief's channels (--source) or the folder of the footage "
+                        "the campaign shared (--footage)")
+    if network not in NETWORKS:
+        raise ClipError("network: " + ", ".join(NETWORKS))
+    platforms = sorted(set(platforms or ["youtube"]))
+    if bad := [p for p in platforms if p not in PLATFORMS]:
+        raise ClipError(f"platform {bad[0]!r}: " + ", ".join(PLATFORMS))
+    if not 1 <= int(per_day) <= MAX_PER_DAY:
+        raise ClipError(f"1 to {MAX_PER_DAY} clips a day (YouTube's daily upload limit)")
     if not caption.strip():
         raise ClipError("the caption the brief asks every clip to carry")
     if not 5 <= int(seconds) <= MAX_SECONDS:
@@ -139,14 +177,23 @@ def add_campaign(home: Path, by: str, name: str, url: str, sources: list[str], c
                  "caption": caption.strip(),
                  "hashtags": [h if h.startswith("#") else "#" + h for h in hashtags if h],
                  "rate_per_1k": float(rate_per_1k), "overlay": Path(overlay).name if overlay
-                 else "", "seconds": int(seconds), "per_day": max(1, int(per_day)),
-                 "engine": engine, "added_by": by, "added_at": _now().isoformat(timespec="seconds")}
+                 else "", "seconds": int(seconds), "per_day": int(per_day),
+                 "engine": engine, "network": network, "platforms": platforms,
+                 "min_payout": float(min_payout), "max_payout": float(max_payout),
+                 "footage": str(folder) if folder else "",
+                 "added_by": by, "added_at": _now().isoformat(timespec="seconds")}
     p = _dir(home) / "campaigns.yaml"
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(yaml.safe_dump(data, sort_keys=True))
     _audit(home).append("clips.campaign_added", by, {"campaign": cid, "url": url,
                                                      "engine": engine})
     return data[cid]
+
+
+def batched(camp: dict[str, Any]) -> bool:
+    """Over PER_DAY clips a day, Jarvis shows one card for the campaign's batch, not a card
+    per clip."""
+    return int(camp.get("per_day", PER_DAY)) > PER_DAY
 
 
 def from_campaign(camp: dict[str, Any], meta: dict[str, Any]) -> bool:
@@ -175,7 +222,7 @@ def _ytdlp(run: Run, args: list[str], timeout: int) -> subprocess.CompletedProce
 def latest(camp: dict[str, Any], run: Run = subprocess.run, n: int = 3) -> list[str]:
     """The newest videos on the brief's channels (links only, nothing downloaded)."""
     out: list[str] = []
-    for src in camp["sources"]:
+    for src in camp.get("sources") or []:
         data = json.loads(_ytdlp(run, ["--flat-playlist", "--playlist-end", str(n), "-J",
                                        "--", src], 120).stdout or "{}")
         for e in data.get("entries") or []:
@@ -221,6 +268,32 @@ def moments(levels: list[tuple[float, float]], seconds: int, count: int,
     out = []
     for p in sorted(picked):
         start = max(0.0, p - seconds * 0.6)
+        out.append((round(start, 1), round(min(start + seconds, end), 1)))
+    return out
+
+
+def replayed(heat: list[dict[str, Any]], seconds: int, count: int) -> list[tuple[float, float]]:
+    """The most rewatched parts from YouTube's Most Replayed graph, each far from the others;
+    a clip starts a little before the part's middle. Parts under HEAT_FLOOR of the peak are
+    left out: they are not what people come back for."""
+    segs = [(float(h["start_time"]), float(h["end_time"]), float(h["value"])) for h in heat
+            if {"start_time", "end_time", "value"} <= set(h)]
+    if not segs:
+        return []
+    top = max(v for _, _, v in segs) or 1.0
+    end = max(b for _, b, _ in segs)
+    picked: list[float] = []
+    for a, b, v in sorted(segs, key=lambda s: -s[2]):
+        if v < HEAT_FLOOR * top:
+            break
+        mid = (a + b) / 2
+        if all(abs(mid - p) >= seconds for p in picked):
+            picked.append(mid)
+        if len(picked) == count:
+            break
+    out = []
+    for p in sorted(picked):
+        start = max(0.0, min(p - seconds * 0.4, end - seconds))
         out.append((round(start, 1), round(min(start + seconds, end), 1)))
     return out
 
@@ -434,7 +507,9 @@ def make(home: Path, cid: str, url: str, run: Run = subprocess.run, count: int =
             engine = "loudness"
         span = max(seconds, CHOP_WINDOW) if engine == "chopify" else seconds
         levels = loudness(sound, run)
-        want = moments(levels, span, count + len(done))
+        want = replayed(meta.get("heatmap") or [], span, count + len(done))
+        picked_by = "most_replayed" if want else "loudness"
+        want = want or moments(levels, span, count + len(done))
         taken = [(i["start"], i["end"]) for i in done]
         want = [w for w in want if all(w[1] <= a or w[0] >= b for a, b in taken)][:count]
         overlay = (_dir(home) / "overlays" / camp["overlay"]) if camp["overlay"] else None
@@ -468,6 +543,7 @@ def make(home: Path, cid: str, url: str, run: Run = subprocess.run, count: int =
                     "source_title": (meta.get("title") or "")[:200], "from_campaign": True,
                     "start": round(start + a, 1), "end": round(start + b, 1),
                     "seconds": round(duration(out, run), 1), "engine": used,
+                    "picked_by": picked_by,
                     "file": str(out.relative_to(home)), "sha256": _sha256(out),
                     "title": title, "description": desc, "tags": tags, "status": "REVIEW",
                     "created_at": _now().isoformat(timespec="seconds"), "result": {}}
@@ -476,6 +552,48 @@ def make(home: Path, cid: str, url: str, run: Run = subprocess.run, count: int =
                                                                 "campaign": cid,
                                                                 "engine": used})
             made.append(item)
+    return made
+
+
+def make_file(home: Path, cid: str, video: Path, run: Run = subprocess.run,
+              count: int = 1) -> list[dict[str, Any]]:
+    """Clips from one file of the campaign's own footage (its shared folder): the loudest
+    moments, each a vertical clip with the overlay, on cards like the stream clips."""
+    camp = campaigns(home).get(cid)
+    if camp is None:
+        raise ClipError(f"no campaign {cid!r}: bau clips campaign add")
+    folder = Path(camp.get("footage") or "")
+    video = video.resolve()
+    if not camp.get("footage") or folder not in video.parents:
+        raise ClipError("only files in the campaign's footage folder")
+    key = f"footage:{video.name}"
+    done = [i for i in items(home) if i["campaign"] == cid and i["source_url"] == key]
+    seconds = camp["seconds"]
+    levels = loudness(video, run)
+    want = moments(levels, seconds, count + len(done), skip=0.0)
+    taken = [(i["start"], i["end"]) for i in done]
+    want = [w for w in want if all(w[1] <= a or w[0] >= b for a, b in taken)][:count]
+    overlay = (_dir(home) / "overlays" / camp["overlay"]) if camp["overlay"] else None
+    out_dir = _dir(home) / "out"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    made = []
+    for start, end in want:
+        clip_id = "cl_" + secrets.token_hex(5)
+        out = out_dir / f"{clip_id}.mp4"
+        render(video, out, end - start, overlay, run, skip=start)
+        title, desc, tags = words(camp, {"uploader": camp["name"],
+                                         "webpage_url": f"the campaign's footage, {video.name}"})
+        item = {"clip_id": clip_id, "campaign": cid, "campaign_url": camp["url"],
+                "source_url": key, "source_title": video.name[:200], "from_campaign": True,
+                "start": start, "end": end, "seconds": round(duration(out, run), 1),
+                "engine": "loudness", "picked_by": "loudness",
+                "file": str(out.relative_to(home)), "sha256": _sha256(out),
+                "title": title, "description": desc, "tags": tags, "status": "REVIEW",
+                "created_at": _now().isoformat(timespec="seconds"), "result": {}}
+        _save(home, item)
+        _audit(home).append("clips.made", "process:clips", {"clip": clip_id, "campaign": cid,
+                                                            "engine": "loudness"})
+        made.append(item)
     return made
 
 
@@ -500,6 +618,13 @@ def tick(home: Path, run: Run = subprocess.run, now: dt.datetime | None = None,
             if fresh:
                 made += len(make(home, cid, fresh[0], run, count=camp["per_day"] - today,
                                  resolve=resolve))
+            elif camp.get("footage"):
+                files = sorted(p for p in Path(camp["footage"]).iterdir()
+                               if p.suffix.lower() in VIDEO_EXT
+                               and f"footage:{p.name}" not in clipped)
+                if files:
+                    made += len(make_file(home, cid, files[0], run,
+                                          count=camp["per_day"] - today))
         except ClipError as e:
             _audit(home).append("clips.skipped", "process:clips",
                                 {"campaign": cid, "why": str(e)[:300]})
@@ -518,7 +643,8 @@ def post(home: Path, clip_id: str, client: Any, by: str, privacy: str,
     if item is None or item["status"] != "REVIEW":
         raise ClipError(f"{clip_id} is not waiting to be posted")
     if made_for_kids:
-        raise ClipError("GTA 6 is rated M: these clips are not made for kids")
+        raise ClipError("these clips are not made for kids (YouTube's rules for children's "
+                        "videos are not set up here)")
     if bad := problems(home, item):
         raise ClipError("; ".join(bad))
     item["status"] = "POSTING"                                   # never twice
@@ -536,6 +662,63 @@ def post(home: Path, clip_id: str, client: Any, by: str, privacy: str,
     _audit(home).append("clips.posted", by, {"clip": clip_id, "url": out.get("url"),
                                              "privacy": privacy})
     return item
+
+
+def post_batch(home: Path, cid: str, client: Any, by: str, privacy: str,
+               made_for_kids: bool, limit: int = 20,
+               now: dt.datetime | None = None) -> dict[str, Any]:
+    """The owner posts a campaign's waiting clips to YouTube Shorts with one command, at most
+    `limit` and never past 100 uploads today; stops at the first failure. Answers the links
+    to submit in the campaign (a clip earns only once submitted and approved)."""
+    if not by.startswith("human:"):
+        raise PermissionError("only the owner posts clips")
+    camp = campaigns(home).get(cid)
+    if camp is None:
+        raise ClipError(f"no campaign {cid!r}")
+    if "youtube" not in camp.get("platforms", ["youtube"]):
+        raise ClipError("this campaign does not accept YouTube; use bau clips export")
+    day = (now or _now()).date().isoformat()
+    posted_today = sum(1 for i in items(home) if (i.get("posted_at") or "")[:10] == day)
+    room = max(0, min(int(limit), MAX_PER_DAY - posted_today))
+    out, stopped = [], None
+    for item in [i for i in review(home) if i["campaign"] == cid][:room]:
+        try:
+            done = post(home, item["clip_id"], client, by, privacy, made_for_kids)
+        except Exception as e:  # noqa: BLE001 - said plainly, the rest wait for the next run
+            stopped = f"{item['clip_id']}: {e}"[:300]
+            break
+        out.append({"clip": done["clip_id"], "url": done["result"].get("url", "")})
+    left = sum(1 for i in review(home) if i["campaign"] == cid)
+    return {"posted": out, "submit_at": camp["url"], "stopped": stopped, "waiting": left,
+            "uploads_today": posted_today + len(out), "limit_today": MAX_PER_DAY}
+
+
+def export(home: Path, cid: str, dest: Path, by: str, limit: int = 50) -> dict[str, Any]:
+    """The owner takes a campaign's waiting clips to post by hand where BAU does not post
+    (TikTok, Instagram Reels, X): each clip with a .txt of its caption and hashtags, in his
+    folder. Every check a post gets runs first."""
+    if not by.startswith("human:"):
+        raise PermissionError("only the owner takes clips out to post")
+    camp = campaigns(home).get(cid)
+    if camp is None:
+        raise ClipError(f"no campaign {cid!r}")
+    dest = dest.expanduser()
+    dest.mkdir(parents=True, exist_ok=True)
+    out, held = [], []
+    for item in [i for i in review(home) if i["campaign"] == cid][:max(0, int(limit))]:
+        if bad := problems(home, item):
+            held.append({"clip": item["clip_id"], "why": "; ".join(bad)})
+            continue
+        target = dest / f"{item['clip_id']}.mp4"
+        shutil.copy2(home / item["file"], target)
+        (dest / f"{item['clip_id']}.txt").write_text(f"{item['title']}\n\n{item['description']}\n")
+        item.update(status="EXPORTED", exported_to=str(target),
+                    exported_at=_now().isoformat(timespec="seconds"))
+        _save(home, item)
+        out.append(str(target))
+    _audit(home).append("clips.exported", by, {"campaign": cid, "clips": len(out)})
+    return {"exported": out, "held": held, "folder": str(dest), "submit_at": camp["url"],
+            "platforms": camp.get("platforms", ["youtube"])}
 
 
 def drop(home: Path, clip_id: str, by: str) -> dict[str, Any]:

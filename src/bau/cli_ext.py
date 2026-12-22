@@ -886,9 +886,10 @@ def cmd_clips(a):
     home, c = bau_home(), a.clips_cmd or "list"
     try:
         if c == "campaign":
-            _out(CL.add_campaign(home, _human(), a.name, a.url, a.source, a.caption,
+            _out(CL.add_campaign(home, _human(), a.name, a.url, a.source or [], a.caption,
                                  a.hashtag or [], a.rate, a.overlay, a.seconds, a.per_day,
-                                 a.engine))
+                                 a.engine, a.network, a.platform, a.min_payout,
+                                 a.max_payout, a.footage or ""))
         elif c == "campaigns":
             _out(CL.campaigns(home))
         elif c == "make":
@@ -898,6 +899,12 @@ def cmd_clips(a):
                   "it to YouTube Shorts).")
         elif c == "run":
             print(f"{CL.tick(home)} new clip(s) on cards.")
+        elif c == "post-batch":
+            from . import youtube as Y
+            _out(CL.post_batch(home, a.campaign, Y.YouTubeClient(home), _human(), a.privacy,
+                               a.made_for_kids == "yes", a.limit))
+        elif c == "export":
+            _out(CL.export(home, a.campaign, Path(a.to), _human(), a.limit))
         else:
             _out([{k: i[k] for k in ("clip_id", "campaign", "status", "seconds", "title",
                                      "source_url")} | {"engine": i.get("engine", "loudness"),
@@ -3351,15 +3358,24 @@ def register(sub: argparse._SubParsersAction) -> None:
     x = w.add_parser("campaign", help="add a campaign you joined, with its brief's rules")
     x.add_argument("name")
     x.add_argument("--url", required=True, help="the campaign's own link")
-    x.add_argument("--source", action="append", required=True,
+    x.add_argument("--source", action="append",
                    help="a channel the brief allows clips from (repeat for more)")
+    x.add_argument("--footage", help="or: a folder of the footage the campaign shared, which "
+                   "you downloaded")
+    x.add_argument("--network", choices=["whop", "contentrewards", "other"], default="other")
+    x.add_argument("--platform", action="append",
+                   choices=["youtube", "tiktok", "instagram", "x"],
+                   help="a platform the campaign accepts (repeat; default youtube)")
+    x.add_argument("--min-payout", type=float, default=0.0, help="the campaign's minimum payout")
+    x.add_argument("--max-payout", type=float, default=0.0, help="the campaign's cap per video")
     x.add_argument("--caption", required=True, help="the text every clip must carry")
     x.add_argument("--hashtag", action="append", help="a hashtag the brief asks for (repeat)")
     x.add_argument("--rate", type=float, default=0.0, help="dollars per 1,000 views")
     x.add_argument("--overlay", default="", help="the brief's overlay picture, placed in "
                    "BAU_HOME/clips/overlays")
     x.add_argument("--seconds", type=int, default=40, help="clip length (5 to 180)")
-    x.add_argument("--per-day", type=int, default=3, help="clips a day for this campaign")
+    x.add_argument("--per-day", type=int, default=3, help="clips a day for this campaign "
+                   "(1 to 100)")
     x.add_argument("--engine", choices=["loudness", "chopify"], default="loudness",
                    help="what cuts the clips: the loudest seconds as they are, or chopify "
                    "(sentence-bounded, face-following, captioned; docs/CLIPS.md)")
@@ -3370,6 +3386,17 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("--count", type=int, default=1)
     w.add_parser("run", help="what the autopilot does: new streams, cut, on cards")
     w.add_parser("list", help="every clip and its state")
+    x = w.add_parser("post-batch", help="you: a campaign's waiting clips to YouTube Shorts at "
+                     "once, with the links to submit")
+    x.add_argument("campaign")
+    x.add_argument("--privacy", required=True, choices=["public", "unlisted", "private"])
+    x.add_argument("--made-for-kids", required=True, choices=["yes", "no"])
+    x.add_argument("--limit", type=int, default=20)
+    x = w.add_parser("export", help="you: a campaign's waiting clips and captions to a folder, "
+                     "to post on TikTok, Reels or X yourself")
+    x.add_argument("campaign")
+    x.add_argument("--to", required=True, help="your folder, e.g. ~/Videos/clips")
+    x.add_argument("--limit", type=int, default=50)
     s.set_defaults(fn=cmd_clips)
 
     s = sub.add_parser("youtube", help="your YouTube channel for clips (docs/CLIPS.md)")

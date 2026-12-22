@@ -158,7 +158,7 @@ def test_a_clip_goes_up_once_on_the_owners_accept_and_never_for_kids(home, small
     yt = FakeYouTube()
     with pytest.raises(PermissionError):
         C.post(home, item["clip_id"], yt, "agent:marketer", "public", False)
-    with pytest.raises(C.ClipError, match="rated M"):
+    with pytest.raises(C.ClipError, match="not made for kids"):
         C.post(home, item["clip_id"], yt, "human:owner", "public", True)
     out = C.post(home, item["clip_id"], yt, "human:owner", "unlisted", False)
     assert out["status"] == "POSTED" and out["result"]["url"].endswith("/v1")
@@ -229,3 +229,122 @@ def test_each_clip_is_a_card_in_jarvis_with_the_owners_two_answers(home, small, 
     j.confirm(cards[b["clip_id"]]["id"], False, "human:owner")
     assert C.get(home, b["clip_id"])["status"] == "DROPPED"
     assert not (home / b["file"]).exists()                       # its file is removed too
+
+
+# ---------------------------------------------------------------- Whop clipping at volume
+def test_most_replayed_parts_are_picked_far_apart_and_weak_parts_left_out():
+    heat = [{"start_time": t, "end_time": t + 10, "value": v} for t, v in
+            [(0, 0.1), (50, 1.0), (55, 0.9), (200, 0.6), (300, 0.2)]]
+    got = C.replayed(heat, 20, 5)
+    assert [a for a, _ in got] == [47.0, 197.0]        # 55 too close to 50; 0 and 300 too weak
+    assert all(b - a == 20 for a, b in got)
+    assert C.replayed([], 20, 3) == []
+
+
+class HeatYtdlp(FakeYtdlp):
+    """The same stream, with YouTube's Most Replayed graph peaking far from the shout."""
+
+    def __call__(self, args, **kw):
+        r = super().__call__(args, **kw)
+        if args[0] == "yt-dlp" and "-J" in args and "--flat-playlist" not in args:
+            meta = json.loads(r.stdout)
+            meta["heatmap"] = [{"start_time": 200, "end_time": 210, "value": 1.0},
+                               {"start_time": 0, "end_time": 10, "value": 0.05}]
+            r = subprocess.CompletedProcess(args, 0, json.dumps(meta), "")
+        return r
+
+
+@needs_ffmpeg
+def test_a_most_replayed_part_wins_over_the_loudest_seconds(home, small):
+    campaign(home)
+    item = C.make(home, "kai-cenat-gta-6", STREAM, HeatYtdlp(), count=1, resolve=PUBLIC)[0]
+    assert item["picked_by"] == "most_replayed" and item["start"] <= 205 <= item["end"]
+
+
+def test_a_whop_campaign_names_its_platforms_payouts_and_daily_number(home):
+    camp = campaign(home, network="whop", platforms=["tiktok", "youtube"], min_payout=6,
+                    max_payout=3000, per_day=100)
+    assert camp["network"] == "whop" and camp["platforms"] == ["tiktok", "youtube"]
+    with pytest.raises(C.ClipError, match="1 to 100"):
+        campaign(home, per_day=101)
+    with pytest.raises(C.ClipError, match="platform"):
+        campaign(home, platforms=["myspace"])
+    with pytest.raises(C.ClipError, match="--footage"):
+        campaign(home, sources=[])
+
+
+@needs_ffmpeg
+def test_footage_the_campaign_shared_is_clipped_from_its_folder_only(home, small, tmp_path):
+    folder = tmp_path / "footage"
+    folder.mkdir()
+    video = folder / "ep1.mp4"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i",
+                    "testsrc=size=640x360:rate=15:d=60", "-f", "lavfi", "-i",
+                    "aevalsrc='if(between(t,30,32),0.8,0.01)*sin(2*PI*440*t)':s=16000:d=60",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest",
+                    str(video)], check=True)
+    campaign(home, sources=[], footage=str(folder), network="whop")
+    made = C.make_file(home, "kai-cenat-gta-6", video, count=1)
+    assert made[0]["start"] <= 30 <= made[0]["end"] and not C.problems(home, made[0])
+    elsewhere = tmp_path / "other.mp4"
+    shutil.copy(video, elsewhere)
+    with pytest.raises(C.ClipError, match="footage folder"):
+        C.make_file(home, "kai-cenat-gta-6", elsewhere)
+    assert C.tick(home, FakeYtdlp(entries=())) == 0               # that file is done
+    shutil.copy(video, folder / "ep2.mp4")
+    assert C.tick(home, FakeYtdlp(entries=())) == 1               # a new file: the autopilot
+
+
+@needs_ffmpeg
+def test_the_owner_posts_a_whole_batch_and_gets_the_links_to_submit(home, small):
+    campaign(home, per_day=3)
+    C.make(home, "kai-cenat-gta-6", STREAM, FakeYtdlp(), count=2, resolve=PUBLIC)
+    yt = FakeYouTube()
+    with pytest.raises(PermissionError):
+        C.post_batch(home, "kai-cenat-gta-6", yt, "agent:marketer", "public", False)
+    out = C.post_batch(home, "kai-cenat-gta-6", yt, "human:owner", "public", False)
+    assert len(out["posted"]) == len(yt.sent) == 2 and out["waiting"] == 0
+    assert out["submit_at"] == "https://contentrewards.com/c/campaigns/abc"
+    assert C.post_batch(home, "kai-cenat-gta-6", yt, "human:owner", "public",
+                        False)["posted"] == []                      # nothing posted twice
+
+
+@needs_ffmpeg
+def test_export_hands_over_checked_clips_with_their_captions(home, small, tmp_path):
+    campaign(home, platforms=["tiktok"])
+    item = C.make(home, "kai-cenat-gta-6", STREAM, FakeYtdlp(), count=1, resolve=PUBLIC)[0]
+    with pytest.raises(C.ClipError, match="does not accept YouTube"):
+        C.post_batch(home, "kai-cenat-gta-6", FakeYouTube(), "human:owner", "public", False)
+    with pytest.raises(PermissionError):
+        C.export(home, "kai-cenat-gta-6", tmp_path / "out", "agent:marketer")
+    bad = C.make(home, "kai-cenat-gta-6", STREAM, FakeYtdlp(), count=1, resolve=PUBLIC)[0]
+    (home / bad["file"]).write_bytes(b"changed")
+    out = C.export(home, "kai-cenat-gta-6", tmp_path / "out", "human:owner")
+    assert out["held"][0]["clip"] == bad["clip_id"]                 # checked like a post
+    txt = (tmp_path / "out" / f"{item['clip_id']}.txt").read_text()
+    assert len(out["exported"]) == 1 and "#ad" in txt and "#GTA6" in txt
+    assert C.get(home, item["clip_id"])["status"] == "EXPORTED"
+
+
+@needs_ffmpeg
+def test_a_busy_campaign_is_one_card_that_posts_its_batch(home, small, monkeypatch):
+    from bau import youtube
+    from bau.assistant import Assistant
+    campaign(home, per_day=30)
+    a, b = C.make(home, "kai-cenat-gta-6", STREAM, FakeYtdlp(), count=2, resolve=PUBLIC)
+    yt = FakeYouTube()
+    monkeypatch.setattr(youtube, "YouTubeClient", lambda h=None: yt)
+    j = Assistant(home)
+    cards = j.setup_waiting()
+    assert not [c for c in cards if c["tool"] == "clip_post"]     # no card per clip
+    card = next(c for c in cards if c["tool"] == "clip_batch")
+    assert a["clip_id"] in card["summary"] and b["clip_id"] in card["summary"]
+    assert card["preview"] and not card["voice"]
+    j.confirm(card["id"], False, "human:owner")                   # Not now: both still wait
+    assert len(C.review(home)) == 2
+    assert not [c for c in j.setup_waiting() if c["tool"] == "clip_batch"]   # snoozed
+    j.setup_snoozed.clear()
+    card = next(c for c in j.setup_waiting() if c["tool"] == "clip_batch")
+    out = j.confirm(card["id"], True, "human:owner", choices={"privacy": "public", "kids": "no"})
+    assert out["done"] and len(yt.sent) == 2 and "shorts/v1" in out["result"]["said"]
+    assert C.review(home) == []
