@@ -1021,8 +1021,39 @@ def cmd_merchant(a):
                             license_file=Path(a.license) if a.license else None)
             AuditLog().append("merchant.package", who, {"product": a.id})
             _out(out)
-        elif a.mc_cmd == "board":
+        elif a.mc_cmd in ("board", "brief"):
             print(M.board_text(M.board(home)))
+        elif a.mc_cmd == "discover":
+            from . import trends as TR
+            out = M.discover(home, audit=AuditLog(), max_searches=a.searches)
+            _out(out | {"spent": TR.spent(home), "caps": TR.caps(home)})
+        elif a.mc_cmd == "opps":
+            rows = sorted(M.opportunities(home).values(),
+                          key=lambda o: -o.get("scored", {}).get("score", 0))
+            _out([{k: o.get(k) for k in ("id", "name", "state", "method", "fulfilment",
+                                         "price_usd", "next_action", "risks")}
+                  | {"score": o.get("scored", {}).get("score"),
+                     "sources": o.get("scored", {}).get("sources")} for o in rows])
+        elif a.mc_cmd == "opp-add":
+            who = _human()
+            o = M.add_opportunity(home, a.id, name=a.name, category=a.category,
+                                  method=a.method, fulfilment=a.fulfilment,
+                                  evidence=a.evidence, price=a.price, by=who,
+                                  notes=a.note or "")
+            AuditLog().append("merchant.opportunity", who, {"opportunity": o["id"],
+                                                            "state": o["state"]})
+            _out(o)
+        elif a.mc_cmd == "opp":
+            who = _human()
+            costs = {k: v for k, v in (("cost_usd", a.cost), ("shipping_usd", a.shipping),
+                                       ("fees_usd", a.fees), ("fulfilment_usd", a.fulfilment_cost),
+                                       ("ads_usd", a.ads), ("refund_pct", a.refund_pct),
+                                       ("commission_pct", a.commission_pct)) if v is not None}
+            o = M.set_opportunity(home, a.id, who, state=a.state, price=a.price,
+                                  competition=a.competition, costs=costs or None)
+            AuditLog().append("merchant.decision", who, {"opportunity": a.id,
+                                                         "state": o["state"]})
+            _out(o)
         else:
             _out(list(M.products(home).values()))
     except (M.MerchantError, PermissionError, OSError) as e:
@@ -3529,14 +3560,43 @@ def register(sub: argparse._SubParsersAction) -> None:
     w = s.add_subparsers(dest="mc_cmd")
     w.add_parser("products", help="every product line")
     w.add_parser("assets", help="each folder scanned, by kind")
-    w.add_parser("board", help="today's commercial opportunity board")
+    w.add_parser("board", help="today's merchant brief (same as brief)")
+    w.add_parser("brief", help="today's merchant brief: demand, opportunities, next actions")
+    w.add_parser("opps", help="every product opportunity, best score first")
+    x = w.add_parser("discover", help="one research cycle now, inside your Firecrawl caps")
+    x.add_argument("--searches", type=int, default=5, help="at most this many (2 credits each)")
+    x = w.add_parser("opp-add", help="you, at a terminal: an opportunity with its evidence")
+    x.add_argument("id", help="short name, e.g. wrapping-kit")
+    x.add_argument("--name", required=True)
+    x.add_argument("--category", required=True)
+    x.add_argument("--method", required=True, choices=("affiliate", "resale", "supplier", "own"))
+    x.add_argument("--fulfilment", required=True,
+                   choices=("digital", "local", "affiliate", "ship", "unknown"))
+    x.add_argument("--evidence", action="append", default=[],
+                   help="a link from BAU's own research results (repeat for more)")
+    x.add_argument("--price", type=float)
+    x.add_argument("--note")
+    x = w.add_parser("opp", help="you, at a terminal: decide on an opportunity, or give its "
+                     "numbers")
+    x.add_argument("id")
+    x.add_argument("--state", choices=("APPROVED", "ACTIVE", "PAUSED", "REJECTED"))
+    x.add_argument("--price", type=float, help="the selling price in dollars")
+    x.add_argument("--competition", choices=("low", "medium", "high"))
+    x.add_argument("--cost", type=float, help="product cost in dollars")
+    x.add_argument("--shipping", type=float)
+    x.add_argument("--fees", type=float, help="platform fees in dollars")
+    x.add_argument("--fulfilment-cost", type=float)
+    x.add_argument("--ads", type=float, help="advertising per sale in dollars")
+    x.add_argument("--refund-pct", type=float)
+    x.add_argument("--commission-pct", type=float, help="for an affiliate offer")
     x = w.add_parser("scan", help="you, at a terminal: list a folder of your work (read only)")
     x.add_argument("folder")
     x = w.add_parser("add", help="you, at a terminal: a product line made from your work")
     x.add_argument("id", help="short name, e.g. producer-vault")
     x.add_argument("--name", required=True)
-    x.add_argument("--line", required=True, choices=("music", "workflow", "design", "apparel",
-                                                     "software", "research", "other"))
+    x.add_argument("--line", required=True, choices=("workflow", "design", "apparel",
+                                                     "software", "research", "printable",
+                                                     "other"))
     x.add_argument("--price", type=float, help="US dollars; leave out while undecided")
     x.add_argument("--keyword", action="append", required=True,
                    help="what buyers search for (repeat for more)")
