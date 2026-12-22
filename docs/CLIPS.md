@@ -166,6 +166,48 @@ sudo curl -L -o yunet.onnx https://github.com/opencv/opencv_zoo/raw/main/models/
 Do not run chopify's own `install.sh`: it starts chopify's web page on port 8765, which is
 Mission Control's port.
 
+## Whop clipping at volume (many clips a day)
+
+This is the "Whop clipping" method from the videos: creators run **Content Rewards** campaigns
+on Whop (docs.whop.com, read 2026-12-21). Each campaign sets a pay per 1,000 views, a budget, a
+minimum payout before a video is reviewed, a cap per video, the platforms it accepts (TikTok,
+YouTube Shorts, X, Instagram Reels), the footage you may use and its rules. The creator approves
+each video you submit, then Whop pays by views. You join the campaigns yourself on Whop; that
+is what gives you the right to the footage.
+
+1. Join a clipping campaign on Whop and read its rules.
+2. If it shares footage as a folder (often Google Drive), download the files into one folder,
+   for example `~/Videos/whop/kai`.
+3. Tell Jarvis about it, with the campaign's own numbers:
+
+   ```bash
+   bau clips campaign "Kai Whop" --url https://whop.com/... --network whop \
+     --footage ~/Videos/whop/kai --platform tiktok --platform youtube \
+     --caption "the text the rules ask for" --hashtag GTA6 \
+     --min-payout 6 --max-payout 3000 --per-day 30 --seconds 30
+   ```
+
+   Use `--source` instead of `--footage` when the rules name the creator's channels.
+4. Each autopilot run cuts clips up to your number a day (at most 100: YouTube's daily upload
+   limit for one app). For YouTube videos it first uses YouTube's **Most Replayed** graph (the
+   parts people rewatch), then the loudest seconds.
+5. Post a whole batch to YouTube Shorts with one command; it prints each link to submit:
+
+   ```bash
+   bau clips post-batch kai-whop --privacy public --made-for-kids no --limit 20
+   ```
+
+6. For TikTok, Reels or X, take the batch out with its captions and post it in each app:
+
+   ```bash
+   bau clips export kai-whop --to ~/Videos/clips
+   ```
+
+7. Submit each link in the Whop campaign. A clip earns only once it is submitted and approved.
+
+Every clip carries #ad and the paid-clip line, and every check runs again before a post or an
+export. A clip that changed or lost a required hashtag is held back.
+
 ## Good to know
 
 - **Music claims:** GTA's in-game radio is licensed music. A clip with the radio playing can get
@@ -173,6 +215,7 @@ Mission Control's port.
   comes from the campaign.
 - **Never** clip leaked or pre-release footage, cheats, glitches or exploits: Rockstar takes those
   down.
-- TikTok is not used yet: BAU's TikTok app is not audited, so its posts would be private.
+- BAU does not post to TikTok yet (its TikTok app is not audited, so posts would be private):
+  use `bau clips export` and post those clips in the TikTok app.
 - Platform facts and their pages: `examples/platform-youtube.yaml`, and the top of
   `src/bau/clips.py` and `src/bau/youtube.py`.
