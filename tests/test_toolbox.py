@@ -173,3 +173,19 @@ def test_plain_words_for_decisions_find_the_structured_output_tools():
     for q in ("make decisions with a confidence score", "pick an answer from fixed choices",
               "classify an email into a folder"):
         assert want & {h["name"] for h in tb.ask(q)[:3]}, q
+
+
+def test_business_departments_are_researched_and_the_harvesters_skipped():
+    # The capability and revenue audit (2026-12-22): every department has researched tools,
+    # and tools that harvest contacts or message through a personal account are skipped.
+    from bau.toolbox import CapabilityMap
+    tb = Toolbox()
+    cats = {e["category"] for e in tb.entries}
+    assert {"discovery", "clipping", "publishing", "outreach", "crm", "commerce",
+            "analytics", "support"} <= cats
+    assert all(e.get("checked") for e in tb.entries if e["category"] in ("crm", "analytics"))
+    plans = {t["name"]: t["plan"] for layer in CapabilityMap(toolbox=tb).layers
+             for t in layer["tools"]}
+    assert plans["OpenOutreach"] == plans["google-maps-scraper (omkarcloud)"] == "skip"
+    assert plans["Umami"] == "adapter" and plans["autoclip"] == "adapter"
+    assert tb.ask("find customers for my service")[0]["category"] == "crm"

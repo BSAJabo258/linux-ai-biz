@@ -26,6 +26,9 @@ Or ask Jarvis: "What can you do, and what's missing?"
 | later | worth it, not yet (riskier, heavier, or waiting for something else first) |
 | skip | BAU already does this job; adding it would mean two of the same thing |
 
+The business departments (discovery, sales, distribution, intelligence) were researched in
+[the capability and revenue audit](research/CAPABILITY-REVENUE-AUDIT.md) (2026-12-22).
+
 Every tool in the map is a **claim** until Repo Scout inspects it
 (`bau toolbox check NAME`) and a test passes on your cloud server. Nothing is installed
 from the map.

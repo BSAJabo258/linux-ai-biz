@@ -112,6 +112,48 @@ def test_the_shift_boss_is_jarvis_chain_when_the_boss_is_his_model(tmp_path, mon
     assert W._boss(tmp_path) == chain
 
 
+def test_offline_the_shift_gets_the_local_model_not_a_dead_boss(tmp_path, monkeypatch):
+    # 2026-12-22: DNS failed for hours; Jarvis's chain was the local model alone, but the
+    # shift threw it away for the Z.ai boss, and the finance check failed every half hour.
+    from bau import assistant, team
+    local = (object(), {"id": "qwen2.5-1.5b-instruct", "deployment": "local"})
+    monkeypatch.setattr(team, "show", lambda home: {"boss": "glm-4.7-flash-zai"})
+    monkeypatch.setattr(assistant, "pick_model", lambda home: local)
+    assert W._boss(tmp_path) == local
+
+
+def test_online_the_boss_answers_first_and_jarvis_chain_backs_it(tmp_path, monkeypatch):
+    import urllib.error
+
+    from bau import assistant, runtime, team
+    from bau.models.providers import FallbackProvider
+
+    class Hosted:
+        waits = 5
+
+        def __init__(self, reply=None):
+            self.reply = reply
+
+        def complete(self, *a, **k):
+            if self.reply is None:
+                raise urllib.error.URLError("Temporary failure in name resolution")
+            return self.reply
+
+        def tool_result_message(self, results):
+            return results
+
+    chain = FallbackProvider([Hosted("from the chain")], ["glm-4.7-flash"])
+    monkeypatch.setattr(team, "show", lambda home: {"boss": "glm-4.7-flash-zai"})
+    monkeypatch.setattr(assistant, "pick_model", lambda home: (
+        chain, {"id": "glm-4.7-flash", "fallbacks": ["qwen2.5-1.5b-instruct"]}))
+    monkeypatch.setattr(runtime, "provider_for", lambda mid, home: (Hosted(), {"api": "z"}))
+    p, rec = W._boss(tmp_path)
+    assert rec["id"] == "glm-4.7-flash-zai"
+    assert rec["fallbacks"] == ["glm-4.7-flash", "qwen2.5-1.5b-instruct"]
+    assert p.complete("s", []) == "from the chain"          # the boss was down; no failure
+    assert p.answered_by == "glm-4.7-flash"
+
+
 def spec(deployment):
     return agents.AgentSpec("a", "p", [], {"deployment": deployment, "context": 16384})
 

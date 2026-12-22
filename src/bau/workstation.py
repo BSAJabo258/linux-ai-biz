@@ -546,11 +546,22 @@ def _boss(home: Path) -> tuple[Any, dict[str, Any]] | None:
         p, rec = None, None
     if p is not None and (rec or {}).get("id") == boss:
         return p, rec
+    if p is not None and (rec or {}).get("deployment") == "local":
+        # 2026-12-22: offline (DNS down for hours) Jarvis's chain is the local model alone;
+        # the hosted boss cannot answer either, so the shift gets the local model.
+        return p, rec
     try:
-        p, rec = provider_for(boss, home)
+        bp, brec = provider_for(boss, home)
     except (KeyError, PermissionError, ImportError, ValueError):
         return None
-    return p, {**rec, "id": boss}
+    brec = {**brec, "id": boss}
+    if p is not None and hasattr(bp, "waits"):
+        # Online: the boss answers first and Jarvis's chain (its local model last) backs it,
+        # so a busy reply (429) or a dropped lookup is not a failed task.
+        from .models.providers import FallbackProvider
+        rest = [rec["id"], *rec.get("fallbacks", [])]
+        return FallbackProvider([bp, p], [boss, rec["id"]]), {**brec, "fallbacks": rest}
+    return bp, brec
 
 
 def run_shift(home: Path | None = None, audit: Any = None, runner: Callable[..., Any] | None = None,
