@@ -428,6 +428,10 @@ class Assistant:
             "clip_post": Tool("clip_post", "The owner posts a campaign clip to YouTube Shorts.",
                               _schema({"clip": {"type": "string"}}), self.t_clip_post,
                               kind="confirm"),
+            "clip_batch": Tool("clip_batch", "The owner posts a campaign's waiting clips to "
+                               "YouTube Shorts at once.",
+                               _schema({"campaign": {"type": "string"}}), self.t_clip_batch,
+                               kind="confirm"),
             "service_invoice": Tool("service_invoice", "The owner sends a service order's "
                                     "PayPal invoice.", _schema({"order": {"type": "string"}}),
                                     self.t_service_invoice, kind="confirm"),
@@ -1666,8 +1670,35 @@ class Assistant:
         from . import clips
         from .youtube import PRIVACY
         shown = {p.args["clip"] for p in self.pending.values() if p.tool == "clip_post"}
+        camps = clips.campaigns(self.home)
+        batched = {cid for cid, camp in camps.items() if clips.batched(camp)}
+        for cid in sorted(batched):
+            waiting = [c for c in clips.review(self.home) if c["campaign"] == cid]
+            snooze = self.setup_snoozed.get("clipbatch:" + cid)
+            if (not waiting or any(p.tool == "clip_batch" and p.args["campaign"] == cid
+                                   for p in self.pending.values())
+                    or (snooze and now - snooze < SETUP_SNOOZE_S)):
+                continue
+            n = min(len(waiting), clips.BATCH_LIMIT)
+            pid = "cb_" + secrets.token_hex(4)
+            self.pending[pid] = Pending(
+                pid, "clip_batch", {"campaign": cid},
+                (f"{len(waiting)} clips waiting for {camps[cid]['name']}.\n"
+                 + "\n".join(f"- {c['clip_id']}: {c['seconds']:.0f} s from {c['source_url']}"
+                             f" ({c.get('picked_by', 'loudness')})" for c in waiting[:n])
+                 + f"\n\nEach carries: {waiting[0]['title']}\n\nAccept: the first {n} go up "
+                 "on YouTube Shorts now (stops at the first failure) and Jarvis lists every "
+                 f"link to submit in the campaign: {camps[cid]['url']}\n"
+                 "Not now: they keep waiting; asked again later. `bau clips export "
+                 f"{cid} --to FOLDER` takes them for TikTok, Reels or X."),
+                _now(), preview=str(self.home / waiting[0]["file"]), click_only=True,
+                form={"fields": [
+                    {"name": "privacy", "label": "Who sees them on YouTube?",
+                     "options": [[k, v] for k, v in PRIVACY.items()]},
+                    {"name": "kids", "label": "Made for kids?",
+                     "options": [["no", "No, not made for kids"]]}]})
         for c in clips.review(self.home):
-            if c["clip_id"] in shown:
+            if c["clip_id"] in shown or c["campaign"] in batched:
                 continue
             pid = "cl_" + secrets.token_hex(4)
             self.pending[pid] = Pending(
@@ -1841,7 +1872,8 @@ class Assistant:
                     click_only=True)
         return [p.public() for p in self.pending.values()
                 if p.tool in ("setup_step", "autopilot_answer", "fanvue_review", "fan_reply",
-                              "fanvue_drop", "governor_finding", "clip_post", "agent_approve",
+                              "fanvue_drop", "governor_finding", "clip_post", "clip_batch",
+                              "agent_approve",
                               "service_invoice", "service_deliver", "gig_digest",
                               "gumroad_publish",
                               "work_review", "work_hold", "upgrade_decide")]
@@ -1903,6 +1935,21 @@ class Assistant:
         return {"done": True, "open": item["campaign_url"],
                 "said": f"It's up: {url}. Submit that link in the campaign within 30 minutes: "
                         f"{item['campaign_url']}"}
+
+    def t_clip_batch(self, campaign: str, privacy: str = "",
+                     kids: str = "") -> dict[str, Any]:
+        from . import clips
+        from .youtube import YouTubeClient
+        if kids != "no":
+            raise ValueError("answer made-for-kids on the card first")
+        r = clips.post_batch(self.home, campaign, YouTubeClient(self.home), self.owner,
+                             privacy, made_for_kids=False, limit=clips.BATCH_LIMIT)
+        links = "\n".join(p["url"] for p in r["posted"])
+        said = (f"{len(r['posted'])} up. Submit each link in the campaign within its time "
+                f"limit: {r['submit_at']}\n{links}")
+        if r["stopped"]:
+            said += f"\nStopped at {r['stopped']}; the rest wait."
+        return {"done": True, "open": r["submit_at"], "said": said}
 
     def t_service_invoice(self, order: str) -> dict[str, Any]:
         from . import services
@@ -2136,6 +2183,8 @@ class Assistant:
         if not approve and p.tool == "clip_post":            # Not now: the clip is dropped
             from . import clips
             clips.drop(self.home, p.args["clip"], by)
+        if not approve and p.tool == "clip_batch":           # Not now: they keep waiting
+            self.setup_snoozed["clipbatch:" + p.args["campaign"]] = time.monotonic()
         if not approve and p.tool == "gumroad_publish":      # Not now: asked again later
             self.setup_snoozed["gumroad:" + p.args["product"]] = time.monotonic()
         if not approve and p.tool == "gig_digest":           # Not now: seen all the same

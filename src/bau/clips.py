@@ -86,6 +86,7 @@ MAX_PER_DAY = 100                 # YouTube's default video uploads a day per pr
 NETWORKS = ("whop", "contentrewards", "other")
 PLATFORMS = ("youtube", "tiktok", "instagram", "x")
 VIDEO_EXT = (".mp4", ".mov", ".mkv", ".webm", ".m4v")
+BATCH_LIMIT = 20                  # clips one Accept posts
 HEAT_FLOOR = 0.4                  # a replayed part counts from 40% of the video's peak
 SKIP_START = 120                  # a stream's first minutes are its waiting screen
 W, H = 1080, 1920
@@ -187,6 +188,12 @@ def add_campaign(home: Path, by: str, name: str, url: str, sources: list[str], c
     _audit(home).append("clips.campaign_added", by, {"campaign": cid, "url": url,
                                                      "engine": engine})
     return data[cid]
+
+
+def batched(camp: dict[str, Any]) -> bool:
+    """Over PER_DAY clips a day, Jarvis shows one card for the campaign's batch, not a card
+    per clip."""
+    return int(camp.get("per_day", PER_DAY)) > PER_DAY
 
 
 def from_campaign(camp: dict[str, Any], meta: dict[str, Any]) -> bool:

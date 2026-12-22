@@ -191,7 +191,9 @@ is what gives you the right to the footage.
 4. Each autopilot run cuts clips up to your number a day (at most 100: YouTube's daily upload
    limit for one app). For YouTube videos it first uses YouTube's **Most Replayed** graph (the
    parts people rewatch), then the loudest seconds.
-5. Post a whole batch to YouTube Shorts with one command; it prints each link to submit:
+5. With more than 3 clips a day, Jarvis shows **one card per campaign** for its waiting
+   clips: pick who sees them, answer made-for-kids, and Accept posts up to 20 and lists every
+   link to submit (Not now: they keep waiting). Or, at a terminal, the same with one command:
 
    ```bash
    bau clips post-batch kai-whop --privacy public --made-for-kids no --limit 20

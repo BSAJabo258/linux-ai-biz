@@ -324,3 +324,27 @@ def test_export_hands_over_checked_clips_with_their_captions(home, small, tmp_pa
     txt = (tmp_path / "out" / f"{item['clip_id']}.txt").read_text()
     assert len(out["exported"]) == 1 and "#ad" in txt and "#GTA6" in txt
     assert C.get(home, item["clip_id"])["status"] == "EXPORTED"
+
+
+@needs_ffmpeg
+def test_a_busy_campaign_is_one_card_that_posts_its_batch(home, small, monkeypatch):
+    from bau import youtube
+    from bau.assistant import Assistant
+    campaign(home, per_day=30)
+    a, b = C.make(home, "kai-cenat-gta-6", STREAM, FakeYtdlp(), count=2, resolve=PUBLIC)
+    yt = FakeYouTube()
+    monkeypatch.setattr(youtube, "YouTubeClient", lambda h=None: yt)
+    j = Assistant(home)
+    cards = j.setup_waiting()
+    assert not [c for c in cards if c["tool"] == "clip_post"]     # no card per clip
+    card = next(c for c in cards if c["tool"] == "clip_batch")
+    assert a["clip_id"] in card["summary"] and b["clip_id"] in card["summary"]
+    assert card["preview"] and not card["voice"]
+    j.confirm(card["id"], False, "human:owner")                   # Not now: both still wait
+    assert len(C.review(home)) == 2
+    assert not [c for c in j.setup_waiting() if c["tool"] == "clip_batch"]   # snoozed
+    j.setup_snoozed.clear()
+    card = next(c for c in j.setup_waiting() if c["tool"] == "clip_batch")
+    out = j.confirm(card["id"], True, "human:owner", choices={"privacy": "public", "kids": "no"})
+    assert out["done"] and len(yt.sent) == 2 and "shorts/v1" in out["result"]["said"]
+    assert C.review(home) == []
