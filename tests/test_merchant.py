@@ -33,7 +33,7 @@ def kit(tmp_path):
 
 def _scan_add(home, work, **kw):
     M.scan(home, work, OWNER, now=NOW)
-    args = dict(name="BAU Producer Vault", line="music", price=19.0,
+    args = dict(name="Sacred Geometry Printables", line="printable", price=19.0,
                 keywords=["drum kit", "sample pack"], sources=[str(work)],
                 kinds=["audio", "midi"], by=OWNER)
     args.update(kw)
@@ -57,7 +57,7 @@ def test_scan_reads_only_and_by_kind(kit):
 def test_product_lines_are_the_owners(kit):
     home, work = kit
     with pytest.raises(M.MerchantError, match="scan"):
-        M.add_product(home, "producer-vault", name="x", line="music", price=None,
+        M.add_product(home, "producer-vault", name="x", line="printable", price=None,
                       keywords=["drum kit"], sources=[str(work)], kinds=["audio"], by=OWNER)
     with pytest.raises(PermissionError):
         _scan_add(home, work, by="agent:jarvis")
@@ -93,34 +93,16 @@ def test_package_stops_when_a_file_changed_since_the_scan(kit):
 
 
 def _signals(home, *rows):
+    """rows: (title, at, url, query)."""
     d = home / "trends"
     d.mkdir(parents=True, exist_ok=True)
     with (d / "signals.jsonl").open("a") as f:
-        for i, (title, at) in enumerate(rows):
-            f.write(json.dumps({"at": at.isoformat(), "query": "q", "url": f"https://s/{i}",
+        for title, at, url, query in rows:
+            f.write(json.dumps({"at": at.isoformat(), "query": query, "url": url,
                                 "title": title, "description": ""}) + "\n")
 
 
-def test_board_puts_demand_beside_ours_and_partners(kit):
-    home, work = kit
-    _scan_add(home, work)
-    OF.add(home, "acme-mic", network="Impact", merchant="Acme", product="USB microphone",
-           commission="8%", link="https://a.example/x", disclosure="#ad affiliate link",
-           channels=["tiktok"], keywords=["microphone"], by=OWNER)
-    _signals(home, ("Best drum kit 2026", NOW), ("Free sample pack", NOW),
-             ("Podcast microphone guide", NOW), ("Sacred geometry wall art", NOW),
-             ("Old drum kit news", NOW - dt.timedelta(days=30)))
-    b = M.board(home, NOW)
-    assert b["signals"] == 4
-    assert b["ours"][0]["evidence"] == 2 and b["ours"][0]["net_per_sale_usd"] == 16.6
-    assert b["partners"][0]["evidence"] == 1
-    assert "unknown" in b["partners"][0]["net_per_1000_views"]
-    assert [u["title"] for u in b["demand_we_do_not_serve_yet"]] == ["Sacred geometry wall art"]
-    text = M.board_text(b)
-    assert "nets $16.6 a sale" in text and "DEMAND WE DO NOT SERVE YET" in text
-
-
-def test_tick_gives_nova_the_board_once_a_day(kit, monkeypatch):
+def test_tick_gives_nova_the_brief_once_a_day(kit, monkeypatch):
     home, work = kit
     monkeypatch.setattr("bau.station.is_station", lambda *a, **k: False)
     monkeypatch.setattr("bau.governor.hold_reason", lambda *a, **k: None)
@@ -129,13 +111,14 @@ def test_tick_gives_nova_the_board_once_a_day(kit, monkeypatch):
     def assign(home, role, objective, by, kind, source_note):
         got.append((role, by, kind, objective))
         return {"id": "t1"}
-    assert M.tick(home, now=NOW, assign=assign) == 0          # nothing to sell yet
+    assert M.tick(home, now=NOW, assign=assign) == 0          # nothing researched yet
     _scan_add(home, work)
-    assert M.tick(home, now=NOW, assign=assign) == 1
+    assert M.tick(home, now=NOW, assign=assign) == 1          # same day: tried again
     assert M.tick(home, now=NOW + dt.timedelta(hours=3), assign=assign) == 0
     role, by, kind, objective = got[0]
     assert (role, by, kind) == ("producer", "process:autopilot", "draft")
-    assert "BAU Producer Vault" in objective and "Drafts only" in objective
+    assert "Sacred Geometry Printables" in objective and "OPPORTUNITY:" in objective
+    assert "<untrusted_data" in objective
     assert (home / "merchant" / "board.md").exists()
     monkeypatch.setattr("bau.governor.hold_reason", lambda *a, **k: "hold")
     assert M.tick(home, now=NOW + dt.timedelta(days=1), assign=assign) == 0
