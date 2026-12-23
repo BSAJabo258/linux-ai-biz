@@ -1,7 +1,8 @@
 name: ios
 
 # The iPhone apps: Jarvis (ios/Jarvis, docs/IPHONE-APP.md) and Career (ios/Career,
-# docs/CAREER-APP.md), each built the same way. The core's tests run, and the whole
+# docs/CAREER-APP.md) and the App Studio showcase (ios/Studio, docs/APP-STUDIO.md), each
+# built the same way. The core's tests run, and the whole
 # app (SwiftUI screens included) is compiled for the iPhone simulator with the runner's
 # Xcode, unsigned: signing and installing stay on the owner's laptop (xtool, his Apple ID).
 # It also makes an unsigned .ipa; on the laptop `xtool install --usb` signs it with his Apple
@@ -24,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [Jarvis, Career]
+        app: [Jarvis, Career, Studio]
     defaults:
       run:
         working-directory: ios/${{ matrix.app }}
