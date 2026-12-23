@@ -5,7 +5,7 @@ apps, stopping it making things up, giving it a memory, a voice, video editing, 
 free model on your own computer. The toolbox is BAU's list of the best-known open-source
 tools for those jobs, so Jarvis looks them up instead of guessing.
 
-There are 100 tools in it: 77 researched on 2026-10-10, then 23 added on 2026-10-12 (browsers, computer use, documents, a benchmark, the Agent Skills standard and skill lists, agent frameworks and workflow engines; each records its own check date). The capability map (`bau toolbox map`, see [CAPABILITY-MAP.md](CAPABILITY-MAP.md)) shows where each one fits. Each one records:
+There are 165 tools in it: 77 researched on 2026-10-10, 23 added on 2026-10-12, 4 more in November, and 61 for the business departments on 2026-12-22 (discovery, clipping, publishing, outreach, crm, commerce, analytics, support: [the capability and revenue audit](research/CAPABILITY-REVENUE-AUDIT.md)) (browsers, computer use, documents, a benchmark, the Agent Skills standard and skill lists, agent frameworks and workflow engines; each records its own check date). The capability map (`bau toolbox map`, see [CAPABILITY-MAP.md](CAPABILITY-MAP.md)) shows where each one fits. Each one records:
 - what problem it solves, in plain words;
 - its GitHub project;
 - its licence (whether you may use it in a business);
