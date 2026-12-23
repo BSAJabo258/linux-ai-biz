@@ -60,6 +60,10 @@ def test_one_run_per_picture_with_the_measured_settings(tmp_path):
     assert args["--taesd"] == str(home / sdcpp.TAESD)
     assert kw["timeout"] == sdcpp.DRAW
     assert not any(c.startswith(("--listen", "--port")) for c in cmd)   # no server, no port
+    # 2026-12-23: with Chrome and the chat model open only 2.3 GB was free and every run
+    # failed ("RAM weight capacity exceeded. Requested 3445324832 bytes"); read from the
+    # file (mmap) the same picture finished in 1172 s.
+    assert "--mmap" in cmd
 
 
 @pytest.mark.parametrize("prog,why", [(Program(code=1), "out of memory"),
