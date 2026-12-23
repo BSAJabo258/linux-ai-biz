@@ -39,3 +39,5 @@ gh run download --repo BSAJabo258/linux-ai-biz --name Career-ipa --dir ~/apks/ip
 Then sign and install `~/apks/iphone/Career-unsigned.ipa` the way the Jarvis app is
 installed. In Settings, paste the address and key from `bau jarvis url`, and allow
 notifications. With a free Apple ID it runs for 7 days, then install it again.
+
+Android: the same app for the tablet, see [ANDROID-APPS.md](ANDROID-APPS.md).

@@ -134,3 +134,5 @@ Purchases.
   iPhone, each with the problem it solves.
 - **Honest wording:** every description says these are demonstrations, and makes no promise
   of App Store approval or of earnings.
+
+Android: the same app for the tablet, see [ANDROID-APPS.md](ANDROID-APPS.md).
