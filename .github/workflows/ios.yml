@@ -22,7 +22,7 @@ jobs:
   build:
     # One job on one Mac builds every app in turn: separate Mac jobs waited for a runner and
     # were cancelled unstarted after 15 minutes (2026-12-23).
-    runs-on: macos-latest
+    runs-on: macos-15-intel     # arm64 Macs were out of capacity on 2026-12-23
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
