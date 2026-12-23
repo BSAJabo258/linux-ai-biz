@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      max-parallel: 1           # one Mac at a time: parallel jobs waited 15 min and were cancelled (2026-12-23)
       matrix:
         app: [Jarvis, Career, Studio]
     defaults:
