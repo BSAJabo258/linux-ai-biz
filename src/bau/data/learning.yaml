@@ -1,0 +1,66 @@
+# The owner's study path (`bau learn`, the owner's ask 2026-12-23: "I need Jarvis to be able to
+# help me learn"). Skills that applied-AI and software roles ask for, taught from BAU's own
+# code so every lesson is about something he already runs. Order is the suggested order.
+# files: paths under src/bau; look: the line a lesson's code excerpt starts at.
+# The owner's own topics in BAU_HOME/config/learning.yaml win on an id clash.
+topics:
+  - id: read-python
+    title: Reading Python you did not write
+    goal: Open any BAU file and say what a function takes, does and returns.
+    files: [{path: practice.py, look: "def tasks("}]
+    practice: Pick one function in practice.py and explain it out loud line by line.
+  - id: http-apis
+    title: HTTP APIs, JSON and API keys
+    goal: Explain a request, a response, a status code (200, 402, 429) and where a key goes.
+    files: [{path: models/providers.py, look: "class OpenAICompatProvider"}]
+    practice: Call a free API with curl, read its status code, and explain each header you sent.
+  - id: tool-calls
+    title: How a model calls tools
+    goal: Explain a tool's name, description and input schema, and the loop that runs it.
+    files: [{path: assistant.py, look: "class Tool:"}]
+    practice: Write the schema for a new tool that returns today's weather for a city.
+  - id: agent-loop
+    title: Agents - plan, act, check
+    goal: Explain how an agent proposes a step, a person or rule approves it, and the result is checked.
+    files: [{path: hands.py, look: "class Hands"}]
+    practice: Draw the loop of `bau hands` on paper with every place it can stop.
+  - id: errors-fallbacks
+    title: Errors, retries and fallbacks
+    goal: Explain try/except and how a fallback chain keeps working when one service fails.
+    files: [{path: models/providers.py, look: "class FallbackProvider"}]
+    practice: Say what happens, step by step, when the first model answers 429 (too many requests).
+  - id: tests
+    title: Tests that prove code works
+    goal: Write a pytest test that fails before a fix and passes after it.
+    files: [{path: practice.py, look: "RULES ="}]
+    practice: Write one test for a function of your choice and make it fail on purpose first.
+  - id: evals
+    title: Measuring a model - evals
+    goal: Explain why an agent's work is graded by fixed rules, not by the agent itself.
+    files: [{path: practice.py, look: "RULES ="}]
+    practice: Write a practice task with must_use and contains_any rules for a job you care about.
+  - id: git-prs
+    title: Git, branches and pull requests
+    goal: Make a branch, commit, push and open a pull request, and read a diff.
+    files: []
+    practice: In a test folder, make a repo, two commits on a branch, and read `git log -p`.
+  - id: sql
+    title: SQL basics - tables, SELECT, JOIN
+    goal: Write SELECT, WHERE, GROUP BY and a JOIN over two small tables.
+    files: [{path: store.py, look: "class JsonlStore"}]
+    practice: Turn BAU's money records into a table in SQLite and sum revenue by month.
+  - id: js-react
+    title: JavaScript and React basics
+    goal: Explain a component, props, state and a fetch call to a backend.
+    files: [{path: ui/server.py, look: "def make_handler("}]
+    practice: Build a one-page counter in React, then make it fetch a number from a small API.
+  - id: system-design
+    title: Designing a system someone else can run
+    goal: Explain timers, a queue of jobs, a kill switch and logs, and why each exists.
+    files: [{path: governor.py, look: "def hold_reason("}]
+    practice: Sketch BAU's timers (governor, autopilot, update) and what each one guards.
+  - id: portfolio-stories
+    title: Explaining your work - portfolio and interview stories
+    goal: Tell three short stories (problem, what you did, result) from work you really did.
+    files: [{path: workstation.py, look: "def _boss("}]
+    practice: Write the story of one real bug you found and fixed, with the before and after numbers.

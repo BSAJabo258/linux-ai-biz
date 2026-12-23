@@ -1038,6 +1038,63 @@ def cmd_merchant(a):
     return EXIT_OK
 
 
+def cmd_learn(a):
+    """Jarvis helps you learn: goals with dates, lessons from BAU's own code, quizzes."""
+    from . import learn as L
+    from .home import bau_home
+    home = bau_home()
+    c = getattr(a, "ln_cmd", None)
+    try:
+        if c == "topics":
+            done = L.done_ids(home)
+            for t in L.topics(home):
+                print(f"{'x' if t['id'] in done else ' '} {t['id']:<18} {t['title']}")
+            return EXIT_OK
+        if c == "goal":
+            g = L.add_goal(home, a.title, a.by or "", a.link or "", a.note or "")
+            print(f"Goal saved: {g['title']}" + (f" by {g['by']}" if g["by"] else ""))
+            return EXIT_OK
+        if c == "done":
+            L.mark_done(home, a.topic)
+            print(L.show(L.status(home)))
+            return EXIT_OK
+        if c in ("lesson", "quiz"):
+            from .assistant import load_env_file, pick_model
+            load_env_file()
+            provider, rec = pick_model(home)
+            if provider is None:
+                print("No approved model yet: approve one first (docs/PACK.md).", file=sys.stderr)
+                return 1
+            tid = a.topic or (L.next_topic(home) or {}).get("id")
+            if not tid:
+                print("Every topic is finished. Name one to review: bau learn topics")
+                return EXIT_OK
+            if c == "lesson":
+                out = L.lesson(home, tid, provider)
+                print(f"{out['title']}\n\n{out['text']}\n\n(saved: {out['saved']})")
+                return EXIT_OK
+            qs = L.questions(home, tid, provider, a.n)
+            total = 0
+            for i, q in enumerate(qs, 1):
+                print(f"\nQ{i}. {q}")
+                try:
+                    ans = input("Your answer (blank line to skip): ")
+                except EOFError:
+                    ans = ""
+                r = L.grade(home, tid, q, ans, provider)
+                total += r["score"]
+                print(f"Score {r['score']} of 2. {r['feedback']}")
+            print(f"\n{total} of {2 * len(qs)}." + (
+                f" When it feels solid: bau learn done {tid}" if total >= len(qs) else
+                f" Read the lesson again: bau learn lesson {tid}"))
+            return EXIT_OK
+        print(L.show(L.status(home)))
+        return EXIT_OK
+    except L.LearnError as e:
+        print(f"bau learn: {e}", file=sys.stderr)
+        return 2
+
+
 def cmd_guides(a):
     """How-to guides we write and sell, and their short videos (docs/GUIDES.md)."""
     from . import guides as G
@@ -3580,6 +3637,24 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("--sampler", type=int, default=5, help="files per kind in the free sampler")
     x.add_argument("--license", help="a text file with your licence terms, put in the zip")
     s.set_defaults(fn=cmd_merchant)
+
+    s = sub.add_parser("learn", help="Jarvis helps you learn: your goals and dates, lessons "
+                       "from BAU's own code, quizzes (docs/LEARN.md)")
+    w = s.add_subparsers(dest="ln_cmd")
+    w.add_parser("topics", help="the study path; x = finished")
+    x = w.add_parser("lesson", help="a short lesson (the next topic if none named)")
+    x.add_argument("topic", nargs="?")
+    x = w.add_parser("quiz", help="you answer, Jarvis grades each 0-2 and explains")
+    x.add_argument("topic", nargs="?")
+    x.add_argument("--n", type=int, default=3, help="questions (default 3)")
+    x = w.add_parser("done", help="mark a topic finished")
+    x.add_argument("topic")
+    x = w.add_parser("goal", help="add a goal with a date, e.g. an application deadline")
+    x.add_argument("title")
+    x.add_argument("--by", help="YYYY-MM-DD")
+    x.add_argument("--link", help="https:// page for it")
+    x.add_argument("--note")
+    s.set_defaults(fn=cmd_learn)
 
     s = sub.add_parser("guides", help="how-to guides we write and sell, and their short "
                        "videos (docs/GUIDES.md)")

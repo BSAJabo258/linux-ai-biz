@@ -556,6 +556,15 @@ class Assistant:
                  "next time. Read-only.",
                  _schema({"limit": {"type": "integer", "description": "default 5"}}, []),
                  self.t_lessons),
+            Tool("study", "The owner's own learning plan (bau learn): his goals with dates "
+                 "and days left, topics finished, quiz average, and one topic's material - "
+                 "its goal, a practice task and real BAU code to teach from. Use when he asks "
+                 "to learn, study, be taught or quizzed. Teach in plain words from that "
+                 "material, a step at a time, and end with a question for him. record='done' "
+                 "only when he says he has finished the topic.",
+                 _schema({"topic": {"type": "string", "description": "topic id; empty = next"},
+                          "record": {"type": "string", "enum": ["", "done"]}}, []),
+                 self.t_study),
             Tool("plan_mission", "Plan a mission (nothing runs; compliance gates decide "
                  "whether it is READY). mission_type must be one of the catalogue's types "
                  "(listed in the schema); for finding things out use research.",
@@ -1117,6 +1126,15 @@ class Assistant:
         return [{"title": r.title, "note": r.body[:1500], "kind": r.kind, "saved": r.ts[:10],
                  "status": r.status, "source": r.source}
                 for _, r in MemoryLane(self.home).search(query, k=5)]
+
+    def t_study(self, topic: str = "", record: str = "") -> dict[str, Any]:
+        from . import learn as L
+        try:
+            if record == "done" and topic:
+                L.mark_done(self.home, topic)
+            return L.card(self.home, topic)
+        except L.LearnError as e:
+            return {"error": str(e), "topics": [t["id"] for t in L.topics(self.home)]}
 
     def t_lessons(self, limit: int = 5) -> list[dict[str, Any]]:
         from .memory import MemoryLane
@@ -2697,6 +2715,12 @@ class Assistant:
                    "Run `bau governor hold` in a terminal.")
             self._log("jarvis", msg)
             return Reply(msg, [{"tool": "hold_everything", "data": out}], mode="plain")
+        # "Help me learn" is the owner's own study plan, not saved notes (2026-12-23).
+        if re.search(r"\b(study|teach me|quiz me|help me learn|learning plan|bau learn)\b", t):
+            out, _ = self._run_tool("study", {})
+            msg = self._plain_say("study", out)
+            self._log("jarvis", msg)
+            return Reply(msg, [{"tool": "study", "data": out}], mode="plain")
         # Before the routes: "what did the video transcripts say" is not the publish queue.
         if re.search(r"\b(transcript|recall|learn)", t):
             out, _ = self._run_tool("recall", {"query": text})
@@ -2743,6 +2767,14 @@ class Assistant:
         if tool == "money":
             return (f"Last {out['days']} days: revenue {out['revenue']:,.2f} dollars, "
                     f"profit {out['profit']:,.2f} dollars.")
+        if tool == "study":
+            if out.get("done"):
+                return "You've finished every topic. Run bau learn topics to pick one to review."
+            st, g = out["status"], out["status"]["goals"]
+            soon = next((x for x in g if x["days_left"] is not None and x["days_left"] >= 0), None)
+            return ((f"{soon['title']}: {soon['days_left']} days left. " if soon else "")
+                    + f"{st['topics_done']} of {st['topics_total']} topics done. Next: "
+                    f"{out['title']}. Run bau learn lesson {out['topic']} for the lesson.")
         if tool == "recall":
             if not isinstance(out, list) or not out:
                 return "Nothing in memory matches that."
