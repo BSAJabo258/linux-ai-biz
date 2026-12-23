@@ -68,7 +68,7 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(Ui.BG);
         int p = Ui.dp(this, 12);
         LinearLayout bar = Ui.row(this);
-        bar.addView(Ui.button(this, "Today", v -> open(this::today, true)));
+        bar.addView(Ui.button(this, "Today", v -> open(this::todayScreen, true)));
         bar.addView(Ui.button(this, "Opportunities", v -> open(this::board, true)));
         bar.addView(Ui.button(this, "Learn", v -> open(this::learn, true)));
         bar.addView(Ui.button(this, "Notebook", v -> open(this::notebook, true)));
@@ -97,7 +97,7 @@ public class MainActivity extends Activity {
         if (!cached.isEmpty()) {
             try { snap = Career.Snapshot.parse(cached); } catch (IllegalArgumentException e) { snap = null; }
         }
-        open(address().isEmpty() ? this::settings : this::today, true);
+        open(address().isEmpty() ? this::settings : this::todayScreen, true);
         if (!address().isEmpty()) refresh();
     }
 
@@ -239,7 +239,7 @@ public class MainActivity extends Activity {
         body.addView(c);
     }
 
-    private void today() {
+    private void todayScreen() {
         clear("Today, " + today());
         if (snap == null) {
             body.addView(Ui.text(this, "Nothing from the laptop yet. Set the address and key in Settings, then Refresh.", 15, Ui.DIM));
