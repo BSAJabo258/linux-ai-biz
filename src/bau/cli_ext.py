@@ -1038,6 +1038,76 @@ def cmd_merchant(a):
     return EXIT_OK
 
 
+def cmd_apps(a):
+    """BAUBSA App Studio: custom iPhone apps for customers (docs/APP-STUDIO.md)."""
+    from . import appstudio as S
+    from .home import bau_home
+    home = bau_home()
+    c = getattr(a, "ap_cmd", None)
+    try:
+        if c == "modules":
+            for k, m in S.catalogue()["modules"].items():
+                print(f"{k:<13} {m['low']:>3}-{m['high']:<3} h  "
+                      f"built: {m.get('built', 'no'):<6} {m['name']}")
+        elif c == "demos":
+            print(S.demo_projects_text())
+        elif c == "questions":
+            for k, q in S.DISCOVERY:
+                print(f"{k:<9} {q}")
+        elif c == "new":
+            answers = {}
+            for kv in a.answer or []:
+                k, sep, v = kv.partition("=")
+                if not sep:
+                    print(f"bau apps: --answer {kv!r} is not name=text", file=sys.stderr)
+                    return 2
+                answers[k.strip()] = v.strip()
+            p = S.intake(home, a.id, a.customer, answers, a.demo or "")
+            left = S.missing_answers(p)
+            print(f"Project {p['id']} saved." + (f" {len(left)} questions still open: "
+                                                 f"bau apps show {p['id']}" if left else ""))
+        elif c == "features":
+            p = S.set_features(home, a.id, a.module)
+            print(f"{p['id']}: {', '.join(p['features'])}")
+        elif c == "step":
+            print(f"{a.id}: {S.advance(home, a.id, a.step)['step']}")
+        elif c == "estimate":
+            e = S.estimate(S.load(home, a.id), a.rate)
+            for x in e["lines"]:
+                print(f"{x['low']:>6}-{x['high']:<6} h  {x['item']}")
+            print(f"Total {e['hours_low']}-{e['hours_high']} hours" + (
+                f" = ${e['price_low']:,.0f}-${e['price_high']:,.0f}" if "rate" in e else
+                " (give --rate to see money)"))
+            for r in e["apple"]:
+                print(f"Apple: {r}")
+        elif c == "proposal":
+            text = S.proposal(S.load(home, a.id), a.rate)
+            out = home / "apps" / "proposals" / f"{a.id}.md"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(text, encoding="utf-8")
+            print(f"{text}\n(saved: {out}; review it before you send it)")
+        elif c == "checklist":
+            for part, items in S.CHECKLIST.items():
+                print(part.upper())
+                for i in items:
+                    print(f"  [ ] {i}")
+        elif c == "show":
+            p = S.load(home, a.id)
+            print(json.dumps(p, indent=2))
+            for q in S.missing_answers(p):
+                print(f"OPEN  {q}")
+        else:
+            for p in S.projects(home):
+                print(f"{p['id']:<24} {p['step']:<16} {p['customer']}")
+            if not S.projects(home):
+                print("No projects yet. Start one: bau apps new <id> --customer NAME "
+                      "--answer idea=...")
+        return EXIT_OK
+    except S.AppStudioError as e:
+        print(f"bau apps: {e}", file=sys.stderr)
+        return 2
+
+
 def cmd_learn(a):
     """Jarvis helps you learn: goals with dates, lessons from BAU's own code, quizzes."""
     from . import learn as L
@@ -3659,6 +3729,34 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("--sampler", type=int, default=5, help="files per kind in the free sampler")
     x.add_argument("--license", help="a text file with your licence terms, put in the zip")
     s.set_defaults(fn=cmd_merchant)
+
+    s = sub.add_parser("apps", help="BAUBSA App Studio: custom iPhone apps for customers "
+                       "(docs/APP-STUDIO.md)")
+    w = s.add_subparsers(dest="ap_cmd")
+    w.add_parser("list", help="every project and its step")
+    w.add_parser("modules", help="reusable modules, their hours and what is built")
+    w.add_parser("demos", help="the demonstration apps in ios/Studio")
+    w.add_parser("questions", help="the discovery questions to ask a customer")
+    w.add_parser("checklist", help="testing, privacy, security and release")
+    x = w.add_parser("new", help="a customer's idea becomes a project")
+    x.add_argument("id")
+    x.add_argument("--customer", required=True)
+    x.add_argument("--answer", action="append", help="question=answer (repeat); see questions")
+    x.add_argument("--demo", help="start from a demo's modules, e.g. booking")
+    x = w.add_parser("show", help="one project, with the questions still open")
+    x.add_argument("id")
+    x = w.add_parser("features", help="set the project's modules")
+    x.add_argument("id")
+    x.add_argument("module", nargs="+")
+    x = w.add_parser("step", help="move the project to a workflow step")
+    x.add_argument("id")
+    x.add_argument("step")
+    for name, hlp in (("estimate", "hours, and money only with your own --rate"),
+                      ("proposal", "a proposal to review and send yourself")):
+        x = w.add_parser(name, help=hlp)
+        x.add_argument("id")
+        x.add_argument("--rate", type=float, help="your hourly rate in dollars")
+    s.set_defaults(fn=cmd_apps)
 
     s = sub.add_parser("learn", help="Jarvis helps you learn: your goals and dates, lessons "
                        "from BAU's own code, quizzes (docs/LEARN.md)")
