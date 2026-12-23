@@ -9,7 +9,7 @@ customer: Apple changes these.
 |---|---|
 | Since April 28, 2026, App Store uploads must be built with **Xcode 26 or later** and an iOS 26 SDK. | developer.apple.com/news/upcoming-requirements/ |
 | Since September 9, 2026, iOS apps uploaded must target **iOS 13 or later**. | same |
-| BAU has no Mac. GitHub's Mac runner builds our apps (`.github/workflows/ios.yml`). On 2026-12-23 it had **Xcode 26.6**, which meets the rule. | our CI log |
+| BAU has no Mac. GitHub's Mac runners build our apps (`.github/workflows/ios.yml`). On 2026-12-23 the Apple-chip runner (`macos-latest`) had **Xcode 26.6**, which meets the rule, but was out of capacity, so CI uses the Intel runner (`macos-15-intel`, **Xcode 16.4**). That's fine for building and testing, but **not for App Store uploads**: a release build for a customer must run on `macos-latest` (Xcode 26). | our CI logs |
 | Swift and SwiftUI are Apple's own language and screen kit. Our apps use them with no extra frameworks. The core of each app is plain Swift, so its tests also run on Linux. | `ios/*/Package.swift` |
 
 ## Accounts and signing
