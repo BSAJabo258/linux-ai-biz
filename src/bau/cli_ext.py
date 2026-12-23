@@ -1050,6 +1050,28 @@ def cmd_learn(a):
             for t in L.topics(home):
                 print(f"{'x' if t['id'] in done else ' '} {t['id']:<18} {t['title']}")
             return EXIT_OK
+        if c == "opp":
+            if a.op_cmd == "set":
+                vals = {}
+                for kv in a.field or []:
+                    k, sep, v = kv.partition("=")
+                    if not sep:
+                        print(f"bau learn: --field {kv!r} is not name=value", file=sys.stderr)
+                        return 2
+                    vals[k.strip()] = v.strip()
+                r = L.set_opportunity(home, a.id, **vals)
+                print(f"{a.id}: {r['status']}")
+            elif a.op_cmd == "show":
+                r = L.opportunities(home).get(a.id)
+                if r is None:
+                    print(f"bau learn: no opportunity {a.id!r}", file=sys.stderr)
+                    return 2
+                for k in L.FIELDS:
+                    if r.get(k):
+                        print(f"{k:<19} {r[k]}")
+            else:
+                print(L.show_board(L.board(home)))
+            return EXIT_OK
         if c == "goal":
             g = L.add_goal(home, a.title, a.by or "", a.link or "", a.note or "")
             print(f"Goal saved: {g['title']}" + (f" by {g['by']}" if g["by"] else ""))
@@ -3649,6 +3671,14 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("--n", type=int, default=3, help="questions (default 3)")
     x = w.add_parser("done", help="mark a topic finished")
     x.add_argument("topic")
+    x = w.add_parser("opp", help="the opportunity tracker: jobs, paid pathways, training")
+    o = x.add_subparsers(dest="op_cmd")
+    o.add_parser("list", help="open ones, nearest deadline first")
+    y = o.add_parser("show", help="one record in full")
+    y.add_argument("id")
+    y = o.add_parser("set", help="add or change a record")
+    y.add_argument("id")
+    y.add_argument("--field", action="append", help="name=value (repeat), e.g. status=PREPARING")
     x = w.add_parser("goal", help="add a goal with a date, e.g. an application deadline")
     x.add_argument("title")
     x.add_argument("--by", help="YYYY-MM-DD")

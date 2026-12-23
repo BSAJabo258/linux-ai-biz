@@ -81,3 +81,24 @@ def test_jarvis_chat_has_the_study_tool(tmp_path):
     assert out["topic"] in L.done_ids(tmp_path)
     assert "error" in a.tools["study"].fn(topic="nope")
     assert "topics done" in a._plain_say("study", a.tools["study"].fn())
+
+
+def test_an_opportunity_is_not_active_until_its_page_was_read(tmp_path):
+    L.set_opportunity(tmp_path, "acme-job", org="Acme", title="Engineer", category="job")
+    with pytest.raises(L.LearnError):
+        L.set_opportunity(tmp_path, "acme-job", status="READY TO APPLY")
+    L.set_opportunity(tmp_path, "acme-job", status="PREPARING", verified="2026-12-23",
+                      deadline="2027-01-03", link="https://example.com/j")
+    for bad in ({"category": "gig"}, {"status": "HOT"}, {"salary": "1M"},
+                {"deadline": "soon"}, {"link": "http://x"}):
+        with pytest.raises(L.LearnError):
+            L.set_opportunity(tmp_path, "acme-job", **bad)
+
+
+def test_the_board_puts_the_nearest_deadline_first_and_hides_closed(tmp_path):
+    L.set_opportunity(tmp_path, "later", title="B", deadline="2027-04-01")
+    L.set_opportunity(tmp_path, "soon", title="A", deadline="2027-01-03")
+    L.set_opportunity(tmp_path, "gone", title="C", status="CLOSED")
+    rows = L.board(tmp_path, today=dt.date(2026, 12, 23))
+    assert [r["id"] for r in rows] == ["soon", "later"] and rows[0]["days_left"] == 11
+    assert "soon" in L.show(L.status(tmp_path, today=dt.date(2026, 12, 23)))

@@ -126,6 +126,7 @@ def status(home: Path, today: dt.date | None = None) -> dict[str, Any]:
     return {"goals": gs, "topics_done": len(done & {t["id"] for t in all_t}),
             "topics_total": len(all_t),
             "next": {"id": nxt["id"], "title": nxt["title"], "goal": nxt["goal"]} if nxt else None,
+            "opportunities": board(home, today)[:5],
             "quiz_answers": len(scores),
             "quiz_average": round(sum(scores) / len(scores), 2) if scores else None}
 
@@ -217,6 +218,8 @@ def show(st: dict[str, Any]) -> str:
             f" - {g['days_left']} days left ({g['by']})" if g["days_left"] >= 0
             else f" - date passed ({g['by']})")
         out.append(f"GOAL  {g['title']}{when}" + (f"\n      {g['link']}" if g.get("link") else ""))
+    if st.get("opportunities"):
+        out.append(show_board(st["opportunities"]))
     out.append(f"Topics finished: {st['topics_done']} of {st['topics_total']}"
                + (f"; quiz average {st['quiz_average']} of 2 over {st['quiz_answers']} answers"
                   if st["quiz_answers"] else ""))
@@ -224,3 +227,74 @@ def show(st: dict[str, Any]) -> str:
         out.append(f"Next: {st['next']['title']} (bau learn lesson {st['next']['id']})\n"
                    f"      {st['next']['goal']}")
     return "\n".join(out)
+
+
+# ------------------------------------------------------------------ opportunities
+# One record per opportunity (the owner's mission brief, 2026-12-23, part 3). A course is not a
+# job, a cloud credit is not cash: the category keeps them apart. Nothing is ACTIVE until its
+# official page was read; "verified" is the date it was.
+
+CATEGORIES = ("job", "paid-pathway", "free-training", "business-resource")
+STATUSES = ("UNVERIFIED", "NEW", "VERIFYING", "QUALIFICATION REVIEW", "PREPARING",
+            "READY TO APPLY", "APPLICATION SUBMITTED", "ASSESSMENT", "INTERVIEW", "WAITING",
+            "ACCEPTED", "REJECTED", "CLOSED", "NOT A FIT", "MONITOR FOR NEXT COHORT")
+FIELDS = ("org", "title", "link", "category", "location", "work_mode", "pay", "pay_kind",
+          "deadline", "start", "length", "experience", "education", "required", "preferred",
+          "documents", "assessments", "eligibility", "work_authorization", "relocation",
+          "i_have", "to_learn", "evidence", "next_action", "verified", "status", "conflicts")
+OPP_ID = re.compile(r"^[a-z0-9][a-z0-9-]{1,48}$")
+
+
+def opportunities(home: Path) -> dict[str, dict[str, Any]]:
+    p = _dir(home) / "opportunities.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+
+
+def set_opportunity(home: Path, oid: str, **values: Any) -> dict[str, Any]:
+    """Add or change one record. Unknown fields, a bad category, status or date are refused."""
+    if not OPP_ID.match(oid):
+        raise LearnError(f"id {oid!r}: lowercase letters, digits and dashes")
+    bad = set(values) - set(FIELDS)
+    if bad:
+        raise LearnError(f"unknown fields {sorted(bad)}; known: {', '.join(FIELDS)}")
+    allx = opportunities(home)
+    rec = {**allx.get(oid, {"status": "UNVERIFIED"}), **values}
+    if rec.get("category") and rec["category"] not in CATEGORIES:
+        raise LearnError(f"category must be one of {', '.join(CATEGORIES)}")
+    if rec["status"] not in STATUSES:
+        raise LearnError(f"status must be one of {', '.join(STATUSES)}")
+    for k in ("deadline", "verified"):
+        if rec.get(k):
+            try:
+                dt.date.fromisoformat(rec[k])
+            except ValueError:
+                raise LearnError(f"{k} {rec[k]!r} is not YYYY-MM-DD") from None
+    if rec.get("link") and not str(rec["link"]).startswith("https://"):
+        raise LearnError("a link must start with https://")
+    if rec["status"] not in ("UNVERIFIED", "CLOSED", "NOT A FIT") and not rec.get("verified"):
+        raise LearnError("not verified yet: read the official page, then give --verified DATE")
+    allx[oid] = rec
+    atomic_write_json(_dir(home) / "opportunities.json", allx)
+    return rec
+
+
+def board(home: Path, today: dt.date | None = None) -> list[dict[str, Any]]:
+    """Open opportunities, the nearest deadline first."""
+    today = today or dt.date.today()
+    out = []
+    for oid, r in opportunities(home).items():
+        if r["status"] in ("CLOSED", "NOT A FIT", "REJECTED"):
+            continue
+        left = (dt.date.fromisoformat(r["deadline"]) - today).days if r.get("deadline") else None
+        out.append({"id": oid, **r, "days_left": left})
+    return sorted(out, key=lambda r: (r["days_left"] is None, r["days_left"] or 0))
+
+
+def show_board(rows: list[dict[str, Any]]) -> str:
+    if not rows:
+        return "No open opportunities. Add one: bau learn opp set <id> --field title=..."
+    return "\n".join(
+        f"{r['status']:<22} {r['id']:<28} "
+        + ("" if r["days_left"] is None else f"{r['days_left']}d left  ")
+        + f"{r.get('org', '')}: {r.get('title', '')}"
+        + (f"\n{'':23}next: {r['next_action']}" if r.get("next_action") else "") for r in rows)
