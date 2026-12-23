@@ -102,3 +102,39 @@ def test_the_board_puts_the_nearest_deadline_first_and_hides_closed(tmp_path):
     rows = L.board(tmp_path, today=dt.date(2026, 12, 23))
     assert [r["id"] for r in rows] == ["soon", "later"] and rows[0]["days_left"] == 11
     assert "soon" in L.show(L.status(tmp_path, today=dt.date(2026, 12, 23)))
+
+
+def test_the_career_app_reads_the_tracker_and_changes_only_status(tmp_path):
+    import json
+    import threading
+    import urllib.error
+    import urllib.request
+
+    from bau.assistant import Assistant, Voice
+    from bau.ui.jarvis_server import serve
+    L.set_opportunity(tmp_path, "acme", org="Acme", title="Engineer", deadline="2027-01-03",
+                      verified="2026-12-23", status="PREPARING")
+    srv, _ = serve(Assistant(tmp_path), Voice(tmp_path), 0, key="k123")
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}"
+
+    def call(path, body=None, key="k123"):
+        data = None if body is None else json.dumps(body).encode()
+        h = {"X-Jarvis-Key": key, "Content-Type": "application/json"}
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url + path, data, h)) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, {}
+    try:
+        assert call("/api/learn", key="nope")[0] == 403
+        code, v = call("/api/learn")
+        assert code == 200 and v["opportunities"][0]["id"] == "acme"
+        assert "READY TO APPLY" in v["statuses"] and v["topics"][0]["lesson"] == ""
+        code, v = call("/api/learn/opp", {"id": "acme", "status": "READY TO APPLY",
+                                          "title": "CEO"})
+        assert v["record"]["status"] == "READY TO APPLY" and v["record"]["title"] == "Engineer"
+        assert "error" in call("/api/learn/opp", {"id": "acme", "status": "HOT"})[1]
+        assert "error" in call("/api/learn/opp", {"id": "nope", "status": "NEW"})[1]
+    finally:
+        srv.shutdown()

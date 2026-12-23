@@ -298,3 +298,43 @@ def show_board(rows: list[dict[str, Any]]) -> str:
         + ("" if r["days_left"] is None else f"{r['days_left']}d left  ")
         + f"{r.get('org', '')}: {r.get('title', '')}"
         + (f"\n{'':23}next: {r['next_action']}" if r.get("next_action") else "") for r in rows)
+
+
+# ------------------------------------------------------------------ the iPhone app
+# ios/Career reads GET /api/learn and may change one record's status or next action
+# (POST /api/learn/opp); everything else about a record is changed on the laptop.
+
+PHONE_FIELDS = ("status", "next_action")
+
+
+def phone_view(home: Path, today: dt.date | None = None) -> dict[str, Any]:
+    today = today or dt.date.today()
+    opps = []
+    for oid, r in opportunities(home).items():
+        left = (dt.date.fromisoformat(r["deadline"]) - today).days if r.get("deadline") else None
+        opps.append({"id": oid, **{k: str(r.get(k, "")) for k in FIELDS}, "days_left": left})
+    lessons: dict[str, str] = {}
+    for f in sorted((_dir(home) / "lessons").glob("*.md")) if (_dir(home) / "lessons").is_dir() \
+            else []:
+        lessons[f.stem.rsplit("-", 3)[0]] = f.read_text(encoding="utf-8")[:20_000]
+    done = done_ids(home)
+    st = status(home, today)
+    st.pop("opportunities", None)
+    return {"today": today.isoformat(), "status": st, "opportunities": opps,
+            "statuses": list(STATUSES),
+            "topics": [{"id": t["id"], "title": t["title"], "goal": t["goal"],
+                        "practice": t["practice"], "done": t["id"] in done,
+                        "lesson": lessons.get(t["id"], "")} for t in topics(home)]}
+
+
+def phone_update(home: Path, data: dict[str, Any]) -> dict[str, Any]:
+    oid = str(data.get("id", ""))
+    if oid not in opportunities(home):
+        return {"error": f"no opportunity {oid!r}"}
+    vals = {k: str(data[k])[:500] for k in PHONE_FIELDS if k in data}
+    if not vals:
+        return {"error": "nothing to change (status or next_action)"}
+    try:
+        return {"id": oid, "record": set_opportunity(home, oid, **vals)}
+    except LearnError as e:
+        return {"error": str(e)}
