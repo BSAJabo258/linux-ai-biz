@@ -341,7 +341,9 @@ def _spelled(root: str, text: str) -> str | None:
                 break
             spelled += toks[j].group().lower()
             if spelled == root:
-                return text[first.start():toks[j].end()]
+                found = text[first.start():toks[j].end()]
+                # a bare lowercase domain is a link or an address, not how the name is written
+                return None if j == i and found.islower() else found
             if not root.startswith(spelled):
                 break
     return None
@@ -359,7 +361,7 @@ def _name(title: str, page: _Page, host: str, text: str = "", raw: str = "") -> 
     root = re.sub(r"[^a-z0-9]", "", host.split(".")[0].lower())
     for p in sorted(parts, key=len):
         if spelled := _spelled(root, p):
-            return (p if len(p) <= 60 else spelled)[:120]
+            return (p if len(p) <= 60 and p.startswith(spelled) else spelled)[:120]
     found = [s for src in (*page.logos, text) if (s := _spelled(root, html.unescape(src)))]
     if not found and raw:      # a name only a script writes ("\u0026" is "&"): never a link
         found = [s for chunk in re.findall(r"[^\W_][\w\s&'’.\-]{0,80}",

@@ -336,6 +336,10 @@ def test_the_name_comes_from_the_words_that_spell_the_domain():
         "Detroit Heating & Air Conditioning"
     assert H._name("Metro Detroit Property Management | JMZ Management", H._Page(),
                    "jmzmanagement.com") == "JMZ Management"
+    # a title's extra words stay out; a lowercase web address is never the name
+    assert H._name("Dental Clinic at Dr. DiPilla", H._Page(), "drdipilla.com") == "Dr. DiPilla"
+    assert H._name("Affordable Comfort | HVAC", H._Page(), "affordablecomfortmi.com",
+                   text="Visit affordablecomfortmi today") == "Affordable Comfort"
 
 
 def test_an_icons_title_is_not_the_pages_title():
