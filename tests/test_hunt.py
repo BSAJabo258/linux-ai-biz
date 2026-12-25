@@ -317,3 +317,31 @@ def test_booking_sites_tourism_bureaus_and_a_bare_city_are_left_out():
     p = H._Page()
     assert H._name("Detroit, MI | D Land Group Property Management", p,
                    "dlandgroup.com") == "D Land Group Property Management"
+
+
+def test_the_name_comes_from_the_words_that_spell_the_domain():
+    p = H._Page()
+    # an SEO title with no name in it: the logo says it
+    p.feed('<img src="/DLAND_Logo.png" alt="D Land Group Property Management White Logo">')
+    assert H._name("Property Management &amp; Apartments for Rent | Detroit, MI", p,
+                   "dlandgroup.com") == "D Land Group"
+    # the page's words, "&" between them, entities decoded
+    assert H._name("Heating, Cooling &amp; Electrical Services in Metro Detroit, MI - "
+                   "Family Heating, Cooling &amp; Electrical", H._Page(), "familyheating.com") \
+        == "Family Heating, Cooling & Electrical"
+    assert H._name("HVAC Repair Detroit: Official Same-Day Service 2026", H._Page(),
+                   "detroitheatingairconditioning.com",
+                   raw='{"c":["\\u00a9 2026 ","Detroit Heating \\u0026 Air Conditioning",'
+                       '"."],"u":"https://detroitheatingairconditioning.com/"}') == \
+        "Detroit Heating & Air Conditioning"
+    assert H._name("Metro Detroit Property Management | JMZ Management", H._Page(),
+                   "jmzmanagement.com") == "JMZ Management"
+
+
+def test_an_icons_title_is_not_the_pages_title():
+    from bau import web
+    t = web._Text()
+    t.feed("<html><head><title>JMZ Management</title></head><body>"
+           "<svg><title>JMZ Management on Facebook</title></svg>"
+           "<svg><title>Quote Icon</title></svg><p>Hello</p></body></html>")
+    assert t.title == "JMZ Management" and "Quote Icon" not in t.text()
