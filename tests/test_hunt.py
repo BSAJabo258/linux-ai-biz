@@ -298,3 +298,22 @@ def test_a_generic_title_word_is_never_the_name():
     p.site_name = "home"
     assert H._name("Home | SUPREME Heating and Cooling", p, "supremeheating.com") == \
         "SUPREME Heating and Cooling"
+
+
+def test_the_hospitality_trades_are_hunted_by_their_own_words(tmp_path):
+    for t in ("property management company", "short-term rental management",
+              "commercial cleaning", "laundry service", "boutique hotel"):
+        assert t in H.TRADES
+    w = H._trade_words("short-term rental management")
+    assert w.search("Airbnb management in Detroit") and not w.search("Short sleeve shirts")
+    assert H._trade_words("laundry service").search("Linen pickup and delivery")
+    H.setup(tmp_path, OWNER, cities=["Detroit, MI"], trades=["laundry service"])
+
+
+def test_booking_sites_tourism_bureaus_and_a_bare_city_are_left_out():
+    for host in ("www.tablethotels.com", "visitdetroit.com", "evolve.com", "ash.world"):
+        assert H._is_directory(host), host
+    assert not H._is_directory("greatstays.co")
+    p = H._Page()
+    assert H._name("Detroit, MI | D Land Group Property Management", p,
+                   "dlandgroup.com") == "D Land Group Property Management"

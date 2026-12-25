@@ -61,6 +61,10 @@ TRADES: dict[str, int] = {
     "dentist": 3000, "chiropractor": 2000, "med spa": 2500, "personal injury lawyer": 4000,
     "veterinarian": 1500, "painting contractor": 4000, "flooring contractor": 5000,
     "pool service": 1800, "tree service": 1200, "locksmith": 250, "appliance repair": 300,
+    # Hospitality and property services (the owner, 2026-12-25: the hospitality network):
+    # businesses with public sites, never individual hosts.
+    "property management company": 3000, "short-term rental management": 3000,
+    "commercial cleaning": 3000, "laundry service": 1000, "boutique hotel": 3000,
 }
 
 # Sites that list businesses rather than being one, news and review sites, and national
@@ -79,6 +83,12 @@ DIRECTORIES = (
     "patch.com", "medium.com", "quora.com", "pinterest.com", "bestprosintown.com",
     "fixr.com", "homeguide.com", "buildzoom.com", "trustpilot.com", "mrrooter.com",
     "rotorooter.com", "angi.ca", "homedepot.com", "lowes.com",
+    # booking sites and national hospitality companies (the hospitality trades, 2026-12-25)
+    "booking.com", "expedia.com", "hotels.com", "kayak.com", "trivago.com", "airbnb.com",
+    "vrbo.com", "tablethotels.com", "tripadvisor.com", "priceline.com", "agoda.com",
+    "evolve.com", "theblueground.com", "vacasa.com", "sonder.com", "ash.world",
+    "marriott.com", "hilton.com", "hyatt.com", "ihg.com", "choicehotels.com",
+    "wyndhamhotels.com", "bestwestern.com",
 )
 # Forms that load by script, and buttons that lead to one: either means a visitor can ask.
 FORM_EMBED = re.compile(r"hsforms|hbspt\.forms|jotform|typeform|wufoo|gravityforms|gform_|"
@@ -131,7 +141,13 @@ def _trade_words(trade: str) -> re.Pattern[str]:
              "med spa": ["spa", "aesthetic"], "auto repair": ["auto", "mechanic"],
              "moving company": ["moving", "movers"], "house cleaning": ["cleaning", "maid"],
              "landscaper": ["landscap", "lawn"], "electrician": ["electric"]}
-    words = [trade.split()[0][:5]] + extra.get(trade, [])
+    own = {"property management company": ["property manag", "rental"],
+           "short-term rental management": ["short-term rental", "short term rental",
+                                            "vacation rental", "airbnb", "str "],
+           "commercial cleaning": ["cleaning", "janitorial"],
+           "laundry service": ["laundry", "linen", "wash"],
+           "boutique hotel": ["hotel", "inn", "suites", "rooms"]}
+    words = own.get(trade) or [trade.split()[0][:5]] + extra.get(trade, [])
     return re.compile("|".join(re.escape(w) for w in words), re.I)
 
 
@@ -163,7 +179,8 @@ def _says(rx: re.Pattern[str], text: str) -> bool:
                for m in rx.finditer(text))
 
 
-GENERIC_NAME = re.compile(r"^(?:home(?: ?page)?|welcome|index|untitled|main)$", re.I)
+GENERIC_NAME = re.compile(r"^(?:home(?: ?page)?|welcome|index|untitled|main|"
+                          r"[A-Z][\w .'-]+, [A-Z]{2})$", re.I)    # or only a city, ST
 
 
 class HuntError(ValueError):
@@ -235,7 +252,8 @@ def _domain(url: str) -> str:
 def _is_directory(host: str) -> bool:
     """Whole domain names only: "bing.com" must not match "plumbing.com"."""
     return any(host == d or host.endswith("." + d) for d in DIRECTORIES) or \
-        host.endswith((".gov", ".edu", ".org")) or ".google." in f".{host}"
+        host.endswith((".gov", ".edu", ".org")) or ".google." in f".{host}" or \
+        host.startswith(("visit", "explore"))       # city tourism bureaus
 
 
 # ------------------------------------------------------------------ reading one site

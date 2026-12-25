@@ -18,6 +18,15 @@ ordinary page reads) and no model reads the pages, so nothing on a page can stee
 | writes the first message from the facts, checked | |
 | reminds you of follow-ups, learns which trades buy | |
 
+## Trades
+
+Home services (roofer, plumber, hvac, electrician, remodeling contractor and more), offices
+(dentist, chiropractor, veterinarian, lawyer) and, for the hospitality network, property
+management companies, short-term rental management companies, commercial cleaning, laundry
+services and boutique hotels. Only businesses with their own public site: individual Airbnb
+hosts are private people and are never hunted. `bau hunt setup --trade NAME` with a name not
+on the list prints the whole list.
+
 ## The gaps it looks for
 
 | Gap | Offer that fixes it |
