@@ -75,7 +75,11 @@ def command(prompt: str, negative: str, seed: int, width: int, height: int, out:
             "-p", f"{prompt} <lora:{LORA}:1>", "-n", negative,
             "--steps", str(STEPS), "--cfg-scale", str(CFG), "--sampling-method", SAMPLER,
             "--scheduler", SCHEDULER, "-W", str(width), "-H", str(height),
-            "--taesd", str(home / TAESD), "-t", "4", "-s", str(seed), "-o", str(out)]
+            "--taesd", str(home / TAESD), "-t", "4", "-s", str(seed), "-o", str(out),
+            # The model read from its file, not copied into memory: on 2026-12-23 only 2.3 GB
+            # was free beside Chrome and the chat model, and every run failed with "RAM weight
+            # capacity exceeded" (3.45 GB asked); with --mmap the same picture took 1172 s.
+            "--mmap"]
 
 
 def render(prompt: str, negative: str, seed: int, width: int = SIZE, height: int = SIZE,

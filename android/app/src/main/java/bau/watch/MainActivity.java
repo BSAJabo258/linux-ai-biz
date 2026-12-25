@@ -18,6 +18,10 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -125,7 +129,8 @@ public class MainActivity extends Activity {
         }));
 
         col.addView(text("2. The computer", 18, INK));
-        EditText host = field("Its address, e.g. 192.168.1.20 or your server's IP",
+        col.addView(text("Plugged into the laptop by USB? Type usb as the address.", 15, DIM));
+        EditText host = field("Its address, e.g. 192.168.1.20, your server's IP, or usb",
                 prefs.getString("host", ""));
         EditText user = field("Your login name there (bauadmin on the cloud server)",
                 prefs.getString("user", ""));
@@ -146,7 +151,9 @@ public class MainActivity extends Activity {
             confirm.setVisibility(View.GONE);
             new Thread(() -> {
                 try {
-                    String[] seen = Tunnel.hostKey(h, 22);
+                    Object[] at = Tunnel.places(h)[Tunnel.USB.equalsIgnoreCase(h) ? 0
+                            : Tunnel.places(h).length - 1];
+                    String[] seen = Tunnel.hostKey((String) at[0], (Integer) at[1]);
                     String fp = seen[0];
                     ui.post(() -> {
                         said.setText("Its key is\n\n" + fp + "\n\nOn that computer, type:\n"
@@ -169,7 +176,8 @@ public class MainActivity extends Activity {
                 } catch (Exception e) {
                     ui.post(() -> said.setText("It did not answer: " + e.getMessage()
                             + "\nThe laptop: is it on, on the same Wi-Fi, with sudo bau hq on "
-                            + "done? The cloud server: is the address right?"));
+                            + "done? By USB: is the cable in and the tablet linked (bau tablet "
+                            + "link)? The cloud server: is the address right?"));
                 }
             }).start();
         }));
@@ -194,6 +202,48 @@ public class MainActivity extends Activity {
         return pub;
     }
 
+    // ------------------------------------------------------------------ the microphone
+
+    // Found 2026-12-20: hold-to-talk on Jarvis's page never worked in the app (the tablet's
+    // own keyboard mic did), because WebView refuses getUserMedia unless the app holds
+    // RECORD_AUDIO and grants the page's request. Only the tunnel's own page, only the
+    // microphone (never the camera), and only after the owner allows it in Android's dialog.
+    private static final int MIC = 7;
+    private PermissionRequest micAsk;
+
+    static boolean onlyMic(String[] resources) {
+        if (resources == null || resources.length == 0) return false;
+        for (String r : resources) {
+            if (!PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) return false;
+        }
+        return true;
+    }
+
+    private void askMic(PermissionRequest r) {
+        if (!local(r.getOrigin()) || !onlyMic(r.getResources())) { r.deny(); return; }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED) {
+            r.grant(r.getResources());
+            return;
+        }
+        if (micAsk != null) micAsk.deny();
+        micAsk = r;
+        requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, MIC);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        if (code != MIC || micAsk == null) return;
+        PermissionRequest r = micAsk;
+        micAsk = null;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+            r.grant(r.getResources());
+        } else {
+            r.deny();
+        }
+    }
+
     // ------------------------------------------------------------------ watching
 
     private void showWatch() {
@@ -212,6 +262,10 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 return !local(r.getUrl());      // only the tunnel's own end, never the web
             }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(PermissionRequest r) { askMic(r); }
         });
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
 
@@ -306,26 +360,34 @@ public class MainActivity extends Activity {
             if (old != null) {
                 old.close();
             }
-            try {
-                Tunnel t = Tunnel.open(prefs.getString("host", ""), 22,
-                        prefs.getString("user", ""), prefs.getString("priv", ""),
-                        prefs.getString("pub", ""), prefs.getString("pin", null));
-                if (!watching) {
-                    t.close();
-                    return;
-                }
-                tunnel = t;
-                ui.post(() -> {
-                    status.setText("live · " + prefs.getString("host", ""));
-                    load();
-                });
-            } catch (Exception e) {
-                ui.post(() -> {
-                    if (status != null) {
-                        status.setText("not connected: " + e.getMessage() + " · retrying");
+            Exception last = null;
+            for (Object[] at : Tunnel.places(prefs.getString("host", ""))) {
+                try {
+                    Tunnel t = Tunnel.open((String) at[0], (Integer) at[1],
+                            prefs.getString("user", ""), prefs.getString("priv", ""),
+                            prefs.getString("pub", ""), prefs.getString("pin", null));
+                    if (!watching) {
+                        t.close();
+                        return;
                     }
-                });
+                    tunnel = t;
+                    String via = (Integer) at[1] == Tunnel.USB_PORT ? "USB cable"
+                            : (String) at[0];
+                    ui.post(() -> {
+                        status.setText("live · " + via);
+                        load();
+                    });
+                    return;
+                } catch (Exception e) {
+                    last = e;              // the cable is not in: try the Wi-Fi address next
+                }
             }
+            String why = last == null ? "no address" : last.getMessage();
+            ui.post(() -> {
+                if (status != null) {
+                    status.setText("not connected: " + why + " · retrying");
+                }
+            });
         }).start();
     }
 

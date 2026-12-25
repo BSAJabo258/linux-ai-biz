@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- the SSH tunnel to the laptop; nothing else leaves the tablet -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- hold to talk on Jarvis's page (2026-12-20: the app's mic never worked without it);
+         only the tunnel's own page may use it, and Android asks the owner first -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <application
         android:label="BAU Watch"
         android:allowBackup="false"

@@ -74,6 +74,25 @@ def test_standing_work_only_for_approved_agents_each_on_its_own_clock(tmp_path):
     assert {t["objective"] for t in D.due(tmp_path, now=much_later)} <= set(jobs)
 
 
+def test_a_job_an_outside_failure_stopped_comes_back_within_the_hour(tmp_path):
+    """The owner, 2026-12-20: a day of Z.ai outages left every worker idle until the next day.
+    A standing job that failed because Z.ai was busy is given out again after an hour; one the
+    worker failed by herself keeps its usual clock."""
+    AF.approve("finance", "human:owner", tmp_path)
+    made = D.due(tmp_path)
+    st = W._load(tmp_path)
+    busy = "RuntimeError: ProviderError: https://api.z.ai/api/paas/v4 is busy (HTTP 429)"
+    for t in st["tasks"]:
+        t.update(status="failed", result=busy)
+    st["tasks"][1].update(result="the answer cites no source")        # her own mistake
+    W._save(tmp_path, st)
+    soon = dt.datetime.now(dt.UTC) + dt.timedelta(minutes=30)
+    assert D.due(tmp_path, now=soon) == []                           # not in a loop
+    hour = dt.datetime.now(dt.UTC) + dt.timedelta(minutes=70)
+    again = D.due(tmp_path, now=hour)
+    assert [t["objective"] for t in again] == [made[0]["objective"]]
+
+
 def test_no_new_standing_work_while_the_owner_has_her_card(tmp_path):
     AF.approve("finance", "human:owner", tmp_path)
     D.due(tmp_path)
@@ -169,3 +188,40 @@ def test_the_extra_standing_jobs_work_toward_the_first_sale():
     from bau import services
     assert all(k in prospects for k in ("lead_recovery", "receptionist", "reputation"))
     assert {"lead_recovery", "receptionist", "reputation"} <= set(services.OFFERS)
+
+
+def test_the_easy_sales_jobs_are_drafts_and_research_only():
+    # The owner, 2026-12-20: "give jarvis other easy money makin tasks". Small digital
+    # products drafted for the owner to list, their going prices with a link each, and a
+    # price test inside the daily earnings report; nothing goes out by itself.
+    jobs = D.standing()
+    product = next(d for d in jobs if "digital product" in d["objective"])
+    assert product["role"] == "producer" and product["kind"] == "draft"
+    assert "no invented results" in product["objective"]
+    prices = next(d for d in jobs if "PRODUCT:" in d["objective"])
+    assert prices["role"] == "researcher" and "https link" in prices["objective"]
+    report = jobs[0]
+    assert report["role"] == "finance" and "price test" in report["objective"]
+    assert "too few sales" in report["objective"]
+    assert sum(d["role"] == "finance" for d in jobs) == D.MAX_OPEN
+
+
+def test_the_marketplace_jobs_find_buyers_and_draft_honest_listings():
+    # The owner, 2026-12-20: "more money makin activity". Where buyers already look, with
+    # each marketplace's own rules on AI-made work, and listings that say so plainly.
+    jobs = D.standing()
+    where = next(d for d in jobs if "MARKETPLACE:" in d["objective"])
+    assert where["role"] == "researcher" and "AI-made work" in where["objective"]
+    listing = next(d for d in jobs if "marketplace listing" in d["objective"])
+    assert listing["role"] == "producer" and listing["kind"] == "draft"
+    assert "AI-assisted" in listing["objective"] and "no invented reviews" in listing["objective"]
+
+
+def test_the_producer_drafts_a_product_gumroad_allows():
+    # The owner, 2026-12-14: digital products next. The draft job itself names nothing
+    # Gumroad's prohibited list or BAU's rules keep off a product.
+    from bau import gumroad
+    job = next(d["objective"] for d in D.standing() if "Gumroad" in d["objective"])
+    assert job.startswith("Draft one small digital product")
+    gumroad.allowed(job.split(":", 1)[1].split("Give its title")[0])
+    assert "nothing about AI tools" in job and "no promise of earnings" in job

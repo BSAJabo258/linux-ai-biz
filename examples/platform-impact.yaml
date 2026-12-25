@@ -1,0 +1,34 @@
+# impact.com policy record (bau platform add examples/platform-impact.yaml), for affiliate
+# commissions (src/bau/offers.py, import_report). Facts checked on 2026-12-21 against
+# help.impact.com "View & Customize Reports for Partners" and "Partner payments explained,
+# from action to payout". Its API reference needs a login, so BAU reads the report file the
+# owner downloads instead. Re-verify and bump last_verified at least every 90 days.
+platform: impact
+policy_version: "Partner help center (checked 2026-12-21)"
+ai_content_policy: >-
+  Not stated on the pages read; each brand's contract sets its own rules. The owner reads the
+  contract when he joins (bau offers add is his, at a terminal).
+copyright_policy: Posts are BAU's own original content; brand assets only as each contract allows.
+music_policy: Not applicable here (TikTok's own music rules apply to the posts).
+advertising_policy: >-
+  Every affiliate post carries the offer's disclosure line as its first caption line
+  (us-ftc-endorsement-guides), refused at bau offers add if it does not plainly say ad,
+  affiliate or commission.
+commercial_content_policy: >-
+  Joining a brand's program is the owner's contract; regulated areas are marked for legal
+  review and never sent to the floor.
+api_policy: >-
+  Partners download reports from Reports, More Reports, Download (a file format). The report's
+  columns include Action ID, Campaign, Action Date, Lock Date ("the date that the action locks
+  and subsequently becomes payable"), Sale Amount and Action Earning ("total possible
+  commission"). An action is pending until it locks; locked means the commission is owed;
+  reversed means none is owed.
+automation_policy: >-
+  The owner imports the CSV (bau offers import FILE.csv). An action is counted once as revenue
+  after its lock date; a counted action later reversed goes back out as a refund row; pending
+  ones are only listed.
+account_limits: Withdrawals need a balance of at least USD 10 (help center, 2026-12-21); payment timing is in each brand's contract.
+appeal_process: Action inquiries in the partner account (help.impact.com).
+requires_ai_label: false
+source_url: https://help.impact.com/partner/what-would-you-like-to-learn-about/platform-features/reporting-for-partners/report-management/view-and-customize-reports-for-partners
+last_verified: 2026-12-21

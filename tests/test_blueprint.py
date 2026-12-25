@@ -41,6 +41,10 @@ class FakeGitHub:
                 "pushed_at": "2026-10-30T10:00:00Z", "topics": ["tts", "local", "mcp"],
                 "license": {"spdx_id": "Apache-2.0"}, "size": 2400, "archived": False}
 
+    def head(self, name, ref):
+        self.calls.append(("head", name, ref))
+        return "a" * 40
+
     def tree(self, name, ref):
         self.calls.append(("tree", name, ref))
         return {"tree": TREE, "truncated": False}
@@ -64,7 +68,8 @@ def gh():
 
 def test_a_blueprint_is_read_from_the_site_without_downloading(tmp_path, gh):
     bp = B.read(tmp_path, "acme/fastspeech", gh)
-    assert ("tree", "acme/fastspeech", "main") in gh.calls
+    assert ("head", "acme/fastspeech", "main") in gh.calls      # pinned to a commit first
+    assert ("tree", "acme/fastspeech", "a" * 40) in gh.calls
     assert not any(c[0] == "clone" for c in gh.calls)
     assert bp["files"] == 8 and bp["tests"] and bp["docs"]
     assert bp["licence"] == "Apache-2.0" and bp["release"] == "v1.4.0"

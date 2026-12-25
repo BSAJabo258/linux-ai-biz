@@ -52,6 +52,9 @@ phone number: addresses collected by software are a harvested list, which the co
 email gate refuses. You contact each prospect yourself. When one buys, record the order
 (below); `bau money` shows how many prospects you have, contacted and won.
 
+The hunt finds candidates by itself, with proof and a score, and writes the first message:
+see `docs/HUNT.md` (`bau hunt today`).
+
 The producer drafts an offer page for one of the services every 8 hours, taking turns, with
 an outreach message you can use.
 

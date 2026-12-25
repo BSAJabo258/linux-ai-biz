@@ -107,6 +107,12 @@ def resolve(brain: str, home: Path | None, ws: Path, jarvis: tuple[Any, dict[str
     if brain == "strong":
         return strong()
     if brain == "small":
+        if cfg["small"] and jarvis[0] is not None and jarvis[1].get("id") == cfg["small"]:
+            # The boss is Jarvis's own model: take his whole chain, so a busy hosted model
+            # (Z.ai 429, a lost DNS name) hands the turn to the local backup instead of
+            # failing the task (36 of 51 failed jobs, 2026-12-02 to 12-19).
+            return {"brain": "small", "provider": jarvis[0],
+                    "model": {**jarvis[1], "id": cfg["small"]}, "note": ""}
         if cfg["small"]:
             try:
                 p, rec = factory(cfg["small"], home)

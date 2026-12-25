@@ -54,7 +54,17 @@ STRIKES_TO_RETIRE = 3
 STRIKE_DAYS = 30
 BLOCKER = re.compile(
     r"network|offline|timed? ?out|connection|refused|unreachable|unavailable|no approved "
-    r"model|not ready|\bhold\b|budget|rate.?limit|\b50[234]\b", re.I)
+    r"model|not ready|\bhold\b|budget|rate.?limit|\b50[234]\b"
+    # The laptop's shifts, 2026-12-20: Z.ai's "is busy (HTTP 429)", DNS's "Temporary failure
+    # in name resolution" and a TLS handshake that never finished were all counted against
+    # the producer, and ten producers died of them.
+    r"|\b429\b|overloaded|name resolution|temporary failure|urlerror|ssl", re.I)
+
+
+def _outside(text: str) -> bool:
+    """A failure something outside the worker caused: it costs no health and no strike, and
+    the task is still retried (the owner's three-strikes rule, 2026-12-03)."""
+    return bool(BLOCKER.search(text or ""))
 NAMES = ("Nova", "Iris", "Juno", "Vera", "Sable", "Lark", "Rune", "Mica", "Echo",
          "Onyx", "Tess", "Wren", "Kite", "Marlow", "Indigo", "Remy")
 
@@ -313,9 +323,12 @@ def process_jobs(st: dict[str, Any], home: Path, now: str) -> None:
         seen.add(job.job_id)
         worker = _living(st, role)
         _kind, delta, text = outcome
+        if job.status == "WAITING_FOR_NETWORK" or _outside(" ".join(job.errors)):
+            delta, text = 0, "held up from outside"
+        else:
+            worker["stats"]["failed"] += 1
+            worker["stats"]["streak"] = 0
         worker["health"] = max(0, int(worker["health"]) + delta)
-        worker["stats"]["failed"] += 1
-        worker["stats"]["streak"] = 0
         worker["last_job"] = job.job_id
         worker["status"] = "idle"
         # A failure is retried and an interrupted job continued, but a job the owner
@@ -526,11 +539,29 @@ def _boss(home: Path) -> tuple[Any, dict[str, Any]] | None:
     boss = team.show(home).get("boss")
     if not boss:
         return None
+    from .assistant import pick_model
     try:
-        p, rec = provider_for(boss, home)
+        p, rec = pick_model(home)            # Jarvis's chain: the local model backs the boss
+    except (KeyError, PermissionError, ImportError, ValueError):
+        p, rec = None, None
+    if p is not None and (rec or {}).get("id") == boss:
+        return p, rec
+    if p is not None and (rec or {}).get("deployment") == "local":
+        # 2026-12-22: offline (DNS down for hours) Jarvis's chain is the local model alone;
+        # the hosted boss cannot answer either, so the shift gets the local model.
+        return p, rec
+    try:
+        bp, brec = provider_for(boss, home)
     except (KeyError, PermissionError, ImportError, ValueError):
         return None
-    return p, {**rec, "id": boss}
+    brec = {**brec, "id": boss}
+    if p is not None and hasattr(bp, "waits"):
+        # Online: the boss answers first and Jarvis's chain (its local model last) backs it,
+        # so a busy reply (429) or a dropped lookup is not a failed task.
+        from .models.providers import FallbackProvider
+        rest = [rec["id"], *rec.get("fallbacks", [])]
+        return FallbackProvider([bp, p], [boss, rec["id"]]), {**brec, "fallbacks": rest}
+    return bp, brec
 
 
 def run_shift(home: Path | None = None, audit: Any = None, runner: Callable[..., Any] | None = None,
@@ -588,6 +619,9 @@ def run_shift(home: Path | None = None, audit: Any = None, runner: Callable[...,
                 worker["health"] = min(100, int(worker["health"]) + 8)
                 _event(st, "delivered", worker, f"dropped off: {task['objective'][:120]}",
                        task=task["id"])
+            elif task["status"] == "failed" and _outside(task["result"]):
+                _event(st, "blocked", worker, f"held up: {task['result'][:120]}",
+                       task=task["id"])
             else:
                 worker["stats"]["failed"] += 1
                 worker["stats"]["streak"] = 0
@@ -596,9 +630,12 @@ def run_shift(home: Path | None = None, audit: Any = None, runner: Callable[...,
         except Exception as e:  # noqa: BLE001 - a failed shift is evidence, not a crash
             task.update(status="failed", finished=_now(),
                         result=f"{type(e).__name__}: {e}"[:600])
-            worker["stats"]["failed"] += 1
-            worker["health"] = max(0, int(worker["health"]) - 20)
-            _event(st, "failed", worker, f"shift failed: {e}"[:180], task=task["id"])
+            if _outside(task["result"]):
+                _event(st, "blocked", worker, f"held up: {e}"[:180], task=task["id"])
+            else:
+                worker["stats"]["failed"] += 1
+                worker["health"] = max(0, int(worker["health"]) - 20)
+                _event(st, "failed", worker, f"shift failed: {e}"[:180], task=task["id"])
         why = str(task.get("result") or "")
         said = f"{why} {task.get('report') or ''}"   # the checker's reason and the run's words
         # One task, one strike: its automatic retry or continuation does not add another.

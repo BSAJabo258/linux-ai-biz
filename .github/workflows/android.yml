@@ -3,6 +3,9 @@ name: android
 # BAU Watch, the tablet app (docs/TABLET.md): tests its tunnel, builds the APK, runs it on an
 # Android emulator against a real SSH server and a real Jarvis (on-device), and on main
 # publishes it as the release "bau-watch" with its SHA-256 once both jobs passed.
+# Career Coach (docs/COACH-APP.md): the career agent with its own AI on the tablet. Its shared
+# core's tests, llama.cpp fetched at the pinned commit and built with the NDK, signed with the
+# same permanent key, published as the release "bau-coach".
 
 on:
   push:
@@ -37,19 +40,56 @@ jobs:
           echo "${GRADLE_SHA256}  gradle.zip" | sha256sum -c -
           unzip -q gradle.zip -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/gradle-${GRADLE_VERSION}/bin" >> "$GITHUB_PATH"
-      - name: the tunnel's tests
-        run: gradle -p android :tunnel:test -PtunnelOnly --no-daemon
+      - name: the tunnel's and the shared core's tests
+        run: gradle -p android :tunnel:test :appcore:test -PtunnelOnly --no-daemon
       - name: build the app
+        env:
+          KEYSTORE_B64: ${{ secrets.BAU_WATCH_KEYSTORE_B64 }}
+          BAU_WATCH_KEY_PASSWORD: ${{ secrets.BAU_WATCH_KEY_PASSWORD }}
+          WATCH_CERT_SHA256: "24eaf687f1acff700d6f652a5debac24c6fab6b5aeb69c833a2554209872db25"
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          gradle -p android :app:assembleDebug --no-daemon
+          # the permanent key (docs/TABLET.md): the tablet installs each update over the last
+          if [ -n "$KEYSTORE_B64" ]; then
+            umask 077
+            printf %s "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/bau-watch.p12"
+            export BAU_WATCH_KEYSTORE="$RUNNER_TEMP/bau-watch.p12"
+          elif [ "${GITHUB_EVENT_NAME}" = push ] && [ "${GITHUB_REF}" = refs/heads/main ]; then
+            echo "::error::secret BAU_WATCH_KEYSTORE_B64 missing: a release would not install over the last"
+            exit 1
+          fi
+          # the coach's native part: llama.cpp (MIT) at its pinned commit, the NDK and CMake its
+          # own Android example uses
+          bash android/coach/fetch-llama.sh
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;29.0.13113456" "cmake;3.31.6" > /dev/null
+          gradle -p android :app:assembleDebug :coach:assembleDebug --no-daemon
+          rm -f "$RUNNER_TEMP/bau-watch.p12"
           mkdir -p dist
           cp android/app/build/outputs/apk/debug/app-debug.apk dist/bau-watch.apk
-          (cd dist && sha256sum bau-watch.apk > bau-watch.apk.sha256 && cat bau-watch.apk.sha256)
+          cp android/coach/build/outputs/apk/debug/coach-debug.apk dist/bau-coach.apk
+          # proof each carries the permanent key: its certificate's SHA-256 (public, not a secret)
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          for apk in dist/*.apk; do
+            "$signer" verify "$apk"
+            if [ -n "$KEYSTORE_B64" ]; then
+              "$signer" verify --print-certs "$apk" \
+                | grep -qi "certificate SHA-256 digest: ${WATCH_CERT_SHA256}" \
+                || { echo "::error::$apk is not signed with the permanent key"; exit 1; }
+            fi
+          done
+          (cd dist && for a in bau-watch bau-coach; do sha256sum "$a.apk" > "$a.apk.sha256"; cat "$a.apk.sha256"; done)
       - uses: actions/upload-artifact@v4
         with:
           name: bau-watch-apk
-          path: dist/
+          path: |
+            dist/bau-watch.apk
+            dist/bau-watch.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bau-coach-apk
+          path: |
+            dist/bau-coach.apk
+            dist/bau-coach.apk.sha256
 
   on-device:
     # The app on a real Android: the emulator reaches this machine's 127.0.0.1 as 10.0.2.2
@@ -104,7 +144,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: bau-watch-apk
+          pattern: bau-*-apk
+          merge-multiple: true
           path: dist
       - name: publish the release
         env:
@@ -118,3 +159,14 @@ jobs:
             gh release create bau-watch dist/bau-watch.apk dist/bau-watch.apk.sha256 \
               --title "BAU Watch (tablet app)" --notes "$notes" --target "${GITHUB_SHA}" --repo "${GITHUB_REPOSITORY}"
           fi
+          for app in coach; do
+            title="Career Coach (tablet, on-device AI)"
+            n="${title}, built from ${GITHUB_SHA} on $(date -u +%Y-%m-%d). Install: docs/COACH-APP.md. SHA-256: $(cut -d' ' -f1 "dist/bau-$app.apk.sha256")"
+            if gh release view "bau-$app" --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
+              gh release upload "bau-$app" "dist/bau-$app.apk" "dist/bau-$app.apk.sha256" --clobber --repo "${GITHUB_REPOSITORY}"
+              gh release edit "bau-$app" --notes "$n" --repo "${GITHUB_REPOSITORY}"
+            else
+              gh release create "bau-$app" "dist/bau-$app.apk" "dist/bau-$app.apk.sha256" \
+                --title "$title" --notes "$n" --target "${GITHUB_SHA}" --repo "${GITHUB_REPOSITORY}"
+            fi
+          done

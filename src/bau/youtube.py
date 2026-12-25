@@ -146,14 +146,15 @@ class YouTubeClient:
 
     # -------------------------------------------------------- upload
     def upload_short(self, video: Path, title: str, description: str, tags: list[str],
-                     privacy: str, made_for_kids: bool) -> dict[str, Any]:
+                     privacy: str, made_for_kids: bool,
+                     category: str = GAMING) -> dict[str, Any]:
         """Resumable upload, one PUT; a 5xx is retried twice from where YouTube says it is.
         Privacy and the made-for-kids answer are the owner's, from the card (no defaults)."""
         if privacy not in PRIVACY:
             raise YouTubeError("the owner picks public, unlisted or private")
         body = video.read_bytes()
         meta = {"snippet": {"title": title[:100], "description": description[:5000],
-                            "tags": tags[:30], "categoryId": GAMING},
+                            "tags": tags[:30], "categoryId": category},
                 "status": {"privacyStatus": privacy,
                            "selfDeclaredMadeForKids": bool(made_for_kids)}}
         code, head, raw = self.http.request("POST", UPLOAD_URL, {

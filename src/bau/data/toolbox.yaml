@@ -1185,3 +1185,797 @@ entries:
     last_activity: "2026-08-26"
     sources: [https://github.com/Conway-Research/automaton]
     caveats: "Its own wallet, self-copying and self-editing skip a human's approval of money and changes, which the owner's rules require. Runs on a paid cloud."
+  # ---------------------------------------------------------------- business capabilities (audit 2026-12-22, docs/research/CAPABILITY-REVENUE-AUDIT.md)
+  - name: Crawl4AI
+    repo: unclecode/crawl4ai
+    url: https://github.com/unclecode/crawl4ai
+    category: discovery
+    checked: '2026-12-22'
+    problem: Agents need web pages as clean Markdown or structured fields, not raw HTML.
+    how_used: A Python library run locally (pip, Playwright browser); BAU's web reader could hand pages to it for cleaner text and schema extraction.
+    licence: Apache-2.0
+    stars: ~89.3k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/unclecode/crawl4ai
+    caveats: Its README now advertises a hosted cloud; the local library is the part BAU would use. Pages are untrusted data.
+  - name: Trafilatura
+    repo: adbar/trafilatura
+    url: https://github.com/adbar/trafilatura
+    category: discovery
+    checked: '2026-12-22'
+    problem: Reading the main text and metadata out of a web page without menus, ads and boilerplate.
+    how_used: A small pure-Python library; fits web.py's read step directly, no browser needed.
+    licence: Apache-2.0
+    stars: ~7.4k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/adbar/trafilatura
+    caveats: 'Text only: pages that need JavaScript come back empty.'
+  - name: Crawlee for Python
+    repo: apify/crawlee-python
+    url: https://github.com/apify/crawlee-python
+    category: discovery
+    checked: '2026-12-22'
+    problem: 'Crawling many pages reliably: queues, retries, rate limits and browser fallback.'
+    how_used: A Python library; would back a bounded crawl (one site, a page cap) for prospect or price research.
+    licence: Apache-2.0
+    stars: ~9.7k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/apify/crawlee-python
+    caveats: A crawler can break a site's terms or robots rules; BAU keeps one site at a time, with a cap and a delay.
+  - name: Firecrawl
+    repo: firecrawl/firecrawl
+    url: https://github.com/firecrawl/firecrawl
+    category: discovery
+    checked: '2026-12-22'
+    problem: Search, scrape and extract the web for agents through one API.
+    how_used: Already reachable as the hosted service through its MCP server with the owner's capped key (25 credits a day, 1,000 a month); self-hosting is the AGPL code.
+    licence: AGPL-3.0
+    stars: ~223.0k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/firecrawl/firecrawl
+    caveats: AGPL-3.0 is not on the owner's free-licence list (MIT, Apache-2.0, BSD, ISC, MPL); his call before it joins. The hosted API costs credits; the owner's cap stays.
+  - name: Firecrawl MCP server
+    repo: firecrawl/firecrawl-mcp-server
+    url: https://github.com/firecrawl/firecrawl-mcp-server
+    category: discovery
+    checked: '2026-12-22'
+    problem: A connector so an agent can call Firecrawl's search and scrape as tools.
+    how_used: Installed for Claude Code on this machine with the owner's capped key; Jarvis would reach it only through the registry and gateway.
+    licence: MIT
+    stars: ~8.1k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/firecrawl/firecrawl-mcp-server
+    caveats: Each call spends credits from the owner's monthly cap.
+  - name: changedetection.io
+    repo: dgtlmoon/changedetection.io
+    url: https://github.com/dgtlmoon/changedetection.io
+    category: discovery
+    checked: '2026-12-22'
+    problem: Knowing when a competitor's price, a product page or a campaign brief changes, without checking by hand.
+    how_used: Self-hosted (Docker or pip) with a web page and an API; BAU would read its change list as a feed for trends and merchant.
+    licence: Apache-2.0
+    stars: ~36.6k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/dgtlmoon/changedetection.io
+    caveats: Watching many pages from one IP can be rate-limited; keep the list short and the interval long.
+  - name: Huginn
+    repo: huginn/huginn
+    url: https://github.com/huginn/huginn
+    category: discovery
+    checked: '2026-12-22'
+    problem: Agents that watch feeds, sites and APIs and act when something changes (an IFTTT you host).
+    how_used: Self-hosted Ruby on Rails app with a database; BAU would only read its events, never let it act.
+    licence: MIT
+    stars: ~50.9k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/huginn/huginn
+    caveats: A second automation engine beside BAU's autopilot; two schedulers can disagree. Mostly useful as a watcher.
+  - name: RSSHub
+    repo: DIYgod/RSSHub
+    url: https://github.com/DIYgod/RSSHub
+    category: discovery
+    checked: '2026-12-22'
+    problem: Turning sites without feeds (social profiles, forums, stores) into RSS that a program can poll.
+    how_used: Self-hosted Node service; BAU's trend hunt would poll its feeds.
+    licence: AGPL-3.0
+    stars: ~47.8k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/DIYgod/RSSHub
+    caveats: AGPL-3.0 is not on the owner's free-licence list (MIT, Apache-2.0, BSD, ISC, MPL); his call before it joins. Some routes read platforms against their terms; use only routes for public pages that allow it.
+  - name: SearXNG
+    repo: searxng/searxng
+    url: https://github.com/searxng/searxng
+    category: discovery
+    checked: '2026-12-22'
+    problem: Private web search that aggregates many engines without tracking.
+    how_used: Already BAU's search engine on 127.0.0.1 (src/bau/web.py, installer/bau-search-setup.sh).
+    licence: AGPL-3.0
+    stars: ~40.7k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/searxng/searxng
+    caveats: Run as a separate service, unmodified, which keeps AGPL obligations simple. Engines may rate-limit.
+  - name: GPT Researcher
+    repo: assafelovic/gpt-researcher
+    url: https://github.com/assafelovic/gpt-researcher
+    category: discovery
+    checked: '2026-12-22'
+    problem: An agent that researches a question across many sources and writes a cited report.
+    how_used: Python package or Docker; works with local models; could draft the researcher's market reports.
+    licence: Apache-2.0
+    stars: ~31.3k (2026-12-22)
+    last_activity: '2026-12-19'
+    sources:
+    - https://github.com/assafelovic/gpt-researcher
+    caveats: Overlaps the researcher agent; worth a side-by-side test on the same question before adding.
+  - name: Local Deep Research
+    repo: LearningCircuit/local-deep-research
+    url: https://github.com/LearningCircuit/local-deep-research
+    category: discovery
+    checked: '2026-12-22'
+    problem: Deep research with cited sources run on local models and a local search engine.
+    how_used: Python app that talks to llama.cpp or Ollama and SearXNG, the same pieces BAU already runs.
+    licence: MIT
+    stars: ~9.9k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/LearningCircuit/local-deep-research
+    caveats: Its accuracy figure is the project's own claim; quality depends on the local model's size.
+  - name: ScrapeGraphAI
+    repo: ScrapeGraphAI/Scrapegraph-ai
+    url: https://github.com/ScrapeGraphAI/Scrapegraph-ai
+    category: discovery
+    checked: '2026-12-22'
+    problem: Describing in plain words what to pull from a page and getting structured data back.
+    how_used: Python library with local or hosted models.
+    licence: MIT
+    stars: ~33.2k (2026-12-22)
+    last_activity: '2026-10-06'
+    sources:
+    - https://github.com/ScrapeGraphAI/Scrapegraph-ai
+    caveats: Every page costs a model call; slower and dearer than plain parsing for simple pages.
+  - name: Maxun
+    repo: getmaxun/maxun
+    url: https://github.com/getmaxun/maxun
+    category: discovery
+    checked: '2026-12-22'
+    problem: No-code robots that turn a website into a structured API and monitor it.
+    how_used: Self-hosted Docker stack with a web page.
+    licence: AGPL-3.0
+    stars: ~18.7k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/getmaxun/maxun
+    caveats: AGPL-3.0 is not on the owner's free-licence list (MIT, Apache-2.0, BSD, ISC, MPL); his call before it joins. A heavy stack for what Crawl4AI plus changedetection.io already cover.
+  - name: OpenOutreach
+    repo: eracle/OpenOutreach
+    url: https://github.com/eracle/OpenOutreach
+    category: outreach
+    checked: '2026-12-22'
+    problem: 'B2B lead generation: describe the product, it finds people who fit and contacts them.'
+    how_used: Python agent driving a logged-in professional-network account.
+    licence: Apache-2.0
+    stars: ~4.1k (2026-12-22)
+    last_activity: '2026-12-21'
+    sources:
+    - https://github.com/eracle/OpenOutreach
+    caveats: It automates contact through a personal social account, which that platform's terms forbid and which can close the account; BAU keeps outreach as the owner's own step. Study only.
+  - name: google-maps-scraper (omkarcloud)
+    repo: omkarcloud/google-maps-scraper
+    url: https://github.com/omkarcloud/google-maps-scraper
+    category: discovery
+    checked: '2026-12-22'
+    problem: Lists of local businesses with their websites, ratings and contact details.
+    how_used: Desktop or Python tool that scrapes Google Maps results.
+    licence: MIT
+    stars: ~4.1k (2026-12-22)
+    last_activity: '2026-12-07'
+    sources:
+    - https://github.com/omkarcloud/google-maps-scraper
+    caveats: Scraping Google Maps breaks Google's terms, and the emails and phones it collects are a harvested list the email gate refuses (comms/email.py rule 20). Skip.
+  - name: Glance
+    repo: glanceapp/glance
+    url: https://github.com/glanceapp/glance
+    category: discovery
+    checked: '2026-12-22'
+    problem: One self-hosted page that shows many feeds (RSS, Reddit, YouTube channels, markets).
+    how_used: A single Go binary with a YAML config.
+    licence: AGPL-3.0
+    stars: ~38.8k (2026-12-22)
+    last_activity: '2026-12-20'
+    sources:
+    - https://github.com/glanceapp/glance
+    caveats: AGPL-3.0 is not on the owner's free-licence list (MIT, Apache-2.0, BSD, ISC, MPL); his call before it joins. A reading dashboard; Jarvis's own briefing does the same job.
+  - name: autoclip
+    repo: artbyjazi/autoclip
+    url: https://github.com/artbyjazi/autoclip
+    category: clipping
+    checked: '2026-12-22'
+    problem: Long video in, captioned and speaker-tracked 9:16 clips out, fully offline (Whisper and a local model).
+    how_used: 'Upgrade proposal up_6b72e2b0: pinned commit in a Python 3.12 Podman container, no network while cutting; a third engine for bau clips.'
+    licence: MIT
+    stars: ~687 (2026-12-22)
+    last_activity: '2026-08-01'
+    sources:
+    - https://github.com/artbyjazi/autoclip
+    caveats: Needs Python 3.12 or older (Debian 13 has 3.13). 276 of its offline tests passed in BAU's sandbox (2026-12-21); render tests not run.
+  - name: OpenShorts
+    repo: mutonby/openshorts
+    url: https://github.com/mutonby/openshorts
+    category: clipping
+    checked: '2026-12-22'
+    problem: Long videos to 9:16 shorts with AI moment picking, face tracking, subtitles and dubbing.
+    how_used: Self-hosted Docker app; runner-up to autoclip.
+    licence: MIT
+    stars: ~10.8k (2026-12-22)
+    last_activity: '2026-12-20'
+    sources:
+    - https://github.com/mutonby/openshorts
+    caveats: Its moment picking uses a hosted Gemini key, so footage leaves the machine; autoclip stays local.
+  - name: AI Youtube Shorts Generator
+    repo: Anil-matcha/AI-Youtube-Shorts-Generator
+    url: https://github.com/Anil-matcha/AI-Youtube-Shorts-Generator
+    category: clipping
+    checked: '2026-12-22'
+    problem: Long YouTube videos to vertical shorts with LLM highlight detection.
+    how_used: Python script.
+    licence: MIT
+    stars: ~6.9k (2026-12-22)
+    last_activity: '2026-12-18'
+    sources:
+    - https://github.com/Anil-matcha/AI-Youtube-Shorts-Generator
+    caveats: 'Repo Scout graded it D (2026-12-21): a script, little testing; autoclip and OpenShorts are stronger.'
+  - name: opensource-clipping
+    repo: NaufalRizqullah/opensource-clipping
+    url: https://github.com/NaufalRizqullah/opensource-clipping
+    category: clipping
+    checked: '2026-12-22'
+    problem: Auto-clipper for podcasts and long videos with face tracking and karaoke captions.
+    how_used: Python notebooks and scripts.
+    licence: MIT
+    stars: ~663 (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/NaufalRizqullah/opensource-clipping
+    caveats: Young and notebook-first; compare on the same footage before using.
+  - name: clipify
+    repo: louisedesadeleer/clipify
+    url: https://github.com/louisedesadeleer/clipify
+    category: clipping
+    checked: '2026-12-22'
+    problem: A Claude Code skill that finds funny moments, cuts, reframes to 9:16 and burns captions.
+    how_used: A skill folder run by Claude Code with FFmpeg.
+    licence: MIT
+    stars: ~738 (2026-12-22)
+    last_activity: '2026-12-04'
+    sources:
+    - https://github.com/louisedesadeleer/clipify
+    caveats: Needs Claude Code and its usage; BAU's autopilot runs on its own models.
+  - name: ai-clipping-skill
+    repo: social-media-skills/ai-clipping-skill
+    url: https://github.com/social-media-skills/ai-clipping-skill
+    category: clipping
+    checked: '2026-12-22'
+    problem: An agent skill for clipping paid Whop and Content Rewards campaigns.
+    how_used: A skill folder for coding agents.
+    licence: MIT
+    stars: ~48 (2026-12-22)
+    last_activity: '2026-11-15'
+    sources:
+    - https://github.com/social-media-skills/ai-clipping-skill
+    caveats: Small (under 50 stars); read it for its campaign checklist, the same flow bau clips already runs.
+  - name: yt-dlp
+    repo: yt-dlp/yt-dlp
+    url: https://github.com/yt-dlp/yt-dlp
+    category: clipping
+    checked: '2026-12-22'
+    problem: Downloading the part of a video you need, with metadata such as YouTube's Most Replayed heatmap.
+    how_used: Already used by bau clips for sections and the heatmap.
+    licence: Unlicense
+    stars: ~217.5k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/yt-dlp/yt-dlp
+    caveats: Download only footage a campaign or its owner allows; the cookies-from-browser option stays off.
+  - name: YouTube automation agent
+    repo: darkzOGx/youtube-automation-agent
+    url: https://github.com/darkzOGx/youtube-automation-agent
+    category: generation
+    checked: '2026-12-22'
+    problem: Topic, article or repo in, narrated video and Shorts out with captions and thumbnails.
+    how_used: Self-hosted app with hosted or local models.
+    licence: MIT
+    stars: ~5.8k (2026-12-22)
+    last_activity: '2026-12-21'
+    sources:
+    - https://github.com/darkzOGx/youtube-automation-agent
+    caveats: Faceless mass-made videos risk YouTube's reused and repetitive content rules; same caution as MoneyPrinterTurbo.
+  - name: youtube-shorts-pipeline
+    repo: rushindrasinha/youtube-shorts-pipeline
+    url: https://github.com/rushindrasinha/youtube-shorts-pipeline
+    category: generation
+    checked: '2026-12-22'
+    problem: News to script to visuals to voice to captions to upload, in one pipeline.
+    how_used: Python pipeline.
+    licence: MIT
+    stars: ~2.5k (2026-12-22)
+    last_activity: '2026-06-09'
+    sources:
+    - https://github.com/rushindrasinha/youtube-shorts-pipeline
+    caveats: Auto-upload skips the owner's Accept; BAU would take only the making part.
+  - name: GrapesJS
+    repo: GrapesJS/grapesjs
+    url: https://github.com/GrapesJS/grapesjs
+    category: commerce
+    checked: '2026-12-22'
+    problem: Building landing pages and email templates without hand-writing HTML.
+    how_used: A JavaScript editor library; offer pages from the producer could open in it for the owner to adjust.
+    licence: BSD-3-Clause
+    stars: ~26.5k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/GrapesJS/grapesjs
+    caveats: A library to embed, not an app; needs a small page around it.
+  - name: Typebot
+    repo: baptisteArno/typebot.io
+    url: https://github.com/baptisteArno/typebot.io
+    category: support
+    checked: '2026-12-22'
+    problem: Chat-style forms and funnels that qualify a visitor before a sale.
+    how_used: Self-hosted Next.js app with Postgres.
+    licence: FSL-1.1-Apache-2.0
+    stars: ~10.8k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/baptisteArno/typebot.io
+    caveats: 'Functional Source License: free to use but not to offer as a competing product, turning Apache-2.0 after two years; not on the owner''s list.'
+  - name: Formbricks
+    repo: formbricks/formbricks
+    url: https://github.com/formbricks/formbricks
+    category: analytics
+    checked: '2026-12-22'
+    problem: Surveys and feedback forms on a site or in an app.
+    how_used: Self-hosted Docker stack.
+    licence: AGPL-3.0 (ee module commercial; SDK packages MIT)
+    stars: ~13.4k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/formbricks/formbricks
+    caveats: 'AGPL-3.0 is not on the owner''s free-licence list (MIT, Apache-2.0, BSD, ISC, MPL); his call before it joins. Open core: the ee/ or enterprise folder is under a separate commercial licence; use only the open part.'
+  - name: HeyForm
+    repo: heyform/heyform
+    url: https://github.com/heyform/heyform
+    category: support
+    checked: '2026-12-22'
+    problem: Conversational forms for orders, bookings and lead capture.
+    how_used: Self-hosted Docker.
+    licence: AGPL-3.0
+    stars: ~9.1k (2026-12-22)
+    last_activity: '2026-12-21'
+    sources:
+    - https://github.com/heyform/heyform
+    caveats: AGPL-3.0 is not on the owner's free-licence list (MIT, Apache-2.0, BSD, ISC, MPL); his call before it joins.
+  - name: Gotenberg
+    repo: gotenberg/gotenberg
+    url: https://github.com/gotenberg/gotenberg
+    category: commerce
+    checked: '2026-12-22'
+    problem: Turning HTML, Markdown and Office files into PDFs through an API.
+    how_used: One Docker container; guides and reports could become PDFs for Gumroad.
+    licence: MIT
+    stars: ~13.8k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/gotenberg/gotenberg
+    caveats: 'A container with Chromium and LibreOffice: around a gigabyte of disk.'
+  - name: DocuSeal
+    repo: docusealco/docuseal
+    url: https://github.com/docusealco/docuseal
+    category: commerce
+    checked: '2026-12-22'
+    problem: Sending a proposal or agreement for an electronic signature.
+    how_used: Self-hosted Docker app.
+    licence: AGPL-3.0
+    stars: ~19.4k (2026-12-22)
+    last_activity: '2026-12-21'
+    sources:
+    - https://github.com/docusealco/docuseal
+    caveats: AGPL-3.0 is not on the owner's free-licence list (MIT, Apache-2.0, BSD, ISC, MPL); his call before it joins. Signing is the owner's own act, never Jarvis's.
+  - name: Postiz
+    repo: gitroomhq/postiz-app
+    url: https://github.com/gitroomhq/postiz-app
+    category: publishing
+    checked: '2026-12-22'
+    problem: Scheduling and publishing posts across many social networks from one place.
+    how_used: Self-hosted Docker stack with Postgres and Redis; each network connected through its official API.
+    licence: AGPL-3.0
+    stars: ~44.3k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/gitroomhq/postiz-app
+    caveats: AGPL-3.0 is not on the owner's free-licence list (MIT, Apache-2.0, BSD, ISC, MPL); his call before it joins. Its AI agent mode can post without a person; BAU would keep the owner's Accept on every post.
+  - name: Mixpost
+    repo: inovector/mixpost
+    url: https://github.com/inovector/mixpost
+    category: publishing
+    checked: '2026-12-22'
+    problem: Self-hosted social media scheduling (Facebook, X, Mastodon, Bluesky).
+    how_used: Laravel app.
+    licence: AGPL-3.0
+    stars: ~4.1k (2026-12-22)
+    last_activity: '2026-12-18'
+    sources:
+    - https://github.com/inovector/mixpost
+    caveats: AGPL-3.0 is not on the owner's free-licence list (MIT, Apache-2.0, BSD, ISC, MPL); his call before it joins. Fewer networks than Postiz; no TikTok or YouTube in the open edition's list.
+  - name: listmonk
+    repo: knadh/listmonk
+    url: https://github.com/knadh/listmonk
+    category: outreach
+    checked: '2026-12-22'
+    problem: A newsletter and mailing list for buyers and subscribers who opted in.
+    how_used: One Go binary with Postgres; sends through any SMTP service.
+    licence: AGPL-3.0
+    stars: ~24.8k (2026-12-22)
+    last_activity: '2026-12-19'
+    sources:
+    - https://github.com/knadh/listmonk
+    caveats: AGPL-3.0 is not on the owner's free-licence list (MIT, Apache-2.0, BSD, ISC, MPL); his call before it joins. Only opted-in lists; every email goes through the commercial email gate's rules.
+  - name: SendPortal
+    repo: mettle/sendportal
+    url: https://github.com/mettle/sendportal
+    category: outreach
+    checked: '2026-12-22'
+    problem: Self-hosted email marketing for your own newsletter.
+    how_used: Laravel app with a database, sending through SES, Mailgun, Postmark or SMTP.
+    licence: MIT
+    stars: ~2.2k (2026-12-22)
+    last_activity: '2026-10-22'
+    sources:
+    - https://github.com/mettle/sendportal
+    caveats: Opted-in lists only; a sending service costs money per email.
+  - name: Mautic
+    repo: mautic/mautic
+    url: https://github.com/mautic/mautic
+    category: outreach
+    checked: '2026-12-22'
+    problem: 'Marketing automation: segments, email journeys, landing pages and lead scoring.'
+    how_used: PHP app with MySQL.
+    licence: GPL-3.0
+    stars: ~11.3k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/mautic/mautic
+    caveats: GPL-3.0 is not on the owner's free-licence list; a large app for a business with no list yet.
+  - name: BillionMail
+    repo: Billionmail/BillionMail
+    url: https://github.com/Billionmail/BillionMail
+    category: outreach
+    checked: '2026-12-22'
+    problem: A self-hosted mail server plus newsletters and email marketing.
+    how_used: Docker stack.
+    licence: AGPL-3.0
+    stars: ~16.6k (2026-12-22)
+    last_activity: '2026-06-11'
+    sources:
+    - https://github.com/Billionmail/BillionMail
+    caveats: AGPL-3.0 is not on the owner's free-licence list (MIT, Apache-2.0, BSD, ISC, MPL); his call before it joins. Running your own mail server means deliverability work; last push 2026-06.
+  - name: Twenty
+    repo: twentyhq/twenty
+    url: https://github.com/twentyhq/twenty
+    category: crm
+    checked: '2026-12-22'
+    problem: A modern CRM for companies, people, deals and tasks, with an API agents can use.
+    how_used: Self-hosted Docker stack with Postgres and Redis.
+    licence: AGPL-3.0 (files marked Enterprise under Twenty's commercial licence)
+    stars: ~62.6k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/twentyhq/twenty
+    caveats: AGPL-3.0 is not on the owner's free-licence list (MIT, Apache-2.0, BSD, ISC, MPL); his call before it joins. Some files are under its commercial licence. BAU's prospect list does the job until there are real deals.
+  - name: Krayin CRM
+    repo: krayin/laravel-crm
+    url: https://github.com/krayin/laravel-crm
+    category: crm
+    checked: '2026-12-22'
+    problem: Lead and sales pipeline management for small businesses.
+    how_used: Laravel app with MySQL.
+    licence: MIT
+    stars: ~24.4k (2026-12-22)
+    last_activity: '2026-12-21'
+    sources:
+    - https://github.com/krayin/laravel-crm
+    caveats: A whole PHP stack; bau prospects already tracks found, contacted, replied, won, lost.
+  - name: Relaticle
+    repo: relaticle/relaticle
+    url: https://github.com/relaticle/relaticle
+    category: crm
+    checked: '2026-12-22'
+    problem: A CRM that AI agents can read and update through a REST API.
+    how_used: Self-hosted Laravel app.
+    licence: AGPL-3.0
+    stars: ~2.0k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/relaticle/relaticle
+    caveats: AGPL-3.0 is not on the owner's free-licence list (MIT, Apache-2.0, BSD, ISC, MPL); his call before it joins.
+  - name: BottleCRM
+    repo: Django-CRM/Django-CRM
+    url: https://github.com/Django-CRM/Django-CRM
+    category: crm
+    checked: '2026-12-22'
+    problem: CRM with sales, support tickets and invoicing in one app.
+    how_used: Self-hosted Django app (Python, like BAU).
+    licence: MIT
+    stars: ~2.5k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/Django-CRM/Django-CRM
+    caveats: Python makes it the easiest CRM to wrap if bau prospects outgrows itself.
+  - name: AI sales team for Claude
+    repo: zubair-trabzada/ai-sales-team-claude
+    url: https://github.com/zubair-trabzada/ai-sales-team-claude
+    category: crm
+    checked: '2026-12-22'
+    problem: Agent skills that research prospects, qualify leads and draft outreach sequences.
+    how_used: Claude Code skill folders; prompts worth reading for the researcher's prospect job.
+    licence: MIT
+    stars: ~1.7k (2026-12-22)
+    last_activity: '2026-03-27'
+    sources:
+    - https://github.com/zubair-trabzada/ai-sales-team-claude
+    caveats: Prompts, not software; drafting is fine, sending stays the owner's.
+  - name: AI marketing skills
+    repo: ericosiu/ai-marketing-skills
+    url: https://github.com/ericosiu/ai-marketing-skills
+    category: crm
+    checked: '2026-12-22'
+    problem: Agent skills for growth experiments, sales pipeline, content, outbound and SEO.
+    how_used: Skill folders to borrow prompts from.
+    licence: MIT
+    stars: ~4.0k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/ericosiu/ai-marketing-skills
+    caveats: Prompts, not software.
+  - name: Boring marketing skills
+    repo: boringmarketer/boring-marketing-skills
+    url: https://github.com/boringmarketer/boring-marketing-skills
+    category: crm
+    checked: '2026-12-22'
+    problem: Marketing skills for agents including a local-business research flow.
+    how_used: Skill folders; the local-business flow fits the services' prospect research.
+    licence: MIT
+    stars: ~1.1k (2026-12-22)
+    last_activity: '2026-11-17'
+    sources:
+    - https://github.com/boringmarketer/boring-marketing-skills
+    caveats: Prompts, not software.
+  - name: Invoice Builder
+    repo: piratuks/invoice-builder
+    url: https://github.com/piratuks/invoice-builder
+    category: commerce
+    checked: '2026-12-22'
+    problem: Offline invoices and quotes as PDFs for freelancers and small businesses.
+    how_used: Local app with its own database.
+    licence: MIT
+    stars: ~1.8k (2026-12-22)
+    last_activity: '2026-12-21'
+    sources:
+    - https://github.com/piratuks/invoice-builder
+    caveats: BAU already takes payment through PayPal and Gumroad; useful only for a client who needs a formal invoice.
+  - name: Invoice Ninja
+    repo: invoiceninja/invoiceninja
+    url: https://github.com/invoiceninja/invoiceninja
+    category: commerce
+    checked: '2026-12-22'
+    problem: Invoices, quotes, projects and time tracking.
+    how_used: Laravel app.
+    licence: Elastic-2.0
+    stars: ~10.8k (2026-12-22)
+    last_activity: '2026-12-18'
+    sources:
+    - https://github.com/invoiceninja/invoiceninja
+    caveats: Elastic License 2.0 is source-available, not open source; not on the owner's list. Skip.
+  - name: Medusa
+    repo: medusajs/medusa
+    url: https://github.com/medusajs/medusa
+    category: commerce
+    checked: '2026-12-22'
+    problem: 'A self-hosted store: products, carts, checkout and orders.'
+    how_used: Node.js server with Postgres.
+    licence: MIT (Enterprise Edition materials excluded)
+    stars: ~37.8k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/medusajs/medusa
+    caveats: Enterprise materials excluded. Gumroad already sells BAU's files without a store to run.
+  - name: Cal.diy
+    repo: calcom/cal.diy
+    url: https://github.com/calcom/cal.diy
+    category: support
+    checked: '2026-12-22'
+    problem: Booking pages so a customer picks a time for a call.
+    how_used: Self-hosted Next.js app with Postgres.
+    licence: MIT
+    stars: ~51.0k (2026-12-22)
+    last_activity: '2026-11-13'
+    sources:
+    - https://github.com/calcom/cal.diy
+    caveats: The hosted Cal.com is easier for one owner; self-hosting is a big stack.
+  - name: Chatwoot
+    repo: chatwoot/chatwoot
+    url: https://github.com/chatwoot/chatwoot
+    category: support
+    checked: '2026-12-22'
+    problem: One inbox for website chat, email and social messages, with an AI helper.
+    how_used: Self-hosted Rails app with Postgres and Redis.
+    licence: MIT (enterprise/ folder under Chatwoot's commercial licence)
+    stars: ~41.8k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/chatwoot/chatwoot
+    caveats: 'Open core: the ee/ or enterprise folder is under a separate commercial licence; use only the open part. A heavy stack; worth it only with customers writing in.'
+  - name: Pipecat
+    repo: pipecat-ai/pipecat
+    url: https://github.com/pipecat-ai/pipecat
+    category: support
+    checked: '2026-12-22'
+    problem: 'Realtime voice agents: speech in, model, speech out, over phone or web.'
+    how_used: Python framework; the base for a phone receptionist the services offer could demo.
+    licence: BSD-2-Clause
+    stars: ~18.1k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/pipecat-ai/pipecat
+    caveats: Phone calls need a telephony provider (paid); call-recording and AI-disclosure laws apply per state.
+  - name: LiveKit Agents
+    repo: livekit/agents
+    url: https://github.com/livekit/agents
+    category: support
+    checked: '2026-12-22'
+    problem: A framework for realtime voice and video AI agents.
+    how_used: Python framework with a LiveKit server (self-hosted or cloud).
+    licence: Apache-2.0
+    stars: ~16.0k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/livekit/agents
+    caveats: Same telephony and disclosure rules as Pipecat.
+  - name: AIReceptionist
+    repo: kirklandsig/AIReceptionist
+    url: https://github.com/kirklandsig/AIReceptionist
+    category: support
+    checked: '2026-12-22'
+    problem: A self-hosted AI phone receptionist for a business.
+    how_used: Python app on a hosted realtime voice API.
+    licence: AGPL-3.0
+    stars: ~193 (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/kirklandsig/AIReceptionist
+    caveats: AGPL-3.0 is not on the owner's free-licence list (MIT, Apache-2.0, BSD, ISC, MPL); his call before it joins. Small project; uses a paid hosted voice API per minute.
+  - name: Dify
+    repo: langgenius/dify
+    url: https://github.com/langgenius/dify
+    category: automation
+    checked: '2026-12-22'
+    problem: Visual builder for agent workflows and retrieval pipelines.
+    how_used: Self-hosted Docker stack.
+    licence: Dify Open Source License (modified Apache-2.0)
+    stars: ~163.6k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/langgenius/dify
+    caveats: 'Modified Apache-2.0: no multi-tenant service and its logo must stay. Overlaps BAU''s own agents and autopilot.'
+  - name: ByteChef
+    repo: bytechefhq/bytechef
+    url: https://github.com/bytechefhq/bytechef
+    category: automation
+    checked: '2026-12-22'
+    problem: Workflow automation and AI agents, an Apache-licensed alternative to n8n.
+    how_used: Self-hosted Java stack.
+    licence: Apache-2.0 (ee/ folders under ByteChef's enterprise licence)
+    stars: ~1.1k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/bytechefhq/bytechef
+    caveats: 'Open core: the ee/ or enterprise folder is under a separate commercial licence; use only the open part. Only worth it if a ready connector saves real work over BAU''s adapters.'
+  - name: Umami
+    repo: umami-software/umami
+    url: https://github.com/umami-software/umami
+    category: analytics
+    checked: '2026-12-22'
+    problem: 'Privacy-first web analytics: visits, campaigns, conversions and revenue, no cookies.'
+    how_used: Self-hosted Node app with Postgres; one script tag on each offer or guide page.
+    licence: MIT
+    stars: ~41.0k (2026-12-22)
+    last_activity: '2026-12-19'
+    sources:
+    - https://github.com/umami-software/umami
+    caveats: A small stack; the first piece the results loop is missing (which page and which post brought the sale).
+  - name: Plausible Analytics
+    repo: plausible/analytics
+    url: https://github.com/plausible/analytics
+    category: analytics
+    checked: '2026-12-22'
+    problem: Lightweight, cookie-free web analytics.
+    how_used: Self-hosted Elixir app with ClickHouse.
+    licence: AGPL-3.0
+    stars: ~30.2k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/plausible/analytics
+    caveats: AGPL-3.0 is not on the owner's free-licence list (MIT, Apache-2.0, BSD, ISC, MPL); his call before it joins. Umami does the same with an MIT licence and a lighter stack.
+  - name: PostHog
+    repo: PostHog/posthog
+    url: https://github.com/PostHog/posthog
+    category: analytics
+    checked: '2026-12-22'
+    problem: Product analytics, session replay, feature flags and experiments in one.
+    how_used: Self-hosted multi-service stack (ClickHouse, Kafka) or the hosted free tier.
+    licence: MIT (ee/ folder under PostHog's commercial licence)
+    stars: ~41.7k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/PostHog/posthog
+    caveats: 'Open core: the ee/ or enterprise folder is under a separate commercial licence; use only the open part. Far too heavy for the 7 GB machine; the hosted free tier would send visitor data out.'
+  - name: Dub
+    repo: dubinc/dub.link
+    url: https://github.com/dubinc/dub.link
+    category: analytics
+    checked: '2026-12-22'
+    problem: Short links with click and conversion attribution.
+    how_used: Self-hosted Next.js app or the hosted service.
+    licence: AGPL-3.0 (ee folders under Dub's commercial licence)
+    stars: ~25.3k (2026-12-22)
+    last_activity: '2026-12-17'
+    sources:
+    - https://github.com/dubinc/dub.link
+    caveats: 'AGPL-3.0 is not on the owner''s free-licence list (MIT, Apache-2.0, BSD, ISC, MPL); his call before it joins. Open core: the ee/ or enterprise folder is under a separate commercial licence; use only the open part. Bitly is deferred by the owner; Umami''s campaign links cover attribution first.'
+  - name: GrowthBook
+    repo: growthbook/growthbook
+    url: https://github.com/growthbook/growthbook
+    category: analytics
+    checked: '2026-12-22'
+    problem: A/B tests and feature flags with the statistics done for you.
+    how_used: Self-hosted Node app with MongoDB.
+    licence: MIT (enterprise folders under GrowthBook's commercial licence)
+    stars: ~8.7k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/growthbook/growthbook
+    caveats: 'Open core: the ee/ or enterprise folder is under a separate commercial licence; use only the open part. Needs traffic before a test means anything.'
+  - name: Marketing Attribution Models
+    repo: DP6/Marketing-Attribution-Models
+    url: https://github.com/DP6/Marketing-Attribution-Models
+    category: analytics
+    checked: '2026-12-22'
+    problem: Working out which channel deserves credit for a sale (first touch, last touch, Markov, Shapley).
+    how_used: A Python class over a table of customer journeys; could read the ledger plus Umami's visits.
+    licence: Apache-2.0
+    stars: ~376 (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/DP6/Marketing-Attribution-Models
+    caveats: Small and academic; only meaningful once there are sales to attribute.
+  - name: Metabase
+    repo: metabase/metabase
+    url: https://github.com/metabase/metabase
+    category: analytics
+    checked: '2026-12-22'
+    problem: Dashboards and questions over a database without writing SQL.
+    how_used: Self-hosted Java app.
+    licence: AGPL-3.0 (enterprise/ folder under Metabase's commercial licence)
+    stars: ~51.1k (2026-12-22)
+    last_activity: '2026-12-22'
+    sources:
+    - https://github.com/metabase/metabase
+    caveats: 'AGPL-3.0 is not on the owner''s free-licence list (MIT, Apache-2.0, BSD, ISC, MPL); his call before it joins. Open core: the ee/ or enterprise folder is under a separate commercial licence; use only the open part. Jarvis''s own money report covers this until the data grows.'

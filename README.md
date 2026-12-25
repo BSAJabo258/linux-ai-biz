@@ -178,7 +178,7 @@ back to the desktop.
   - the video studio, the virtual creator (one fictional adult persona), ICM workspaces
     and publishing (TikTok; Instagram and Fanvue planned);
   - God's Eye: public earthquakes, aircraft and satellites on a world map;
-  - the toolbox (100 researched tools), Repo Scout and its weekly open-source watch;
+  - the toolbox (165 researched tools), Repo Scout and its weekly open-source watch;
   - the usage meter and your daily limits;
   - six business factories and the Opportunity Miner;
   - economics, accounting and sanctions screening;

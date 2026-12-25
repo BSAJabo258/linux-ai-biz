@@ -21,6 +21,7 @@ import yaml
 from .home import shipped_data
 
 MAX_OPEN = 2                    # standing tasks one worker holds at once
+OUTSIDE_RETRY_HOURS = 1         # a job an outside failure stopped is tried again this soon
 OWNERS_TURN = {"waiting_owner", "review"}
 
 
@@ -35,6 +36,19 @@ def _is_standing(t: dict[str, Any]) -> bool:
 def _last(tasks: list[dict[str, Any]], d: dict[str, Any]) -> str:
     """When this standing job was last given out ("" if never)."""
     return max((t["created"] for t in tasks if t["objective"] == d["objective"]), default="")
+
+
+def _wait_hours(same: list[dict[str, Any]], d: dict[str, Any]) -> float:
+    """Hours before this standing job is given out again. When its last run failed because of
+    something outside the worker (Z.ai busy, the network down), an hour, not its usual clock
+    (the owner, 2026-12-20: "still no agents working or moving about" after a day of Z.ai
+    outages left every worker idle until the next day)."""
+    from . import workstation as W
+    every = float(d.get("every_hours", 24))
+    last = max(same, key=lambda t: t["created"], default=None)
+    if last and last["status"] == "failed" and W._outside(str(last.get("result") or "")):
+        return min(every, OUTSIDE_RETRY_HOURS)
+    return every
 
 
 def due(home: Path, now: dt.datetime | None = None) -> list[dict[str, Any]]:
@@ -62,7 +76,7 @@ def due(home: Path, now: dt.datetime | None = None) -> list[dict[str, Any]]:
                 continue                   # this one is already on her desk
             when = _last(mine, d)
             if when and now - dt.datetime.fromisoformat(when) < dt.timedelta(
-                    hours=float(d.get("every_hours", 24))):
+                    hours=_wait_hours(same, d)):
                 continue
             try:
                 t = W.assign(home, role, d["objective"], "process:autopilot",

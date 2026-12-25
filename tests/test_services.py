@@ -132,3 +132,21 @@ def test_the_three_launch_offers_go_through_the_same_order_path(home, pp):
         assert S.OFFERS[offer]["name"] in b and S.OFFERS[offer]["delivers"][0] in b
     rep = next(o for o in S.waiting(home, "new") if o["offer"] == "reputation")
     assert "verified profile" in S.brief(rep)                 # the business posts its replies
+
+
+def test_the_owner_sets_a_price_from_the_terminal_and_it_is_audited(tmp_path, monkeypatch,
+                                                                     capsys):
+    # The owner, 2026-12-20: `bau services offer lead_recovery --price 49` saved the price,
+    # then failed because the audit chain refuses any field called "name".
+    import argparse
+
+    from bau import cli_ext
+    monkeypatch.setenv("BAU_HOME", str(tmp_path))
+    monkeypatch.setenv("BAU_AUDIT_KEY", str(tmp_path / "no-key"))
+    monkeypatch.setattr(cli_ext, "_human", lambda: OWNER)
+    a = argparse.Namespace(sv_cmd="offer", offer="lead_recovery", price="49")
+    assert cli_ext.cmd_services(a) == cli_ext.EXIT_OK
+    assert S.prices(tmp_path)["lead_recovery"] == "49.00"
+    chain = (tmp_path / "audit" / "chain.jsonl").read_text()
+    assert "services.price" in chain and "49.00" in chain and "Lead Recovery" not in chain
+    capsys.readouterr()

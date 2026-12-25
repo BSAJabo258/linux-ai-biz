@@ -1,0 +1,64 @@
+name: ios
+
+# The iPhone apps: Jarvis (ios/Jarvis, docs/IPHONE-APP.md) and Career (ios/Career,
+# docs/CAREER-APP.md) and the App Studio showcase (ios/Studio, docs/APP-STUDIO.md), each
+# built the same way. The core's tests run, and the whole
+# app (SwiftUI screens included) is compiled for the iPhone simulator with the runner's
+# Xcode, unsigned: signing and installing stay on the owner's laptop (xtool, his Apple ID).
+# It also makes an unsigned .ipa; on the laptop `xtool install --usb` signs it with his Apple
+# ID and installs it, so the laptop never needs Xcode.
+
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # One job on one Mac builds every app in turn: separate Mac jobs waited for a runner and
+    # were cancelled unstarted after 15 minutes (2026-12-23).
+    # Intel Mac: the arm64 Macs were out of capacity on 2026-12-23. It has Xcode 16.4, fine for
+    # testing; App Store uploads need Xcode 26, i.e. macos-latest (docs/research/IOS-REQUIREMENTS.md).
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Versions
+        run: xcodebuild -version && swift --version
+      - name: xtool
+        run: brew install xtool-org/tap/xtool
+      - name: Test, build and package each app
+        run: |
+          set -euo pipefail
+          for app in Jarvis Career Studio; do
+            echo "::group::$app"
+            cd "ios/$app"
+            swift test
+            xcodebuild -scheme "$app" -destination 'generic/platform=iOS Simulator' \
+              -skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO build
+            xtool dev build --ipa --configuration release
+            find . -name '*.ipa' -not -path './.build/*' -not -name '*-unsigned.ipa' -print -exec cp {} "$app-unsigned.ipa" \;
+            test -s "$app-unsigned.ipa"
+            cd "$GITHUB_WORKSPACE"
+            echo "::endgroup::"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis-ipa
+          path: ios/Jarvis/Jarvis-unsigned.ipa
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Career-ipa
+          path: ios/Career/Career-unsigned.ipa
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Studio-ipa
+          path: ios/Studio/Studio-unsigned.ipa
+          retention-days: 30

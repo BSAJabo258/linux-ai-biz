@@ -40,13 +40,22 @@ def no_live_world(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def pictures_engine_ready(monkeypatch):
+    """Tests never probe this computer for a picture engine: the feed may draft unless a test
+    says else (tests/test_creator_feed.py)."""
+    from bau import creator_feed
+    monkeypatch.setattr(creator_feed, "pictures_ready", lambda: True)
+
+
+@pytest.fixture(autouse=True)
 def setup_all_done(monkeypatch, request):
     """Tests never probe this computer's card or services for setup steps: everything is
     set up unless a test says else (tests/test_setup_steps.py). A home with no creator
     profile counts as having one too, except where the setup steps themselves are tested."""
     from bau import setup_steps
     facts = {"nvidia": False, "driver": False, "pictures": False, "search": True,
-             "update": "auto", "autopilot": True, "room": False, "pictures_cpu": True}
+             "update": "auto", "autopilot": True, "room": False, "pictures_cpu": True,
+             "small_memory": False}
     monkeypatch.setattr(setup_steps, "_probe", facts.__getitem__)
     if request.path.name != "test_setup_steps.py":
         real = setup_steps._done
@@ -61,6 +70,10 @@ def no_real_platform_keys(tmp_path, monkeypatch):
     from bau import fanvue, tiktok
     for mod in (fanvue, tiktok):
         monkeypatch.setattr(mod.app_credentials, "__defaults__", (tmp_path / "no-platforms.env",))
+    # Nor /etc/bau/models.env: `bau` commands load it into os.environ, and once the owner's
+    # laptop held a Groq key the api_keys card leaked into a later test (2026-12-20).
+    from bau import assistant
+    monkeypatch.setattr(assistant.load_env_file, "__defaults__", (tmp_path / "no-models.env",))
 
 
 @pytest.fixture(autouse=True)
