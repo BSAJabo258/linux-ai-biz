@@ -2,7 +2,7 @@ plugins {
     // Android Gradle plugin 9.5.0 (October 2026): Gradle 9.6.0, JDK 17, build tools 36.0.0,
     // API levels up to 37 (developer.android.com/build/releases/agp-9-5-0-release-notes,
     // read 2026-11-24)
-    id("com.android.application") version "9.5.0"
+    id("com.android.application")      // version: android/build.gradle.kts
 }
 
 android {

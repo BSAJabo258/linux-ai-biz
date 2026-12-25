@@ -13,11 +13,14 @@ def answers(**kw):
 def test_every_demo_uses_real_modules_and_has_a_screen_in_the_studio_app():
     from pathlib import Path
     mods = S.catalogue()["modules"]
-    swift = (Path(__file__).parents[1] / "ios/Studio/Sources/StudioCore/Demos.swift").read_text()
+    root = Path(__file__).parents[1]
+    swift = (root / "ios/Studio/Sources/StudioCore/Demos.swift").read_text()
+    java = (root / "android/appcore/src/main/java/bau/core/Studio.java").read_text()
     assert len(S.DEMOS) == 10
     for key, (name, feats) in S.DEMOS.items():
         assert set(feats) <= set(mods), key
         assert f'"{key}"' in swift and name in swift, key
+        assert f'"{key}"' in java and name in java, key
 
 
 def test_a_module_that_needs_apple_rules_says_so():

@@ -138,3 +138,19 @@ def test_the_career_app_reads_the_tracker_and_changes_only_status(tmp_path):
         assert "error" in call("/api/learn/opp", {"id": "nope", "status": "NEW"})[1]
     finally:
         srv.shutdown()
+
+
+def test_export_writes_the_coach_file_owner_only(tmp_path, monkeypatch):
+    import json
+    import stat
+
+    from bau.cli import main
+    monkeypatch.setenv("BAU_HOME", str(tmp_path))
+    L.set_opportunity(tmp_path, "acme", org="Acme", title="Engineer", deadline="2027-01-03",
+                      verified="2026-12-23", status="PREPARING")
+    out = tmp_path / "coach.json"
+    assert main(["learn", "export", str(out)]) == 0
+    v = json.loads(out.read_text())
+    assert v == L.phone_view(tmp_path)          # the same data the Career Coach parses
+    assert v["opportunities"][0]["org"] == "Acme" and v["topics"]
+    assert stat.S_IMODE(out.stat().st_mode) == 0o600

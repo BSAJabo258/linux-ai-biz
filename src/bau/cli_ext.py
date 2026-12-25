@@ -1142,6 +1142,13 @@ def cmd_learn(a):
             else:
                 print(L.show_board(L.board(home)))
             return EXIT_OK
+        if c == "export":
+            # Career Coach on the tablet (docs/COACH-APP.md) reads this file, copied over USB
+            out = Path(a.file)
+            out.write_text(json.dumps(L.phone_view(home), indent=1), encoding="utf-8")
+            out.chmod(0o600)
+            print(f"Saved {out}: copy it to the tablet over the USB cable, never online.")
+            return EXIT_OK
         if c == "goal":
             g = L.add_goal(home, a.title, a.by or "", a.link or "", a.note or "")
             print(f"Goal saved: {g['title']}" + (f" by {g['by']}" if g["by"] else ""))
@@ -3777,6 +3784,9 @@ def register(sub: argparse._SubParsersAction) -> None:
     y = o.add_parser("set", help="add or change a record")
     y.add_argument("id")
     y.add_argument("--field", action="append", help="name=value (repeat), e.g. status=PREPARING")
+    x = w.add_parser("export", help="the tracker and topics as one file for Career Coach "
+                     "on the tablet (docs/COACH-APP.md)")
+    x.add_argument("file", help="where to write it, e.g. ~/Career-Coach-Tracker.json")
     x = w.add_parser("goal", help="add a goal with a date, e.g. an application deadline")
     x.add_argument("title")
     x.add_argument("--by", help="YYYY-MM-DD")
