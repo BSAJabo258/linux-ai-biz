@@ -259,6 +259,32 @@ def test_server_guards(server):
     assert code == 200 and st["mode"] == "model" and st["pending"] == []
 
 
+def test_world_alone_is_guarded_like_jarvis(server):
+    # /world (docs/IPHONE.md) is the same page in game mode: the same key, the same hosts.
+    url, a, client = server
+    assert call(url, "/world", raw=True)[0] == 403
+    code, page = call(url, "/world?k=k123", raw=True)
+    assert code == 200 and b'location.pathname === "/world"' in page
+    assert b"viewport-fit=cover" in page and b"apple-mobile-web-app-capable" in page
+    assert call(url, "/world?k=k123", headers={"Host": "bau.tail1.ts.net"}, raw=True)[0] == 421
+
+
+def test_the_phone_name_is_answered_only_when_the_owner_allowed_it(tmp_path, engine,
+                                                                   monkeypatch):
+    from bau.ui.jarvis_server import serve
+    monkeypatch.setenv("BAU_UI_ALLOWED_HOSTS", "bau.tail1.ts.net")
+    srv, _ = serve(make(tmp_path, script=["ok"]), Voice(tmp_path), 0, key="k123")
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url, name = f"http://127.0.0.1:{srv.server_address[1]}", {"Host": "bau.tail1.ts.net"}
+    try:
+        assert call(url, "/world?k=k123", headers=name, raw=True)[0] == 200
+        assert call(url, "/world", headers=name, raw=True)[0] == 403        # key still needed
+        assert call(url, "/api/state", headers={**name, "X-Jarvis-Key": ""})[0] == 403
+        assert call(url, "/world?k=k123", headers={"Host": "other.ts.net"}, raw=True)[0] == 421
+    finally:
+        srv.shutdown()
+
+
 def test_server_conversation_confirm_and_preview(server):
     url, a, client = server
     code, r = call(url, "/api/ask", {"text": "post the video"})
@@ -463,3 +489,15 @@ def test_a_card_with_choices_cannot_be_answered_by_voice(server):
     code, out = call(url, "/api/confirm", {"id": pid, "approve": True, "via": "voice"})
     assert code == 200 and out["retry"] and pid in a.pending
     assert not client.http.json_of("/video/init/")                    # nothing posted
+
+
+def test_plan_mission_offers_only_real_mission_types(tmp_path):
+    """The owner, 2026-12-20: "unknown mission type; known: [...]" after the model made one up.
+    The tool's schema lists the catalogue's own types, and a made-up one is still refused."""
+    from bau.jarvis import mission_types
+    a = make(tmp_path)
+    t = a.tools["plan_mission"]
+    schema = t.schema
+    assert schema["properties"]["mission_type"]["enum"] == sorted(mission_types(tmp_path))
+    assert "research" in schema["properties"]["mission_type"]["enum"]
+    assert "unknown mission type" in a.t_plan_mission("market_scan", "look around")["error"]

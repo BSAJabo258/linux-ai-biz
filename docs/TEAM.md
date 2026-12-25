@@ -45,6 +45,43 @@ specialist. See [LOCAL-ONLY.md](LOCAL-ONLY.md).
 The boss also becomes the model Jarvis thinks with. Change any part later with the same
 command, for example `bau team set --takeover ask`.
 
+## A backup brain for when Z.ai is busy: Groq
+
+Z.ai's free service is often overloaded, and then every agent stops. Groq runs **GPT-OSS
+120B** (OpenAI's open model) for free within its limits and can answer the same question
+instead. (Groq shut down Llama 3.3 70B on 2026-08-16 and names this model as its
+replacement.) Jarvis and the workers share it:
+Z.ai answers first, and Groq steps in when Z.ai is busy or doesn't answer.
+
+1. Get a key: sign in at **console.groq.com**, open **API Keys**, create one and copy it.
+2. Put it on the laptop (it asks for the key, nothing is shown):
+
+   ```bash
+   sudo bau keys set GROQ_API_KEY
+   ```
+
+3. Test it, and if it shows `"reply_ok": true`, approve it yourself:
+
+   ```bash
+   bau models bench gpt-oss-120b-groq
+   ```
+
+   ```bash
+   bau set-status model gpt-oss-120b-groq APPROVED
+   ```
+
+4. Restart Jarvis: `sudo systemctl restart bau-jarvis`. He then says
+   `backup: gpt-oss-120b-groq`.
+
+**Groq's rules (checked 2026-12-20, console.groq.com/docs/legal):** its API is for
+developers and businesses, and some of it is free. Groq may not train on what you send, and
+keeps nothing by default apart from abuse and reliability logs for up to 30 days. Its
+Acceptable Use Policy forbids illegal sexual content, unsolicited mass messages, misleading
+content, and going past its rate limits. How many free requests a day you get is shown in
+your Groq console (**Settings > Limits**), not on its public pages.
+
+To switch it off again: `bau set-status model gpt-oss-120b-groq REGISTERED`.
+
 ## When the boss gets stuck
 
 The supervisor watches every agent job the boss runs:

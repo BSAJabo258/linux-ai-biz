@@ -27,8 +27,10 @@ from inside it. The tabs along the top take the place of the menu:
 
 On the floor:
 - **Zoom:** scroll on the floor; it zooms where you point.
+- **Follow:** click a character, then **Follow NAME**: the camera stays on her, zoomed in, while she works and walks to the room of her next real job. Dragging, scrolling or pinching hands the camera back to you; **See it all** (or a double-click) shows the whole headquarters again.
 - **Move:** drag the floor.
 - **See it all again:** double-click.
+- **The floor fills the screen:** below the tabs there is only the floor, as large as the screen allows; the counts and camera buttons float on it. Clicking a character, or **Panels**, slides the agent panels in from the right over the floor; **Close** puts them away.
 - **Open an agent:** click her, or her name in the Agents panel. Her panel comes to the top.
 
 ## Running the work from an agent's panel

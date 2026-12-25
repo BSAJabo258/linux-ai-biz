@@ -58,6 +58,25 @@ provider:
     personal_data_allowed: false
     dpa_signed: false
     status: REGISTERED
+  groq:
+    # Checked 2026-12-20 at console.groq.com/docs/legal (index last modified 2026-06-22):
+    # API use is governed by the Groq Services Agreement, written for "developers,
+    # businesses, or enterprise organizations" and "not for consumer use"; some services are
+    # "fee-free". 4.2: "Groq is not permitted to use Inputs or Outputs for training".
+    # docs/your-data: "By default, Groq does not retain customer data for inference
+    # requests"; abuse and reliability logs up to 30 days. Acceptable Use Policy (effective
+    # 2025-10-15): forbids sexually explicit content that is illegal, unsolicited mass
+    # solicitations, misleading content, and use beyond published rate limits.
+    provider_id: groq
+    data_sent: [Jarvis prompts, your messages, BAU status summaries and tool results]
+    data_retained: "not retained by default for inference; abuse and reliability logs up to 30 days (console.groq.com/docs/your-data)"
+    training_on_customer_data: "no: Groq is not permitted to use inputs or outputs for training (Services Agreement 4.2)"
+    jurisdiction: US
+    commercial_rights: "API for developers and businesses, not consumer use (Groq Services Agreement); within its Acceptable Use Policy"
+    terms_url: https://console.groq.com/docs/legal/services-agreement
+    privacy_url: https://console.groq.com/docs/your-data
+    dpa_signed: false
+    status: REGISTERED
   local:
     provider_id: local
     data_sent: [nothing leaves the machine]
@@ -215,6 +234,39 @@ model:
     input_types: [text]
     quality: 0.75
     latency_ms: 2000
+    cost_in_per_mtok: 0
+    cost_out_per_mtok: 0
+    status: REGISTERED
+  gpt-oss-120b-groq:
+    model_id: gpt-oss-120b-groq
+    name: GPT-OSS 120B hosted by Groq - backup when Z.ai is busy (the owner's ask 2026-12-20)
+    version: hosted
+    provider: groq
+    # Checked 2026-12-20 at console.groq.com: base URL https://api.groq.com/openai/v1
+    # (docs/openai), path /openai/v1/chat/completions (docs/your-data), "Authorization:
+    # Bearer" key (docs/models). llama-3.3-70b-versatile was shut down 08/16/26 for free and
+    # developer tiers, replacement "openai/gpt-oss-120b" (docs/deprecations); the owner's
+    # key's GET /models no longer lists it. openai/gpt-oss-120b is a Production Model,
+    # context 131,072, max completion 65,536 (docs/models); tool use yes, parallel tool use
+    # no (docs/tool-use). Price on the paid tier $0.33 in / $0.71 out per 1M tokens
+    # (docs/models); the free plan charges nothing, within its limits. Groq's firewall
+    # refuses urllib's default User-Agent (providers.OpenAICompatProvider sends bau/...).
+    source: Groq API (console.groq.com)
+    license: Apache-2.0 (weights); Groq Services Agreement for the API
+    commercial_use: true
+    deployment: cloud
+    adapter: openai_compat
+    endpoint: https://api.groq.com/openai/v1
+    chat_path: /chat/completions
+    api_model: openai/gpt-oss-120b
+    api_key_env: GROQ_API_KEY
+    trust_level: OFFICIAL
+    privacy: cloud
+    context: 131072
+    tools: true
+    input_types: [text]
+    quality: 0.75
+    latency_ms: 1500
     cost_in_per_mtok: 0
     cost_out_per_mtok: 0
     status: REGISTERED

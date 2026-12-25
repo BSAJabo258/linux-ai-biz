@@ -31,6 +31,22 @@ class TunnelTest {
     }
 
     @Test
+    void theCableIsTriedFirstThenTheWifiAddress() {
+        Object[][] p = Tunnel.places("192.168.1.20");
+        assertEquals(2, p.length);
+        assertEquals("127.0.0.1", p[0][0]);
+        assertEquals(Tunnel.USB_PORT, p[0][1]);
+        assertEquals("192.168.1.20", p[1][0]);
+        assertEquals(22, p[1][1]);
+        // paired over the cable only: never anything but the cable
+        for (String usb : new String[] {"usb", "USB", "", null}) {
+            Object[][] only = Tunnel.places(usb);
+            assertEquals(1, only.length);
+            assertEquals(Tunnel.USB_PORT, only[0][1]);
+        }
+    }
+
+    @Test
     void newKeyIsAnEcdsaLineTheLaptopAccepts() throws JSchException {
         String[] k = Tunnel.newKey("bau-watch-tablet");
         assertTrue(k[0].contains("PRIVATE KEY"));

@@ -56,6 +56,20 @@ def _probe(what: str) -> Any:
         except paypal.PayPalError:
             return False
         return True
+    if what == "gumroad_token":
+        from . import gumroad
+        try:
+            gumroad.access_token()
+        except gumroad.GumroadError:
+            return False
+        return True
+    if what == "firecrawl_key":
+        from . import trends
+        try:
+            trends.api_key()
+        except trends.TrendError:
+            return False
+        return True
     if what == "youtube_keys":
         from . import youtube
         try:
@@ -166,8 +180,7 @@ def activity(home: Path) -> dict[str, Any]:
             "chat": fan_chat.summary(home)}
 
 
-NOT_BUILT = ("digital products (Gumroad: its API facts are checked first)",
-             "outreach from BAU itself (no sending account: you contact prospects yourself)")
+NOT_BUILT = ("outreach from BAU itself (no sending account: you contact prospects yourself)",)
 
 
 def _received(home: Path) -> dict[str, float]:
@@ -186,7 +199,7 @@ def _received(home: Path) -> dict[str, float]:
 def channels(home: Path, probe: Probe | None = None) -> list[dict[str, Any]]:
     """Each channel: its links (as in ``links``), how many are ready, the first fix, what
     really happened and the money received. Only looks."""
-    from . import autopilot, clips, gigs, paypal, services, youtube
+    from . import autopilot, clips, gigs, gumroad, paypal, services, youtube
     from .workstation import _approval
     probe = probe or _probe
     got = _received(home)
@@ -222,6 +235,8 @@ def channels(home: Path, probe: Probe | None = None) -> list[dict[str, Any]]:
     by = {s: sum(o["status"] == s for o in orders) for s in {o["status"] for o in orders}}
     from . import prospects
     pc = prospects.counts(home)
+    from . import hunt
+    waiting = len(hunt.candidates(home))
     add("Services (lead recovery, receptionist, reputation, QuickStart)", [
         link("your prices", bool(priced),
              ", ".join(f"{k} ${v}" for k, v in priced.items()) or "not set",
@@ -239,8 +254,28 @@ def channels(home: Path, probe: Probe | None = None) -> list[dict[str, Any]]:
         link("autopilot (works every 30 minutes)", working,
              "on" if working else ("paused" if timer else "off"), auto_fix),
     ], f"{sum(pc.values())} prospect(s) ({pc['contacted']} contacted, {pc['won']} won), "
+       f"{waiting} found by the hunt to review (bau hunt today), "
        f"{len(orders)} order(s)" + (": " + ", ".join(f"{n} {s}" for s, n in sorted(by.items()))
                                     if by else ""), "paypal")
+
+    gr = gumroad.status(home)
+    gp = gumroad.products(home)
+    listed = sum(r["status"] == "listed" for r in gp)
+    add("Digital products (Gumroad)", [
+        link("Gumroad access token", bool(probe("gumroad_token")),
+             "on this computer" if probe("gumroad_token") else "missing",
+             f"make an application on Gumroad, then sudo bau keys set {gumroad.TOKEN_KEY} "
+             "(docs/GUMROAD.md)"),
+        link("Gumroad answers", bool(gr.get("connected")),
+             f"checked {gr.get('checked_at')}" if gr.get("connected") else "not checked",
+             "bau gumroad check"),
+        link("a product listed", listed > 0, f"{listed} of {len(gp)}",
+             "bau gumroad add NAME --file ... --price ... --description ..., then Accept "
+             "its card in Jarvis" if not gp else "Accept its card in Jarvis"),
+        agent("producer", "drafts the documents you sell"),
+    ], f"{len(gp)} product(s), {listed} listed, "
+       f"{sum(r['status'] in ('ready', 'draft') for r in gp)} waiting for your Accept",
+        "gumroad", gumroad.FEES)
 
     fv = links(home, probe)
     pictures = next((x for x in fv if x["link"].startswith("pictures")), None)
@@ -261,6 +296,20 @@ def channels(home: Path, probe: Probe | None = None) -> list[dict[str, Any]]:
              "on" if working else ("paused" if timer else "off"), auto_fix),
     ], f"{len(clips.review(home))} clip(s) waiting for your Accept", None,
         "the campaign pays on its own site: not in the ledger yet")
+
+    from . import offers, trends
+    ol = offers.load(home)
+    fc = bool(probe("firecrawl_key"))
+    add("Affiliate offers (Impact, TikTok)", [
+        link("Firecrawl key for Jarvis", fc, "on this computer" if fc else "missing",
+             f"sudo bau keys set {trends.KEY} (docs/TRENDS.md)"),
+        link("your credit caps", bool(trends.caps(home)),
+             "set" if trends.caps(home) else "not set", "bau trends cap --daily 25 --monthly 1000"),
+        link("an offer you joined", bool(ol), ", ".join(ol) or "none",
+             "join a program on Impact, then bau offers add ... (docs/TRENDS.md)"),
+        agent("producer", "drafts the promo scripts"),
+    ], f"{len(trends.signals(home))} trend result(s) saved, {len(ol)} offer(s)", "affiliate",
+        "commissions come from Impact's report you download: bau offers import FILE.csv")
 
     try:
         import json

@@ -205,11 +205,16 @@ class _Text(HTMLParser):
 def read(url: str, why: str, *, audit: Any = None, actor: str = "agent:jarvis",
          opener: Callable[..., Any] | None = None,
          resolve: Callable[[str], list[str]] = _resolve,
-         connect: Callable[..., Any] | None = None) -> dict[str, Any]:
+         connect: Callable[..., Any] | None = None, html: bool = False) -> dict[str, Any]:
+    """The page's text. With ``html``, its markup too, for code that looks for forms and
+    widgets (the prospect hunt); markup is never handed to a model."""
     _need_reason(why)
     asked = url
     try:
-        return _read(url, why, audit, actor, opener, resolve, connect, asked)
+        out = _read(url, why, audit, actor, opener, resolve, connect, asked)
+        if not html:
+            out.pop("html", None)
+        return out
     except ValueError as e:
         # A refused or failed read is audited too: that is the event worth seeing.
         _audit(audit, "web.read", actor, {"url": asked[:500], "why": why[:200],
@@ -266,4 +271,4 @@ def _read(url: str, why: str, audit: Any, actor: str, opener: Callable[..., Any]
     text = p.text()
     _audit(audit, "web.read", actor, {"url": url, "asked": asked[:500], "why": why[:200]})
     return {"url": url, "title": " ".join(p.title.split())[:200], "text": text[:MAX_TEXT],
-            "truncated": len(text) > MAX_TEXT or len(body) > MAX_BYTES}
+            "truncated": len(text) > MAX_TEXT or len(body) > MAX_BYTES, "html": html}

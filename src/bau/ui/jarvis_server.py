@@ -176,7 +176,7 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
 
         def do_GET(self) -> None:  # noqa: N802
             path, _, query = self.path.partition("?")
-            if path in ("/", "/index.html"):
+            if path in ("/", "/index.html", "/world"):   # /world: the world alone (docs/IPHONE.md)
                 if not self._guard(api=False):
                     return
                 got = dict(p.partition("=")[::2] for p in query.split("&") if p)
@@ -297,6 +297,9 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
                 self._json(200, assistant.activity.since(since))
             elif path == "/api/workstation":
                 self._json(200, screen.workstation_view(assistant))
+            elif path == "/api/learn":                # the Career app (docs/CAREER-APP.md)
+                from .. import learn
+                self._json(200, learn.phone_view(assistant.home))
             elif path == "/api/autonomy":
                 self._json(200, screen.autonomy_view(assistant))
             elif path == "/api/godseye/world":
@@ -466,6 +469,9 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
                     str(data.get("kind", ""))))
             elif self.path == "/api/autonomy":
                 self._json(200, screen.autonomy_set(assistant, data))
+            elif self.path == "/api/learn/opp":
+                from .. import learn
+                self._json(200, learn.phone_update(assistant.home, data))
             elif self.path == "/api/workstation/admin":
                 self._json(200, screen.workstation_admin(assistant, data))
             elif self.path == "/api/ws/stage":

@@ -489,10 +489,97 @@ def test_the_world_and_the_workstation_go_truly_full_screen():
     assert 'id="w-full"' in page and "document.documentElement.requestFullscreen()" in page
     close = page.split("function closeWorld() {", 1)[1].split("\n", 2)[:2]
     assert "document.exitFullscreen()" in "".join(close)
-    assert 'if (/; wv\\)/.test(navigator.userAgent)) $("w-full").hidden = true;' in page
+    assert ('if (/; wv\\)/.test(navigator.userAgent) || '        # iPhone Safari has none
+            '!document.documentElement.requestFullscreen) $("w-full").hidden = true;') in page
     desk = (ui / "workstation.html").read_text()
     assert 'if (/; wv\\)/.test(navigator.userAgent)) $("full").hidden = true;' in desk
     app = (Path(__file__).resolve().parents[1] / "android" / "app" / "src" / "main" / "java" /
            "bau" / "watch" / "MainActivity.java").read_text()
     assert 'button("Full screen", b -> setFull(true))' in app
     assert "BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE" in app and 'getBoolean("full", false)' in app
+
+
+def test_the_floor_camera_follows_one_worker_and_comes_back_to_see_it_all(tmp_path):
+    """The owner's headquarters plan, 2026-12-20: follow one worker during her assignment and
+    return to the whole office. The camera math runs in Node; the wiring is read."""
+    import json
+    import shutil
+    import subprocess
+
+    import pytest
+    page = (Path(__file__).resolve().parents[1] / "src" / "bau" / "ui" / "jarvis.html").read_text()
+    assert 'id="w-follow"' in page and 'id="w-all"' in page
+    # a drag, a scroll and a pinch each hand the camera back to the owner
+    assert "W_DRAG.moved = true; wStopFollow();" in page
+    assert '"wheel", (e) => { e.preventDefault(); wStopFollow();' in page
+    assert "W_DRAG = null; wStopFollow();" in page
+    assert '$("w-all").onclick = wSeeAll;' in page
+    assert '$("w-floor").ondblclick = wSeeAll;' in page
+    # a worker who retires is not followed into nothing
+    assert "if (!m || !OPS.agents.some(a => a.name === W_FOLLOW)) wStopFollow();" \
+        in page
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js not installed here; CI runs this check")
+    fn = "const W_FOLLOW_Z = 2.4;\n" + page.split("const W_FOLLOW_Z = 2.4;\n", 1)[1].split(
+        "function wCamButtons", 1)[0]
+    js = tmp_path / "cam.js"
+    js.write_text(fn + """
+let v = { z: 1, x: 0, y: 0 };
+const snap = wFollowView(v, 900, 400, 1800, 1120, 1);
+for (let i = 0; i < 80; i++) v = wFollowView(v, 900, 400, 1800, 1120, 0.12);
+const deep = wFollowView({ z: 3.2, x: 0, y: 0 }, 900, 400, 1800, 1120, 1);
+console.log(JSON.stringify({ snap, v, deep }));""")
+    r = subprocess.run([node, str(js)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    for view in (out["snap"], out["v"]):     # she ends up in the middle of the screen, zoomed in
+        assert abs(view["z"] - 2.4) < 1e-3
+        assert abs(view["x"] + view["z"] * 900 - 900) < 1
+        assert abs(view["y"] + view["z"] * 400 - 560) < 1
+    assert out["deep"]["z"] == 3.2           # never zooms the owner back out
+
+
+def test_the_floor_fills_the_screen_and_a_touch_lands_where_it_points(tmp_path):
+    """The owner, 2026-12-20: "the full floor is what should have been full screen, not the
+    surrounding areas". The canvas takes its box's size, the building is fitted to it, the
+    agent panels are a drawer over the floor, and a touch maps back to the drawing."""
+    import json
+    import shutil
+    import subprocess
+
+    import pytest
+    page = (Path(__file__).resolve().parents[1] / "src" / "bau" / "ui" / "jarvis.html").read_text()
+    assert "wStaticNow(); wSize(c);" in page                  # every frame matches the box
+    assert "#w-floorview #w-floor{position:absolute;inset:0;width:100%;height:100%" in page
+    assert "#w-floorview #w-side.open{transform:none}" in page   # panels slide over, not beside
+    assert 'if (a) $("w-side").classList.add("open");' in page   # picking her opens her panel
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js not installed here; CI runs this check")
+    fn = page.split("// The floor fills its whole box", 1)[1].split(
+        "function wStopFollow", 1)[0].split("// the middle of the screen", 1)[0]
+    fn = "const WORLD_W = 1800" + fn.split("const WORLD_W = 1800", 1)[1]
+    point = "function wPoint" + page.split("function wPoint", 1)[1].split("\n", 2)[0] + "\n" + \
+        page.split("function wPoint", 1)[1].split("\n", 2)[1]
+    js = tmp_path / "fit.js"
+    js.write_text(fn + point + """
+const $ = () => C; let C;
+const out = {};
+for (const [w, h] of [[1688, 692], [780, 1600], [1412, 828]]) {   // phone sideways, upright, laptop
+  W_FIT = wFitBox(w, h);
+  const [bx, by, bw, bh] = WORLD_BOX, F = W_FIT;
+  const l = F.x + bx * F.k, t = F.y + by * F.k, r = l + bw * F.k, b = t + bh * F.k;
+  C = { width: w, getBoundingClientRect: () => ({ left: 0, top: 0, width: w / 2 }) };
+  const back = wPoint({ clientX: (F.x + 912 * F.k) / 2, clientY: (F.y + 642 * F.k) / 2 });
+  out[w] = { l, t, r, b, back };
+}
+console.log(JSON.stringify(out));""")
+    r = subprocess.run([node, str(js)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    for w, (cw, ch) in {"1688": (1688, 692), "780": (780, 1600), "1412": (1412, 828)}.items():
+        o = json.loads(r.stdout)[w]
+        assert o["l"] >= -1e-6 and o["t"] >= -1e-6 and o["r"] <= cw + 1e-6 and o["b"] <= ch + 1e-6
+        # the building touches two opposite edges: as large as the screen allows
+        assert min(o["l"], o["t"]) < 1 and (cw - o["r"] < 1 or ch - o["b"] < 1)
+        assert abs(o["back"][0] - 912) < 1e-6 and abs(o["back"][1] - 642) < 1e-6

@@ -251,6 +251,10 @@ layers:
       - {name: ComfyUI, plan: adapter, why: "Built 2026-11-01: pictures on the desktop's RTX 3060 (src/bau/media/comfy.py, bau creator draw, docs/PICTURES.md)."}
       - {name: Remotion, plan: later, why: "Videos written as code; useful for repeatable templates."}
       - {name: MoneyPrinterTurbo, plan: skip, why: "Mass-produced short videos get accounts limited; BAU's identity lock keeps every post deliberate."}
+      - {name: yt-dlp, plan: direct, why: "Already cuts campaign footage and reads YouTube's Most Replayed heatmap for bau clips."}
+      - {name: autoclip, plan: adapter, why: "Upgrade proposal up_6b72e2b0: local, offline clipper in a Python 3.12 container; 276 of its tests passed in BAU's sandbox. A third bau clips engine on the owner's approval."}
+      - {name: OpenShorts, plan: later, why: "Strong clipper, but its moment picking sends footage to a hosted Gemini key; autoclip stays on the machine."}
+      - {name: AI Youtube Shorts Generator, plan: skip, why: "Repo Scout graded it D; BAU's bau clips (loudness, chopify, autoclip next) does the same job better."}
     risk: medium
     rules:
       - The creator is a fictional adult; nothing ever involves minors. Explicit content goes only to Fanvue.
@@ -265,7 +269,20 @@ layers:
       - {path: src/bau/economics.py, does: costs, real sales and budgets}
       - {path: src/bau/publishing.py, does: posting only on the owner's confirm}
       - {path: src/bau/factories.py, does: business factories run stage by stage}
-    tools: []
+    tools:
+      - {name: Umami, plan: adapter, why: "The missing half of the results loop: which page and which post brought a visit or a sale. MIT, small stack; first to add (docs/research/CAPABILITY-REVENUE-AUDIT.md)."}
+      - {name: Trafilatura, plan: direct, why: "Cleaner page text for the researcher's prospect reports; a pure-Python library, no browser."}
+      - {name: Crawl4AI, plan: later, why: "Pages that need JavaScript and schema extraction; after Trafilatura shows where plain reading falls short."}
+      - {name: changedetection.io, plan: later, why: "Watches competitor prices and campaign briefs for merchant and trends; one more service to run."}
+      - {name: Firecrawl MCP server, plan: direct, why: "Already installed with the owner's capped key (25 credits a day); Jarvis reaches it only through the registry."}
+      - {name: listmonk, plan: later, why: "A list for buyers who opted in, once there are buyers; AGPL is the owner's call."}
+      - {name: Postiz, plan: later, why: "Many networks from one scheduler; BAU's publishing hub already posts on the owner's Accept, and AGPL is his call."}
+      - {name: BottleCRM, plan: later, why: "A Python CRM to wrap if bau prospects outgrows its five statuses; not before there are real deals."}
+      - {name: Pipecat, plan: later, why: "A demo phone receptionist for the receptionist service; needs a paid phone line and disclosure rules first."}
+      - {name: Gotenberg, plan: later, why: "Guides as PDFs for Gumroad, one container."}
+      - {name: OpenOutreach, plan: skip, why: "Contacts people through a personal social account, against that platform's terms; in BAU outreach stays the owner's step (bau prospects)."}
+      - {name: google-maps-scraper (omkarcloud), plan: skip, why: "Scrapes Google Maps against its terms and harvests addresses BAU's email gate refuses (comms/email.py rule 20)."}
+      - {name: Invoice Ninja, plan: skip, why: "Elastic License, not open source; BAU already takes payment through PayPal and Gumroad."}
     risk: medium
     rules:
       - Money is counted when it is collected; estimates and proposals are labelled as such.

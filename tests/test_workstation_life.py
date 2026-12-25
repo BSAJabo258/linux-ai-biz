@@ -99,17 +99,10 @@ def _set_health(home, n):
     W._save(home, st)
 
 
-def down(role, objective, mission_id, job):
-    """Fails because of something outside the worker: health drops, but no strike."""
-    return SimpleNamespace(status="FAILED", final_text="connection refused", steps=1,
-                           cost_usd=0.0, injection_flags=0, tool_calls=[], evidence=[])
-
-
 def test_a_worker_that_keeps_failing_dies_and_its_successor_inherits(home):
     approve(home)
     for _ in range(3):
-        W.assign(home, "helper", "draft a caption", "human:owner", kind="draft")
-        W.run_shift(home, runner=down)
+        _fail_a_job(home)
     assert helper(W.refresh(home))["health"] == 25          # 3 failed jobs at -25 each
     _set_health(home, 10)
     t = W.assign(home, "helper", "draft one more caption", "human:owner", kind="draft")
@@ -165,3 +158,49 @@ def test_only_failed_or_interrupted_jobs_come_back_as_work(home, status, kind):
     made = [t for t in st["tasks"] if t.get("source_job") == j.job_id]
     assert [t["kind"] for t in made] == ([kind] if kind else [])   # the owner's cancel holds
 
+
+
+# The laptop's shifts, 2026-12-20: ten producers died of Z.ai's 429s, DNS failures and TLS
+# timeouts, none of them the worker's doing. Outside trouble costs no health and no strike.
+@pytest.mark.parametrize("why", [
+    "ProviderError: https://api.z.ai/api/paas/v4 is busy (HTTP 429): The service may be "
+    "temporarily overloaded, please try again later.",
+    "URLError: <urlopen error [Errno -3] Temporary failure in name resolution>",
+    "URLError: <urlopen error _ssl.c:1012: The handshake operation timed out>",
+])
+def test_a_shift_broken_from_outside_costs_no_health_and_no_strike(home, why):
+    approve(home)
+
+    def broken(role, objective, mission_id, job):
+        raise RuntimeError(why)
+    for _ in range(5):                                       # five would once have killed it
+        W.assign(home, "helper", "draft a caption", "human:owner", kind="draft")
+        W.run_shift(home, runner=broken)
+    v = W.view_from(W.refresh(home), home)
+    w = helper(v)
+    assert w["health"] == W.START_HEALTH and not v["graveyard"]
+    assert w["record"]["strikes"] == 0 and w["record"]["failed"] == 0
+    assert "blocked" in [e["kind"] for e in v["events"]]
+
+
+def test_a_job_that_failed_from_outside_costs_no_health(home):
+    from bau.jobs import JobStore
+    approve(home)
+    W.refresh(home)
+    store = JobStore(home)
+    for _ in range(5):
+        j = store.create("m1", "draft a caption", "folder:helper", ["step-1"])
+        j.status = "FAILED"
+        j.errors = ["RuntimeError: URLError: <urlopen error [Errno -3] Temporary failure in "
+                    "name resolution>"]
+        store.checkpoint(j)
+    v = W.view_from(W.refresh(home), home)
+    assert helper(v)["health"] == W.START_HEALTH and not v["graveyard"]
+
+
+def test_a_failure_of_its_own_still_costs_health_and_a_strike(home):
+    approve(home)
+    W.assign(home, "helper", "draft a caption", "human:owner", kind="draft")
+    W.run_shift(home, runner=bad)
+    v = W.view_from(W.refresh(home), home)
+    assert helper(v)["health"] < W.START_HEALTH and helper(v)["record"]["strikes"] == 1
