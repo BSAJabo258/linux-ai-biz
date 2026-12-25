@@ -2,8 +2,8 @@ plugins {
     `java-library`
 }
 
-// The Career and Studio apps' shared core (docs/ANDROID-APPS.md): plain Java, no Android, so
-// it is tested on any JDK. The screens live in :career and :studio.
+// The Android apps' shared core (docs/COACH-APP.md): plain Java, no Android, so
+// it is tested on any JDK. The screens live in :coach.
 java {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17

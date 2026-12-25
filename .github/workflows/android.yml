@@ -3,8 +3,9 @@ name: android
 # BAU Watch, the tablet app (docs/TABLET.md): tests its tunnel, builds the APK, runs it on an
 # Android emulator against a real SSH server and a real Jarvis (on-device), and on main
 # publishes it as the release "bau-watch" with its SHA-256 once both jobs passed.
-# Career and BAUBSA Studio (docs/ANDROID-APPS.md): their shared core's tests, both APKs signed
-# with the same permanent key, published as the releases "bau-career" and "bau-studio".
+# Career Coach (docs/COACH-APP.md): the career agent with its own AI on the tablet. Its shared
+# core's tests, llama.cpp fetched at the pinned commit and built with the NDK, signed with the
+# same permanent key, published as the release "bau-coach".
 
 on:
   push:
@@ -57,12 +58,15 @@ jobs:
             echo "::error::secret BAU_WATCH_KEYSTORE_B64 missing: a release would not install over the last"
             exit 1
           fi
-          gradle -p android :app:assembleDebug :career:assembleDebug :studio:assembleDebug --no-daemon
+          # the coach's native part: llama.cpp (MIT) at its pinned commit, the NDK and CMake its
+          # own Android example uses
+          bash android/coach/fetch-llama.sh
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;29.0.13113456" "cmake;3.31.6" > /dev/null
+          gradle -p android :app:assembleDebug :coach:assembleDebug --no-daemon
           rm -f "$RUNNER_TEMP/bau-watch.p12"
           mkdir -p dist
           cp android/app/build/outputs/apk/debug/app-debug.apk dist/bau-watch.apk
-          cp android/career/build/outputs/apk/debug/career-debug.apk dist/bau-career.apk
-          cp android/studio/build/outputs/apk/debug/studio-debug.apk dist/bau-studio.apk
+          cp android/coach/build/outputs/apk/debug/coach-debug.apk dist/bau-coach.apk
           # proof each carries the permanent key: its certificate's SHA-256 (public, not a secret)
           signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
           for apk in dist/*.apk; do
@@ -73,7 +77,7 @@ jobs:
                 || { echo "::error::$apk is not signed with the permanent key"; exit 1; }
             fi
           done
-          (cd dist && for a in bau-watch bau-career bau-studio; do sha256sum "$a.apk" > "$a.apk.sha256"; cat "$a.apk.sha256"; done)
+          (cd dist && for a in bau-watch bau-coach; do sha256sum "$a.apk" > "$a.apk.sha256"; cat "$a.apk.sha256"; done)
       - uses: actions/upload-artifact@v4
         with:
           name: bau-watch-apk
@@ -82,16 +86,10 @@ jobs:
             dist/bau-watch.apk.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: bau-career-apk
+          name: bau-coach-apk
           path: |
-            dist/bau-career.apk
-            dist/bau-career.apk.sha256
-      - uses: actions/upload-artifact@v4
-        with:
-          name: bau-studio-apk
-          path: |
-            dist/bau-studio.apk
-            dist/bau-studio.apk.sha256
+            dist/bau-coach.apk
+            dist/bau-coach.apk.sha256
 
   on-device:
     # The app on a real Android: the emulator reaches this machine's 127.0.0.1 as 10.0.2.2
@@ -161,9 +159,9 @@ jobs:
             gh release create bau-watch dist/bau-watch.apk dist/bau-watch.apk.sha256 \
               --title "BAU Watch (tablet app)" --notes "$notes" --target "${GITHUB_SHA}" --repo "${GITHUB_REPOSITORY}"
           fi
-          for app in career studio; do
-            title=$([ "$app" = career ] && echo "Career (Android)" || echo "BAUBSA Studio (Android)")
-            n="${title}, built from ${GITHUB_SHA} on $(date -u +%Y-%m-%d). Install: docs/ANDROID-APPS.md. SHA-256: $(cut -d' ' -f1 "dist/bau-$app.apk.sha256")"
+          for app in coach; do
+            title="Career Coach (tablet, on-device AI)"
+            n="${title}, built from ${GITHUB_SHA} on $(date -u +%Y-%m-%d). Install: docs/COACH-APP.md. SHA-256: $(cut -d' ' -f1 "dist/bau-$app.apk.sha256")"
             if gh release view "bau-$app" --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
               gh release upload "bau-$app" "dist/bau-$app.apk" "dist/bau-$app.apk.sha256" --clobber --repo "${GITHUB_REPOSITORY}"
               gh release edit "bau-$app" --notes "$n" --repo "${GITHUB_REPOSITORY}"

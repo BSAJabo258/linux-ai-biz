@@ -3,7 +3,7 @@ plugins {
     id("com.android.library")
 }
 
-// What Career and Studio share on Android (docs/ANDROID-APPS.md): keys kept encrypted with the
+// What the Android apps share (docs/COACH-APP.md): keys kept encrypted with the
 // Android Keystore, reminders through AlarmManager, and the screen helpers.
 android {
     namespace = "bau.kit"

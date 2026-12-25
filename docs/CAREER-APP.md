@@ -40,4 +40,4 @@ Then sign and install `~/apks/iphone/Career-unsigned.ipa` the way the Jarvis app
 installed. In Settings, paste the address and key from `bau jarvis url`, and allow
 notifications. With a free Apple ID it runs for 7 days, then install it again.
 
-Android: the same app for the tablet, see [ANDROID-APPS.md](ANDROID-APPS.md).
+Android: the tablet gets Career Coach, which does the work with its own AI, see [COACH-APP.md](COACH-APP.md).

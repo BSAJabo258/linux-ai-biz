@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- the AI assistant demo only: the AI company the customer picks, over https -->
-    <uses-permission android:name="android.permission.INTERNET" />
-    <!-- reminders come back after the device restarts -->
+    <!-- No INTERNET permission: the model, the tracker and the notes stay on the tablet. -->
+    <!-- the daily briefing comes back after the tablet restarts -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application
-        android:label="BAUBSA Studio"
+        android:label="Career Coach"
         android:allowBackup="false"
+        android:largeHeap="true"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <activity
             android:name=".MainActivity"
