@@ -135,6 +135,37 @@ def _trade_words(trade: str) -> re.Pattern[str]:
     return re.compile("|".join(re.escape(w) for w in words), re.I)
 
 
+# Not a small local business that buys a one-time service (the owner, 2026-12-25: "tighten
+# the filter for insurers and unions"): unions, insurers, associations, nonprofits and
+# clinics, and companies with many locations. Read from the site's own title and first words.
+INSTITUTION = re.compile(
+    r"\blocal (?:union )?\d{1,4}\b|\b(?:labor|trade|workers'?) union\b|union members|"
+    r"brotherhood of|apprenticeship program|member(?:s)? (?:login|portal|benefits)|"
+    r"for (?:members|brokers|employers|producers)\b|insurance (?:plans?|coverage|company|"
+    r"carrier|products)|(?:dental|health) plans? for|find a (?:dentist|doctor|provider|member)|"
+    r"non-?profit|501\(c\)|community health cent|federally qualified|sliding (?:fee|scale)",
+    re.I)
+# These words describe an institution only in its own name (a dentist's page may say "member
+# of the American Dental Association"; a roofer may be in Union Lake).
+TITLE_INSTITUTION = re.compile(r"\b(?:association|society|union|institute|federation|"
+                               r"council|foundation|insurance)\b", re.I)
+CHAIN = re.compile(r"\b\d{2,}\+? (?:locations|offices|showrooms|branches)\b|"
+                   r"\ball locations\b|nationwide (?:network|locations|service)|"
+                   r"serving (?:customers|homeowners) "
+                   r"nationwide|find a location|locations near you|in \d{2} states|"
+                   r"\bfranchis", re.I)
+NEGATED = re.compile(r"\b(?:not|no|never|isn't|aren't)\b[\w ,.-]{0,25}$", re.I)
+
+
+def _says(rx: re.Pattern[str], text: str) -> bool:
+    """A match that the page does not deny: "we are not a national franchise" is local."""
+    return any(not NEGATED.search(text[max(0, m.start() - 40):m.start()])
+               for m in rx.finditer(text))
+
+
+GENERIC_NAME = re.compile(r"^(?:home(?: ?page)?|welcome|index|untitled|main)$", re.I)
+
+
 class HuntError(ValueError):
     pass
 
@@ -204,7 +235,7 @@ def _domain(url: str) -> str:
 def _is_directory(host: str) -> bool:
     """Whole domain names only: "bing.com" must not match "plumbing.com"."""
     return any(host == d or host.endswith("." + d) for d in DIRECTORIES) or \
-        host.endswith((".gov", ".edu")) or ".google." in f".{host}"
+        host.endswith((".gov", ".edu", ".org")) or ".google." in f".{host}"
 
 
 # ------------------------------------------------------------------ reading one site
@@ -276,9 +307,11 @@ def _quote(text: str, pattern: re.Pattern[str] | None = None, n: int = 160) -> s
 
 
 def _name(title: str, page: _Page, host: str) -> str:
-    if page.site_name.strip():
-        return " ".join(page.site_name.split())[:120]
-    parts = [p.strip() for p in re.split(r"\s+[|\-–—:]\s+", title or "") if p.strip()]
+    """The business's name: the site name or the part of the title whose words make up the
+    domain name; never a generic word like "home"."""
+    site = " ".join(page.site_name.split())
+    parts = [p.strip() for p in re.split(r"\s+[|\-–—:]\s+", f"{site} | {title or ''}")
+             if p.strip() and not GENERIC_NAME.match(p.strip())]
     root = host.split(".")[0].replace("-", "")
 
     def overlap(p: str) -> int:        # the part whose words make up the domain name
@@ -312,6 +345,10 @@ def inspect(url: str, read: Callable[..., dict[str, Any]], year: int | None = No
     if trade and not _trade_words(trade).search(f"{home_pg.get('title', '')} "
                                                  f"{home_pg.get('text', '')[:3000]}"):
         return {"clean": True, "url": base, "off_trade": True}
+    head = f"{home_pg.get('title', '')} {home_pg.get('text', '')[:4000]}"
+    if _says(INSTITUTION, head) or _says(CHAIN, head) or \
+            TITLE_INSTITUTION.search(home_pg.get("title", "")):
+        return {"clean": True, "url": base, "not_local": True}
     has_form = any(pg.forms and pg.fields >= 2 for _, pg in pages) or bool(
         FORM_EMBED.search(blob))
     looked = ", ".join(urllib.parse.urlsplit(p["url"]).path or "/" for p, _ in pages)
@@ -418,7 +455,7 @@ def run(home: Path, *, city: str | None = None, trade: str | None = None,
     rows = _read_json(_dir(home) / "candidates.json", [])
     queued = {_domain(r["url"]) for r in rows}
     out: dict[str, Any] = {"query": query, "looked": 0, "new": [], "clean": 0, "weak": 0,
-                           "skipped": 0}
+                           "not_local": 0, "skipped": 0}
     for r in res.get("results", []):
         url = r.get("url", "")
         host = _domain(url)
@@ -432,6 +469,9 @@ def run(home: Path, *, city: str | None = None, trade: str | None = None,
         root = f"https://{urllib.parse.urlsplit(url).hostname}/"
         found = inspect(root, read, trade=t)
         seen[host] = _now()
+        if found is not None and (found.get("not_local") or found.get("off_trade")):
+            out["not_local"] += 1
+            continue
         if found is None or found["clean"]:
             out["clean"] += found is not None
             continue
