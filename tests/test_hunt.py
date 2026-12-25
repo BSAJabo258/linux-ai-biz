@@ -250,3 +250,51 @@ def test_a_single_weak_sign_is_not_queued(tmp_path):
     out = H.run(tmp_path, search=fake_search(["https://ace.example/"]),
                 read=fake_read({"https://ace.example/": weak}), pause=0)
     assert out["weak"] == 1 and out["new"] == [] and H.candidates(tmp_path) == []
+
+
+def page(title, body):
+    return f"<html><head><title>{title}</title></head><body><p>{body}</p></body></html>"
+
+
+def test_insurers_unions_nonprofits_and_chains_are_left_but_local_businesses_stay():
+    """The owner, 2026-12-25: tighten the filter for insurers and unions. Each left site was
+    a real one the Detroit hunt queued (Delta Dental, UA Local 98, a community clinic, a
+    company with many locations)."""
+    left = {
+        "https://insurer.example/": page("Delta Dental", "Dental insurance plans for "
+                                         "families. Find a dentist near you."),
+        "https://union.example/": page("UA Local 98 Plumbers", "Plumbing apprenticeship "
+                                       "program. Member login."),
+        "https://clinic.example/": page("Smile Clinic", "A nonprofit dental clinic with a "
+                                        "sliding fee scale."),
+        "https://chain.example/": page("Power Home Remodeling", "Roofing and windows. "
+                                       "All Locations."),
+        "https://assoc.example/": page("Detroit Roofing Association", "Roofers of Detroit."),
+    }
+    kept = {
+        "https://dentist.example/": page("Grand River Family Dentistry", "Family dentist. We "
+                                         "accept most dental insurance. Member of the "
+                                         "American Dental Association."),
+        "https://roofer.example/": page("Lakeside Roofing", "Roof repair in Union Lake, MI, "
+                                        "with a nationwide warranty."),
+        "https://hvac.example/": page("Detroit HVAC Repair", "Local technicians. We are not "
+                                      "a national franchise."),
+    }
+    read = fake_read({**left, **kept})
+    trade = {"insurer": "dentist", "union": "plumber", "clinic": "dentist",
+             "chain": "roofer", "assoc": "roofer", "dentist": "dentist", "roofer": "roofer",
+             "hvac": "hvac"}
+    for url in left:
+        r = H.inspect(url, read, trade=trade[url.split("//")[1].split(".")[0]])
+        assert r.get("not_local"), url
+    for url in kept:
+        r = H.inspect(url, read, trade=trade[url.split("//")[1].split(".")[0]])
+        assert not r.get("not_local") and not r["clean"], url
+    assert H._is_directory("ualocal98.org") and H._is_directory("mydental.org")
+
+
+def test_a_generic_title_word_is_never_the_name():
+    p = H._Page()
+    p.site_name = "home"
+    assert H._name("Home | SUPREME Heating and Cooling", p, "supremeheating.com") == \
+        "SUPREME Heating and Cooling"

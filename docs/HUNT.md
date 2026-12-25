@@ -11,7 +11,7 @@ ordinary page reads) and no model reads the pages, so nothing on a page can stee
 | The computer | You |
 |---|---|
 | searches one trade in one of your cities | choose the cities and trades |
-| skips directories, news and review sites, chains, sites already seen | keep or drop each candidate, with a reason |
+| skips directories, news and review sites, chains, sites already seen; and insurers, unions, associations, nonprofits and clinics (`.org` sites, and words like "insurance plans", "Local 98", "find a dentist", "All Locations" on the page) | keep or drop each candidate, with a reason |
 | reads each business's own home page and contact page | send the message yourself |
 | finds the gaps that lose customers, and saves proof of each | record what happened |
 | scores each one 0-100, every part shown | |
@@ -28,6 +28,10 @@ ordinary page reads) and no model reads the pages, so nothing on a page can stee
 | no online booking | Receptionist Knowledge Pack |
 | no chat or text option | Receptionist Knowledge Pack |
 | no FAQ | Receptionist Knowledge Pack |
+
+A page that denies it ("we are not a national franchise") stays in: that is a local business.
+Words like "association" or "union" count only in the site's own title, so a dentist who is
+a member of a dental association, or a roofer in Union Lake, is not left out.
 
 A site is queued only with a missing form or at least two gaps. Each gap's proof says which
 pages were read and what was not found, with the time and a fingerprint of the pages.
