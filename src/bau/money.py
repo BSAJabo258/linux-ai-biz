@@ -235,6 +235,8 @@ def channels(home: Path, probe: Probe | None = None) -> list[dict[str, Any]]:
     by = {s: sum(o["status"] == s for o in orders) for s in {o["status"] for o in orders}}
     from . import prospects
     pc = prospects.counts(home)
+    from . import hunt
+    waiting = len(hunt.candidates(home))
     add("Services (lead recovery, receptionist, reputation, QuickStart)", [
         link("your prices", bool(priced),
              ", ".join(f"{k} ${v}" for k, v in priced.items()) or "not set",
@@ -252,6 +254,7 @@ def channels(home: Path, probe: Probe | None = None) -> list[dict[str, Any]]:
         link("autopilot (works every 30 minutes)", working,
              "on" if working else ("paused" if timer else "off"), auto_fix),
     ], f"{sum(pc.values())} prospect(s) ({pc['contacted']} contacted, {pc['won']} won), "
+       f"{waiting} found by the hunt to review (bau hunt today), "
        f"{len(orders)} order(s)" + (": " + ", ".join(f"{n} {s}" for s, n in sorted(by.items()))
                                     if by else ""), "paypal")
 
