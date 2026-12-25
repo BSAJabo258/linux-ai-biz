@@ -88,8 +88,12 @@ def _key(url: str) -> str:
     return (u.hostname or "").removeprefix("www.")
 
 
+EXTRA = ("trade", "city", "score", "breakdown", "signals", "evidence")
+FOLLOW_DAYS = (3, 5)          # first follow-up 3 days after contact, the second 5 days later
+
+
 def add(home: Path, name: str, url: str, offer: str, problem: str, by: str,
-        source: str = "") -> dict[str, Any]:
+        source: str = "", extra: dict[str, Any] | None = None) -> dict[str, Any]:
     _human(by)
     from .paypal import ADULT
     from .services import OFFERS
@@ -111,6 +115,12 @@ def add(home: Path, name: str, url: str, offer: str, problem: str, by: str,
     row = {"id": "pr_" + secrets.token_hex(4), "name": name[:120], "url": page,
            "offer": offer, "problem": problem[:500], "status": "found", "note": "",
            "source": source[:120], "by": by, "added_at": _now(), "updated_at": _now()}
+    for k, v in (extra or {}).items():     # what the hunt saw and how it scored (bau hunt)
+        if k in EXTRA:
+            if k == "signals" and any(CONTACT.search(f"{x.get('said', '')} {x.get('quote', '')}")
+                                      for x in v):
+                raise ProspectError("no email addresses or phone numbers in the evidence")
+            row[k] = v
     _save(home, rows + [row])
     return row
 
@@ -125,10 +135,42 @@ def set_status(home: Path, pid: str, status: str, by: str, note: str = "") -> di
     row = next((r for r in rows if r["id"] == pid), None)
     if row is None:
         raise ProspectError(f"no prospect {pid}")
+    again = status == "contacted" and row["status"] == "contacted"
     row.update(status=status, note=" ".join(note.split())[:300] or row["note"],
                updated_at=_now())
+    # When to write again: contacted once, then up to two follow-ups; a reply, a win or a
+    # loss ends the reminders.
+    n = row.get("follow_ups", 0) + (1 if again else 0)
+    if status == "contacted" and n < len(FOLLOW_DAYS):
+        row["follow_ups"] = n
+        row["follow_up_at"] = (dt.datetime.now(dt.UTC)
+                               + dt.timedelta(days=FOLLOW_DAYS[n])).isoformat(timespec="seconds")
+    else:
+        row["follow_ups"] = n
+        row["follow_up_at"] = None
     _save(home, rows)
     return row
+
+
+def set_pitch(home: Path, pid: str, text: str, how: str, by: str) -> dict[str, Any]:
+    """The message the owner may send, kept with the prospect (bau hunt pitch)."""
+    _human(by)
+    if CONTACT.search(text):
+        raise ProspectError("no email addresses or phone numbers in the message")
+    rows = load(home)
+    row = next((r for r in rows if r["id"] == pid), None)
+    if row is None:
+        raise ProspectError(f"no prospect {pid}")
+    row.update(pitch=text[:2000], pitch_how=how[:40], updated_at=_now())
+    _save(home, rows)
+    return row
+
+
+def due(home: Path, now: dt.datetime | None = None) -> list[dict[str, Any]]:
+    """Contacted prospects whose follow-up day has come."""
+    now = now or dt.datetime.now(dt.UTC)
+    return [r for r in load(home) if r["status"] == "contacted" and r.get("follow_up_at")
+            and dt.datetime.fromisoformat(r["follow_up_at"]) <= now]
 
 
 def import_report(home: Path, text: str, by: str, source: str = "") -> dict[str, Any]:

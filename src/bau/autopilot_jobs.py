@@ -270,6 +270,11 @@ def seed(home: Path, days: int = 7) -> int:
         n += services.tick(home)              # service orders: paid → researcher → report card
     except Exception:  # noqa: BLE001 - the rest of the autopilot's work goes on
         pass
+    from . import hunt
+    try:
+        hunt.tick(home)                       # prospects: one hunt every 6 hours once on
+    except Exception:  # noqa: BLE001 - offline or no search: the rest goes on
+        pass
     from . import offers
     try:
         from .audit import AuditLog

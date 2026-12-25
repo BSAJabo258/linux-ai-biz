@@ -1327,6 +1327,56 @@ def cmd_prospects(a):
     return EXIT_OK
 
 
+def cmd_hunt(a):
+    """The prospect hunt: code finds and scores, you keep, drop and send (docs/HUNT.md)."""
+    from . import hunt as H
+    home = bau_home()
+    c = a.hunt_cmd
+    try:
+        if c == "setup":
+            on = {"on": True, "off": False}.get(a.auto or "")
+            _out(H.setup(home, _human(), a.city or None, a.trade or None, on))
+        elif c == "run":
+            res = H.run(home, city=a.city, trade=a.trade, max_sites=a.max,
+                        audit=AuditLog())
+            _out(res)
+        elif c == "list":
+            _out({"candidates": [{k: r[k] for k in ("id", "name", "score", "offer", "trade",
+                                                    "city", "url", "breakdown")}
+                                 | {"seen": [s["said"] for s in r["signals"]],
+                                    "proof": [{"page": s["url"], "quote": s["quote"]}
+                                              for s in r["signals"]]}
+                                 for r in H.candidates(home)]})
+        elif c == "keep":
+            who = _human()
+            row = H.keep(home, a.id, who, a.offer)
+            AuditLog().append("hunt.keep", who, {"candidate": a.id, "prospect": row["id"]})
+            _out({"prospect": row["id"], "name": row["name"], "offer": row["offer"],
+                  "next": f"bau hunt pitch {row['id']}"})
+        elif c == "drop":
+            who = _human()
+            H.drop(home, a.id, who, a.why)
+            AuditLog().append("hunt.drop", who, {"candidate": a.id})
+            print(f"{a.id} dropped; it will not come back.")
+        elif c == "pitch":
+            who = _human()
+            res = H.pitch(home, a.id, who, ai=a.ai)
+            AuditLog().append("hunt.pitch", who, {"prospect": a.id, "how": res["how"]})
+            print(res["message"])
+            print(f"\n({res['how']}" + (f"; the model's version was not used: "
+                                          f"{'; '.join(res['rejected'])}" if res["rejected"]
+                                          else "") + ". You send it yourself, then: "
+                  f"bau prospects set {a.id} contacted)")
+        elif c == "learn":
+            _out(H.learn(home))
+        else:
+            _out(H.today(home))
+    except (H.HuntError, PermissionError, OSError, ValueError) as e:
+        print(e, file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
 def cmd_gumroad(a):
     """Digital products on the owner's Gumroad (docs/GUMROAD.md)."""
     from . import gumroad as G
@@ -3648,6 +3698,32 @@ def register(sub: argparse._SubParsersAction) -> None:
                      "newest finished report (or one task's) after you read it")
     x.add_argument("task", nargs="?", help="a workstation task id (default: the newest)")
     s.set_defaults(fn=cmd_prospects)
+
+    s = sub.add_parser("hunt", help="the prospect hunt: code searches, reads each business's "
+                       "own site, scores it; you keep, drop and send (docs/HUNT.md)")
+    w = s.add_subparsers(dest="hunt_cmd")
+    w.add_parser("today", help="what to judge, send and follow up today")
+    x = w.add_parser("setup", help="you: the cities and trades to hunt, autopilot on or off")
+    x.add_argument("--city", action="append", help="a city, like \"Austin, TX\" (repeat)")
+    x.add_argument("--trade", action="append", help="a trade from the list (repeat)")
+    x.add_argument("--auto", choices=("on", "off"), help="hunt every 6 hours by itself")
+    x = w.add_parser("run", help="one hunt now: one trade in one city")
+    x.add_argument("--city")
+    x.add_argument("--trade")
+    x.add_argument("--max", type=int, default=8, help="business sites to read (default 8)")
+    w.add_parser("list", help="new candidates, best first, with the proof and the score")
+    x = w.add_parser("keep", help="you: put a candidate on the prospect list")
+    x.add_argument("id")
+    x.add_argument("--offer", help="another offer than the one the signs point at")
+    x = w.add_parser("drop", help="you: not this one, and why")
+    x.add_argument("id")
+    x.add_argument("--why", required=True)
+    x = w.add_parser("pitch", help="you: the first message for a kept prospect")
+    x.add_argument("id", help="a prospect id (pr_...)")
+    x.add_argument("--ai", action="store_true",
+                   help="let the boss model write it; used only if it passes every check")
+    w.add_parser("learn", help="what wins so far: by trade, offer and sign")
+    s.set_defaults(fn=cmd_hunt)
 
     s = sub.add_parser("gumroad", help="digital products on your Gumroad: you add a finished "
                        "file and its price, Accept in Jarvis lists it, sales go into the ledger "
