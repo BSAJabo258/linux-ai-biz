@@ -14,7 +14,9 @@ let package = Package(
     ],
     targets: [
         .target(name: "JarvisCore"),
-        .target(name: "Jarvis", dependencies: ["JarvisCore"]),
+        // the team's characters: the world's own sprite sheet (src/bau/ui/world, kept equal by a test)
+        .target(name: "Jarvis", dependencies: ["JarvisCore"],
+                resources: [.copy("World/characters.png"), .copy("World/characters.json")]),
         .testTarget(name: "JarvisCoreTests", dependencies: ["JarvisCore"]),
     ],
     swiftLanguageModes: [.v5]

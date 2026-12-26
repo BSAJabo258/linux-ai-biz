@@ -5,7 +5,8 @@ import XCTest
 final class BusinessTests: XCTestCase {
     let key = "abcdefghijklmnop1234"
     // the shape GET /api/desk sends (src/bau/desk.py), with odd fields that must not break it
-    let sample = #"""
+    var sample: String { Self.deskJSON }
+    static let deskJSON = #"""
     {"sales":{"about":"x","next":"review 30 leads","state":{"hunt_on":false,"top_leads":[
        {"id":"hc_1","name":"Bobson Construction","url":"https://bobson.example/","trade":"remodeling contractor",
         "city":"Detroit, MI","score":87,"offer":"receptionist","offer_price":"129.00","gaps":["there is no FAQ",null]}]}},

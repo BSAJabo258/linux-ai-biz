@@ -313,11 +313,13 @@ def platforms(home: Path, *, tiktok_client: Any = None, now: dt.datetime | None 
 
 def floor(home: Path, **_: Any) -> dict[str, Any]:
     from .workstation import OPEN, _approval, _load
+    from .world import look
     st = _load(home)
     workers = []
     for w in st["workers"]:
         tasks = [t for t in st["tasks"] if t["role"] == w["role"]]
-        workers.append({"name": w["name"], "role": w["role"], "health": w["health"],
+        workers.append({"name": w["name"], "role": w["role"], "look": look(w["role"]),
+                        "health": w["health"],
                         "status": w["status"], "approval": _approval(w["role"], home)[0],
                         "open_tasks": sum(t["status"] in OPEN for t in tasks),
                         "waiting_for_owner": sum(t["status"] in ("held", "waiting_owner")

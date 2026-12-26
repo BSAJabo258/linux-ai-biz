@@ -78,6 +78,18 @@ public struct DeskProduct: Decodable, Sendable, Identifiable, Equatable {
     }
 }
 
+public struct DeskWorker: Decodable, Sendable, Equatable {
+    public var name: String, role: String, look: String, health: Int
+    enum K: String, CodingKey { case name, role, look, health }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        role = (try? c.decode(String.self, forKey: .role)) ?? ""
+        name = (try? c.decode(String.self, forKey: .name)) ?? role
+        look = (try? c.decode(String.self, forKey: .look)) ?? ""
+        health = Int((try? c.decode(Double.self, forKey: .health)) ?? 0)
+    }
+}
+
 /// The whole desk as the laptop sends it: department -> {next, state}.
 public struct Desk: Decodable, Sendable, Equatable {
     public static let order = ["sales", "services", "affiliate", "clips", "products", "platforms", "floor"]
@@ -87,11 +99,15 @@ public struct Desk: Decodable, Sendable, Equatable {
     public var campaigns: [DeskCampaign] = []
     public var products: [DeskProduct] = []
     public var offerNames: [String: String] = [:]
+    public var offerPrices: [String: String] = [:]
+    public var orders = 0
+    public var workers: [DeskWorker] = []
 
-    struct Named: Decodable { var name: String? }
+    struct Named: Decodable { var name: String?; var price: String? }
     struct Dept<S: Decodable>: Decodable { var next: String?; var state: S? }
     struct Sales: Decodable { var top_leads: [DeskLead]? }
-    struct Services: Decodable { var offers: [String: Named]? }
+    struct Services: Decodable { var offers: [String: Named]?; var orders: [JSONValue]? }
+    struct Floor: Decodable { var workers: [DeskWorker]? }
     struct Affiliate: Decodable { var offers: [DeskOffer]? }
     struct Clips: Decodable { var campaigns: [DeskCampaign]? }
     struct Products: Decodable { var on_gumroad: [DeskProduct]? }
@@ -110,8 +126,11 @@ public struct Desk: Decodable, Sendable, Equatable {
         campaigns = (try? c.decode(Dept<Clips>.self, forKey: Dyn(stringValue: "clips")))?.state?.campaigns ?? []
         products = ((try? c.decode(Dept<Products>.self, forKey: Dyn(stringValue: "products")))?.state?.on_gumroad ?? [])
             .filter(\.published)
-        let svc = (try? c.decode(Dept<Services>.self, forKey: Dyn(stringValue: "services")))?.state?.offers ?? [:]
-        offerNames = svc.compactMapValues(\.name)
+        let services = (try? c.decode(Dept<Services>.self, forKey: Dyn(stringValue: "services")))?.state
+        offerNames = (services?.offers ?? [:]).compactMapValues(\.name)
+        offerPrices = (services?.offers ?? [:]).compactMapValues(\.price)
+        orders = services?.orders?.count ?? 0
+        workers = (try? c.decode(Dept<Floor>.self, forKey: Dyn(stringValue: "floor")))?.state?.workers ?? []
     }
 
     public func offerName(_ key: String) -> String { offerNames[key] ?? key }
@@ -207,6 +226,21 @@ public enum Business {
         "My product: \(p.name), \(p.price) on Gumroad.\nWrite three short posts that share it: one for TikTok, one for "
             + "Instagram, one for X. Each says plainly what it is and who it helps. No promises of money or results. "
             + "Do not add a link: I add it."
+    }
+
+    /// Where the money stands, from the desk's own numbers only.
+    public static func moneyReport(_ d: Desk) -> String {
+        var b = "The numbers on the desk:\nService orders: \(d.orders)\n"
+        for k in d.offerNames.keys.sorted() { b += "Package \(d.offerNames[k]!): $\(d.offerPrices[k] ?? "")\n" }
+        for p in d.products { b += "Product \(p.name) \(p.price), \(p.sales) sold\n" }
+        return b + "Write my money report: what is earning, what is not yet, and the one thing that would bring "
+            + "the first or next dollar soonest. Use only these numbers. Short, plain."
+    }
+
+    /// A free question to one assistant, with the business as her context.
+    public static func askHer(_ d: Desk, name: String, job: String, question: String) -> String {
+        planDay(d).components(separatedBy: "\nMake my business plan").first! + "\nYou are \(name), the team's \(job). "
+            + "Answer as her, briefly.\nMy question: \(question)"
     }
 
     public static func withLink(_ text: String, _ p: DeskProduct) -> String {

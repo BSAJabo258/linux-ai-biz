@@ -21,7 +21,6 @@ import bau.kit.Notify;
 import bau.kit.Ui;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -30,7 +29,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /**
@@ -42,15 +40,10 @@ import java.util.function.Consumer;
  * applies, accepts or pays for anything: those steps are his, and the app says so.
  */
 public class MainActivity extends Activity {
-    static final String TRACKER = "tracker.json", NOTES = "notes.json", MODEL = "model.gguf", DESK = "desk.json";
+    static final String TRACKER = Brain.TRACKER, NOTES = "notes.json", MODEL = Brain.MODEL, DESK = Brain.DESK;
     private static final int PICK_MODEL = 1, PICK_TRACKER = 2, PICK_DESK = 3;
-    private static final int CTX = 4096, THREADS = 4;
 
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private volatile long model;            // 0 = not loaded
-    private volatile boolean stop;
-    private volatile boolean busy;
-    private String modelState = "not loaded";
+    private static final ExecutorService worker = Brain.worker;   // the model's one thread
     private Career.Snapshot snap;
     private Business.Desk desk;
     private Coach.Notes notes = new Coach.Notes();
@@ -125,11 +118,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        stop = true;
-        long m = model;
-        model = 0;
-        worker.execute(() -> { if (m != 0) Llm.free(m); });
-        worker.shutdown();
+        Brain.stop = true;          // the model stays loaded for the app's other screen
         super.onDestroy();
     }
 
@@ -384,7 +373,7 @@ public class MainActivity extends Activity {
         body.addView(in);
         body.addView(Ui.button(this, "Send", v -> {
             String q = in.getText().toString().trim();
-            if (q.isEmpty() || busy) return;
+            if (q.isEmpty() || Brain.busy) return;
             List<String[]> msgs = new ArrayList<>();
             msgs.add(Coach.msg("system", Coach.context(snap, LocalDate.now())));
             int from = Math.max(0, chat.size() - 8);       // the last four exchanges fit the model's memory
@@ -400,7 +389,7 @@ public class MainActivity extends Activity {
     private void setup() {
         clear("Setup");
         File m = new File(getFilesDir(), MODEL);
-        line("Model: " + (m.exists() ? (m.length() / 1_000_000) + " MB, " + modelState : "none yet"));
+        line("Model: " + (m.exists() ? (m.length() / 1_000_000) + " MB, " + Brain.state : "none yet"));
         dim("A GGUF chat model, about 1 GB. Tested with Qwen2.5-1.5B-Instruct Q4_K_M (Apache-2.0). Put it in Download, then pick it here; the app keeps its own copy.");
         body.addView(Ui.button(this, "Pick the model file", v -> pick(PICK_MODEL)));
         line("Tracker: " + (snap == null ? "none yet" : snap.opportunities.size() + " opportunities, " + snap.topics.size() + " topics"));
@@ -409,7 +398,7 @@ public class MainActivity extends Activity {
         line("Business file: " + (desk == null ? "none yet" : "from " + desk.exportedAt));
         dim("Comes from the laptop over the USB cable: bau tablet desk puts it in Download as bau-desk.json.");
         body.addView(Ui.button(this, "Pick the business file", v -> pick(PICK_DESK)));
-        body.addView(Ui.button(this, "Stop the coach mid-answer", v -> stop = true));
+        body.addView(Ui.button(this, "Stop the coach mid-answer", v -> Brain.stop = true));
         dim("Reminders: " + Notify.count(this, "coach") + " set (deadlines and a morning briefing).");
     }
 
@@ -427,36 +416,8 @@ public class MainActivity extends Activity {
         clear(req == PICK_MODEL ? "Copying the model" : req == PICK_DESK ? "Reading the business file" : "Reading the tracker");
         TextView t = line("Working…");
         worker.execute(() -> {
-            String msg;
-            File dest = new File(getFilesDir(), req == PICK_MODEL ? MODEL : req == PICK_DESK ? DESK : TRACKER);
-            File tmp = new File(dest.getPath() + ".part");
-            try (InputStream in = getContentResolver().openInputStream(u); OutputStream o = new FileOutputStream(tmp)) {
-                byte[] buf = new byte[1 << 20];
-                long n = 0, shown = 0;
-                for (int r; (r = in.read(buf)) > 0; ) {
-                    o.write(buf, 0, r);
-                    n += r;
-                    if (n - shown > 50_000_000) { shown = n; long mb = n / 1_000_000; runOnUiThread(() -> t.setText(mb + " MB copied…")); }
-                }
-                o.close();
-                if (req == PICK_MODEL) {
-                    byte[] head = new byte[4];
-                    try (InputStream h = new java.io.FileInputStream(tmp)) { h.read(head); }
-                    if (!"GGUF".equals(new String(head, StandardCharsets.US_ASCII))) throw new IllegalArgumentException("that file is not a GGUF model");
-                    long old = model;
-                    model = 0;
-                    if (old != 0) Llm.free(old);
-                } else if (req == PICK_DESK) {
-                    Business.Desk.parse(new String(Files.readAllBytes(tmp.toPath()), StandardCharsets.UTF_8));
-                } else {
-                    Career.Snapshot.parse(new String(Files.readAllBytes(tmp.toPath()), StandardCharsets.UTF_8));
-                }
-                if (!tmp.renameTo(dest)) throw new IllegalStateException("could not save the file");
-                msg = "Saved.";
-            } catch (Exception e) {
-                tmp.delete();
-                msg = "Not saved: " + e.getMessage();
-            }
+            String msg = Brain.copyIn(this, u, req == PICK_MODEL ? MODEL : req == PICK_DESK ? DESK : TRACKER,
+                n -> runOnUiThread(() -> t.setText(n / 1_000_000 + " MB copied…")));
             String done = msg;
             runOnUiThread(() -> {
                 if (req == PICK_TRACKER) { snap = loadTracker(this, notes); Boot.reschedule(this, snap); }
@@ -470,39 +431,28 @@ public class MainActivity extends Activity {
 
     // ---- the model
 
-    private void loadModel() {
-        File f = new File(getFilesDir(), MODEL);
-        if (model != 0 || !f.exists()) return;
-        modelState = "loading…";
-        worker.execute(() -> {
-            long t0 = SystemClock.elapsedRealtime();
-            long h = Llm.load(f.getPath(), CTX, THREADS);
-            model = h;
-            modelState = h == 0 ? "could not be loaded (is it a chat model in GGUF?)"
-                : "ready (loaded in " + (SystemClock.elapsedRealtime() - t0) / 1000 + " s)";
-        });
-    }
+    private void loadModel() { Brain.load(this); }
 
     /** Runs the model on the worker thread and streams into the box; done() gets the whole reply. */
     private void ask(List<String[]> msgs, int maxTokens, TextView out, Consumer<String> done) {
-        if (busy) { out.setText("The coach is still answering. Wait, or Setup → Stop."); return; }
+        if (Brain.busy) { out.setText("The coach is still answering. Wait, or Setup → Stop."); return; }
         if (!new File(getFilesDir(), MODEL).exists()) { out.setText("No model yet: open Setup and pick the model file."); return; }
-        busy = true;
-        stop = false;
+        Brain.busy = true;
+        Brain.stop = false;
         out.setText("Thinking…");
         worker.execute(() -> {
-            if (model == 0) {            // loading was queued before this on the same thread
-                runOnUiThread(() -> out.setText("The model is not loaded: " + modelState));
-                busy = false;
+            if (Brain.model == 0) {            // loading was queued before this on the same thread
+                runOnUiThread(() -> out.setText("The model is not loaded: " + Brain.state));
+                Brain.busy = false;
                 return;
             }
             long[] last = {0};
             long t0 = SystemClock.elapsedRealtime();
             try {
-                String text = Llm.run(model, msgs, maxTokens, 0.7f, so -> {
+                String text = Llm.run(Brain.model, msgs, maxTokens, 0.7f, so -> {
                     long now = SystemClock.elapsedRealtime();
                     if (now - last[0] > 120) { last[0] = now; runOnUiThread(() -> out.setText(so)); }
-                    return !stop;
+                    return !Brain.stop;
                 });
                 long secs = (SystemClock.elapsedRealtime() - t0) / 1000;
                 runOnUiThread(() -> { out.setText(text); dim("(" + secs + " s on the tablet, nothing sent online)"); });
@@ -510,7 +460,7 @@ public class MainActivity extends Activity {
             } catch (RuntimeException e) {
                 runOnUiThread(() -> out.setText("The coach could not answer: " + e.getMessage()));
             } finally {
-                busy = false;
+                Brain.busy = false;
             }
         });
     }

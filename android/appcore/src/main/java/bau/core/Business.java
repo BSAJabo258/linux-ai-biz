@@ -63,6 +63,7 @@ public final class Business {
         }
 
         public List<Map<String, Object>> leads() { return rows("sales", "top_leads"); }
+        public List<Map<String, Object>> workers() { return rows("floor", "workers"); }
         public List<Map<String, Object>> offers() { return rows("affiliate", "offers"); }
         public List<Map<String, Object>> campaigns() { return rows("clips", "campaigns"); }
 
@@ -212,6 +213,35 @@ public final class Business {
         List<String[]> m = new ArrayList<>();
         m.add(msg("system", RULES));
         m.add(msg("user", b));
+        return m;
+    }
+
+    /** Where the money stands, from the desk's own numbers only. */
+    public static List<String[]> moneyReport(Desk d) {
+        StringBuilder b = new StringBuilder("The numbers on the desk:\n");
+        Map<String, Object> svc = d.state("services");
+        b.append("Service orders: ").append(Json.list(svc, "orders").size()).append('\n');
+        for (Map.Entry<String, Object> e : Json.map(svc.get("offers")).entrySet()) {
+            Map<String, Object> o = Json.map(e.getValue());
+            b.append("Package ").append(Json.str(o, "name")).append(": $").append(Json.str(o, "price")).append('\n');
+        }
+        for (Map<String, Object> p : d.products()) {
+            b.append("Product ").append(Json.str(p, "name")).append(" ").append(Json.str(p, "formatted_price"))
+                .append(", ").append(Json.str(p, "sales_count")).append(" sold\n");
+        }
+        b.append("Write my money report: what is earning, what is not yet, and the one thing that would "
+            + "bring the first or next dollar soonest. Use only these numbers. Short, plain.");
+        List<String[]> m = new ArrayList<>();
+        m.add(msg("system", RULES));
+        m.add(msg("user", b.toString()));
+        return m;
+    }
+
+    /** A free question to one assistant, with the business as her context. */
+    public static List<String[]> askHer(Desk d, String name, String job, String question) {
+        List<String[]> m = new ArrayList<>();
+        m.add(msg("system", context(d) + "\nYou are " + name + ", the team's " + job + ". Answer as her, briefly."));
+        m.add(msg("user", question));
         return m;
     }
 

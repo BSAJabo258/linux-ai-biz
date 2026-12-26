@@ -3,6 +3,7 @@ can do and where its work stands, with the connected sites' own data). Read only
 
 import datetime as dt
 import json
+from pathlib import Path
 
 import pytest
 
@@ -122,3 +123,27 @@ def test_the_phone_reads_the_desk_from_jarvis_with_the_key_only(tmp_path):
         assert code == 200 and list(d) == list(DK.DEPARTMENTS)   # what the iPhone decodes
     finally:
         srv.shutdown()
+
+
+def test_each_worker_on_the_floor_has_her_character_for_the_apps(tmp_path):
+    from bau import world
+    from bau.workstation import _load, _save
+    st = _load(tmp_path)
+    st["workers"] = [{"name": "Tess", "role": "researcher", "health": 90, "status": "idle"},
+                     {"name": "Remy", "role": "finance", "health": 25, "status": "idle"}]
+    _save(tmp_path, st)
+    ws = DK.floor(tmp_path)["state"]["workers"]
+    assert [w["look"] for w in ws] == ["researcher", world.look("finance")]
+    sheet = json.loads((Path(world.__file__).parent / "ui" / "world" / "characters.json")
+                       .read_text())["characters"]
+    assert all(w["look"] in sheet for w in ws)      # the apps find her on the sprite sheet
+
+
+def test_the_iphone_team_draws_the_worlds_own_characters():
+    root = Path(__file__).resolve().parents[1]
+    for name in ("characters.png", "characters.json"):
+        world = (root / "src" / "bau" / "ui" / "world" / name).read_bytes()
+        phone = (root / "ios" / "Jarvis" / "Sources" / "Jarvis" / "World" / name).read_bytes()
+        assert phone == world, f"copy {name} again into ios/Jarvis/Sources/Jarvis/World/"
+    gradle = (root / "android" / "coach" / "build.gradle.kts").read_text()
+    assert 'assets.srcDir("../../src/bau/ui/world")' in gradle   # the tablet reads the same
