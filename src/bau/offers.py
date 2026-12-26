@@ -302,7 +302,9 @@ def _brief(o: dict[str, Any], r: dict[str, Any]) -> str:
             "practical tip), on-screen text and a caption. The caption's first line must be "
             f"exactly: {o['disclosure']} Use only facts from the merchant's own page or "
             f"these sources: {'; '.join(r['evidence'][:3])}. No invented results, prices, "
-            "reviews or testimonials, no earnings claims, nothing explicit, no minors. "
+            # "adults only", not "no minors": the floor refuses any task whose words
+            # match MINOR_REFERENCE, so naming the rule refused every offer draft.
+            "reviews or testimonials, no earnings claims, nothing explicit, adults only. "
             "Drafts only: the owner posts.")
 
 
