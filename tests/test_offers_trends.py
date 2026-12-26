@@ -196,6 +196,22 @@ def test_missions_send_ranked_offers_once_a_week(tmp_path):
         OF.missions(tmp_path, "process:autopilot", now=NOW, assign=assign)
 
 
+def test_offer_draft_is_not_refused_as_a_minors_task(tmp_path):
+    # The brief once said "no minors"; the floor refuses any task whose words match
+    # MINOR_REFERENCE, so every offer draft was refused (2026-12-26).
+    from bau.autonomy import classify
+    from bau.virtual_creator import MINOR_REFERENCE
+    _offer(tmp_path)
+    _evidence(tmp_path)
+    got = []
+    OF.missions(tmp_path, OWNER, now=NOW,
+                assign=lambda home, role, objective, by, kind, source_note:
+                got.append(objective) or {"id": "t1"})
+    assert got and not MINOR_REFERENCE.search(got[0])
+    assert classify(got[0], "draft") != "minors"
+    assert "adults only" in got[0]
+
+
 def test_missions_skip_offers_without_evidence(tmp_path):
     _offer(tmp_path)
     out = OF.missions(tmp_path, OWNER, now=NOW, assign=lambda *a, **k: pytest.fail("sent"))
