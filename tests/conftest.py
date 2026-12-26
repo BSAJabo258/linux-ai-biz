@@ -23,6 +23,14 @@ def no_real_network(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_live_ultron(monkeypatch):
+    """Tests never ask the laptop's real Ultron (it runs on the owner's laptop, 2026-12-14):
+    its address is a closed port unless a test hands ultron_search a fake opener."""
+    from bau import self_memory
+    monkeypatch.setattr(self_memory, "ULTRON_URL", "http://127.0.0.1:9/memory/search")
+
+
+@pytest.fixture(autouse=True)
 def no_live_world(monkeypatch):
     """God's Eye's live checks never reach USGS in tests: always the audience's evening, no
     disaster, no earthquakes. tests/test_godseye_business.py tests the pure checks."""

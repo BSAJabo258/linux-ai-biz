@@ -240,9 +240,21 @@ def pick_research(home: Path, st: dict[str, Any], snap: dict[str, Any]) -> str |
     goals = [g for g in _compass(home).get("goals", []) if g.get("words")]
     if not goals:
         return None
+    from . import autopilot as A
+    from .self_memory import declined_before
+    turned_down = {t["title"] for t in A._load(home)["tasks"]
+                   if t["state"] in ("skipped", "declined")}
+    goals = [g for g in goals if f"look into {_query(g)}" not in turned_down
+             and not declined_before(home, _query(g))]     # what the owner said no to
+    if not goals:
+        return None
     done = st.get("researched", {})
     g = min(goals, key=lambda g: (done.get(g["name"], ""), -int(g.get("weight", 1))))
-    return f"{' '.join(g['words'][:3])} open source"
+    return _query(g)
+
+
+def _query(goal: dict[str, Any]) -> str:
+    return f"{' '.join(goal['words'][:3])} open source"
 
 
 def _acts_today(st: dict[str, Any], now: dt.datetime) -> int:
@@ -293,6 +305,15 @@ def tick(home: Path, now: dt.datetime | None = None, force: bool = False
     last = _ts(st.get("last_at", ""))
     if not force and last is not None and now - last < dt.timedelta(minutes=MIN_GAP_MIN):
         return None
+    day_before = st.get("last_at", "")[:10]
+    if day_before and day_before < now.date().isoformat() and \
+            st.get("summarized", "") < day_before:          # his day, once, into memory
+        from .self_memory import summarize_day
+        try:
+            summarize_day(home, day_before, journal(home, JOURNAL_KEEP))
+        except Exception:  # noqa: BLE001 - memory must never stop a look
+            pass
+        st["summarized"] = day_before
     snap = observe(home, now)
     noticed = notice(snap)
     did = decide(home, st, snap, now)
