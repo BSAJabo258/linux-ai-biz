@@ -2759,6 +2759,14 @@ function paintState(s) {
   canListen = s.listen; paintMic();
   if (s.pending) { CARDS = s.pending; if ($("worldbox").classList.contains("show")) { renderInbox(); if (W_MODE === "desk") renderDesk(); } }
   if (s.pending && s.pending.length) queueConfirms(s.pending);
+  if (s.thought) showThought(s.thought);
+}
+// The inner loop's newest thought (docs/INNER-LOOP.md): shown once, in the caption and the log.
+function showThought(t) {
+  if (localStorage.getItem("bau-thought") === t.id) return;
+  localStorage.setItem("bau-thought", t.id);
+  logLine("jarvis", "💭 " + t.say);
+  if (!showing) caption("💭 " + t.say);
 }
 
 // ---------------------------------------------------------------- confirmations
