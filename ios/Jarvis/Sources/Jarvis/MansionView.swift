@@ -16,7 +16,7 @@ private let amber = Color(red: 1, green: 179 / 255, blue: 64 / 255)
 private let glass = Color(red: 14 / 255, green: 18 / 255, blue: 32 / 255).opacity(0.82)
 private let dim = Color(red: 150 / 255, green: 165 / 255, blue: 190 / 255)
 
-private func tint(_ p: Mansion.Plot) -> Color {
+private func roomColor(_ p: Mansion.Plot) -> Color {
     Color(red: Double(p.rgb.0) / 255, green: Double(p.rgb.1) / 255, blue: Double(p.rgb.2) / 255)
 }
 
@@ -107,7 +107,7 @@ struct MansionView: View {
                 let c = point(Double(p.col) + Double(p.w) / 2, Double(p.row) + 0.15, tile, origin)
                 Text(p.label.uppercased())
                     .font(.system(size: max(tile * 0.11, 7), weight: .heavy, design: .rounded))
-                    .tracking(1).foregroundStyle(tint(p)).shadow(color: tint(p), radius: 4)
+                    .tracking(1).foregroundStyle(roomColor(p)).shadow(color: roomColor(p), radius: 4)
                     .position(c).allowsHitTesting(false)
             }
             ForEach(agents.sorted { depth(spots[$0.name]) < depth(spots[$1.name]) }) { a in
@@ -144,7 +144,7 @@ struct MansionView: View {
         }
         let busy = Set(agents.filter { $0.animation == "work" }.map { Mansion.plot($0.room).id })
         for p in Mansion.plots {
-            let c = tint(p)
+            let c = roomColor(p)
             let f = diamond(Double(p.col) + 0.06, Double(p.row) + 0.06, Double(p.w) - 0.12, Double(p.h) - 0.12, tile, o)
             ctx.fill(f, with: .color(c.opacity(p.id == "pool" ? 0.35 : 0.13)))
             // The room's own light pool, always on; brighter while someone really works here.
@@ -291,7 +291,7 @@ struct MansionView: View {
                 Walker(agent: a, height: 150).frame(width: 110)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(a.name.capitalized).font(.title.bold())
-                    Text("\(Mansion.plot(a.room).label) · \(a.state)").foregroundStyle(tint(Mansion.plot(a.room)))
+                    Text("\(Mansion.plot(a.room).label) · \(a.state)").foregroundStyle(roomColor(Mansion.plot(a.room)))
                     if let h = a.health {
                         ProgressView(value: Double(h), total: 100) { Text("Health \(h)").font(.caption) }
                             .tint(h > 60 ? .green : (h > 30 ? .orange : .red))
