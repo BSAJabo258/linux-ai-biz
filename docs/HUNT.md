@@ -42,6 +42,10 @@ A page that denies it ("we are not a national franchise") stays in: that is a lo
 Words like "association" or "union" count only in the site's own title, so a dentist who is
 a member of a dental association, or a roofer in Union Lake, is not left out.
 
+The business's name is the words that spell its web address ("D Land Group" for
+dlandgroup.com), found in the title, on the logo or on the page; an icon's label is never
+taken for the name.
+
 A site is queued only with a missing form or at least two gaps. Each gap's proof says which
 pages were read and what was not found, with the time and a fingerprint of the pages.
 No email address or phone number is ever kept.

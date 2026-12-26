@@ -174,6 +174,7 @@ class _Text(HTMLParser):
         self.title = ""
         self.skip = 0
         self.in_title = False
+        self.titled = False     # the page's own <title> only: not the ones inside icons (svg)
 
     def handle_starttag(self, tag, attrs):
         if tag in self.SKIP:
@@ -188,12 +189,14 @@ class _Text(HTMLParser):
             self.skip -= 1
         elif tag == "title":
             self.in_title = False
+            self.titled = self.titled or bool(self.title.strip())
         elif tag in self.BLOCK:
             self.out.append("\n")
 
     def handle_data(self, data):
         if self.in_title:
-            self.title += data
+            if not self.skip and not self.titled:
+                self.title += data
         elif not self.skip:
             self.out.append(data)
 

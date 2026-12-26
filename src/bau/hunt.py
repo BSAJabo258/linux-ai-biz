@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import html
 import json
 import math
 import re
@@ -267,6 +268,7 @@ class _Page(HTMLParser):
         self.in_form = False
         self.links: list[tuple[str, str]] = []
         self.site_name = ""
+        self.logos: list[str] = []     # the words on the site's logo (its alt text)
         self._href: str | None = None
         self._words: list[str] = []
 
@@ -282,6 +284,9 @@ class _Page(HTMLParser):
             self._href, self._words = a["href"], []
         elif tag == "meta" and a.get("property") == "og:site_name":
             self.site_name = a.get("content", "")[:120]
+        elif tag == "img" and "logo" in f"{a.get('alt', '')} {a.get('src', '')}".lower() \
+                and a.get("alt", "").strip() and len(self.logos) < 10:
+            self.logos.append(a["alt"][:120])
 
     def handle_endtag(self, tag):
         if tag == "form":
@@ -324,13 +329,46 @@ def _quote(text: str, pattern: re.Pattern[str] | None = None, n: int = 160) -> s
     return CONTACT.sub("[number]", t)
 
 
-def _name(title: str, page: _Page, host: str) -> str:
-    """The business's name: the site name or the part of the title whose words make up the
-    domain name; never a generic word like "home"."""
-    site = " ".join(page.site_name.split())
-    parts = [p.strip() for p in re.split(r"\s+[|\-–—:]\s+", f"{site} | {title or ''}")
+def _spelled(root: str, text: str) -> str | None:
+    """The words on the page that spell the domain name: "D Land Group" for dlandgroup.com,
+    "Detroit Heating & Air Conditioning" for detroitheatingairconditioning.com."""
+    toks = list(re.finditer(r"[^\W_]+", text))
+    for i, first in enumerate(toks):
+        spelled = ""
+        for j in range(i, min(i + 8, len(toks))):
+            if j > i and not re.fullmatch(r"[\s&'’.\-]{1,5}",
+                                          text[toks[j - 1].end():toks[j].start()]):
+                break
+            spelled += toks[j].group().lower()
+            if spelled == root:
+                found = text[first.start():toks[j].end()]
+                # a bare lowercase domain is a link or an address, not how the name is written
+                return None if j == i and found.islower() else found
+            if not root.startswith(spelled):
+                break
+    return None
+
+
+def _name(title: str, page: _Page, host: str, text: str = "", raw: str = "") -> str:
+    """The business's name, from the words that spell its domain name: a part of the title or
+    the site name holding them, else those words on its logo or its page; failing that, the
+    part of the title whose words make up the domain name; never a generic word like "home"
+    and never an icon's label."""
+    site = " ".join(html.unescape(page.site_name).split())
+    title = " ".join(html.unescape(title or "").split())
+    parts = [p.strip() for p in re.split(r"\s+[|\-–—:]\s+", f"{site} | {title}")
              if p.strip() and not GENERIC_NAME.match(p.strip())]
-    root = host.split(".")[0].replace("-", "")
+    root = re.sub(r"[^a-z0-9]", "", host.split(".")[0].lower())
+    for p in sorted(parts, key=len):
+        if spelled := _spelled(root, p):
+            return (p if len(p) <= 60 and p.startswith(spelled) else spelled)[:120]
+    found = [s for src in (*page.logos, text) if (s := _spelled(root, html.unescape(src)))]
+    if not found and raw:      # a name only a script writes ("\u0026" is "&"): never a link
+        found = [s for chunk in re.findall(r"[^\W_][\w\s&'’.\-]{0,80}",
+                                       html.unescape(raw.replace("\\u0026", "&")))
+                 if (s := _spelled(root, chunk)) and not s.islower()][:20]
+    if found:      # the most capitalised way the page writes it
+        return max(found, key=lambda s: sum(w[:1].isupper() for w in s.split()))[:120]
 
     def overlap(p: str) -> int:        # the part whose words make up the domain name
         return sum(len(w) for w in re.findall(r"[a-z0-9]+", p.lower()) if len(w) > 2
@@ -398,7 +436,8 @@ def inspect(url: str, read: Callable[..., dict[str, Any]], year: int | None = No
         return {"clean": True, "url": base}
     digest = hashlib.sha256(blob.encode("utf-8", "replace")).hexdigest()
     return {"clean": False, "url": base, "contact_url": contact,
-            "name": _name(home_pg.get("title", ""), hp, _domain(base)),
+            "name": _name(home_pg.get("title", ""), hp, _domain(base),
+                          home_pg.get("text", ""), home_pg.get("html", "")),
             "signals": found, "evidence": {"pages": [p["url"] for p, _ in pages],
                                            "read_at": _now(), "sha256": digest}}
 
