@@ -78,6 +78,15 @@ TOOL_SPECS: dict[str, ToolSpec] = {
                                 "records: posts queued and posted with their level and caption, "
                                 "autopost, and fan chat (replies waiting, sent, paid offers). "
                                 "Read only.", {"type": "object", "properties": {}}),
+    "data.desk": ToolSpec("data.desk", "One department's desk from BAU's records and the "
+                          "connected sites' own read answers: what the department is for, "
+                          "what BAU does, what only the owner does, where its work stands and "
+                          "the next step. Departments: sales, services, affiliate, clips, "
+                          "products, platforms, floor, all. Read only.",
+                          {"type": "object", "properties": {"department": {
+                              "type": "string", "enum": ["all", "sales", "services",
+                                                         "affiliate", "clips", "products",
+                                                         "platforms", "floor"]}}}),
     "media.analyze_audio": ToolSpec("media.analyze_audio", "Analyse a song in the media "
                                     "inbox: tempo, beats, sections, drops.",
                                     {"type": "object", "properties": {
@@ -214,6 +223,12 @@ def build_gateway(home: Path | None = None, trust=None) -> Gateway:
                                           description=TOOL_SPECS["data.money"].description))
     gw.register("data.fanvue", Handler(business_fanvue, "READ_ONLY",
                                            description=TOOL_SPECS["data.fanvue"].description))
+    def business_desk(department: str = "all") -> dict[str, Any]:
+        from .desk import desk
+        return desk(home, department)
+
+    gw.register("data.desk", Handler(business_desk, "READ_ONLY",
+                                     description=TOOL_SPECS["data.desk"].description))
     gw.register("memory.search", Handler(mem_search, "READ_ONLY",
                                          description=TOOL_SPECS["memory.search"].description))
     def brain_context(query: str) -> dict[str, Any]:

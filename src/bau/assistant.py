@@ -527,6 +527,14 @@ class Assistant:
             Tool("money", "Revenue, costs and AI spend from the ledgers.",
                  _schema({"days": {"type": "integer", "description": "look-back, default 30"}},
                          []), self.t_money),
+            Tool("desk", "Each department's desk: what it is for, what BAU does by itself, "
+                 "what only the owner does, where its work stands now (with the connected "
+                 "sites' own numbers) and the next step. Departments: sales (prospect "
+                 "hunt), services, affiliate (offers and trends), clips (campaigns), products "
+                 "(Gumroad, guides), platforms (connections), floor (workers), or all.",
+                 _schema({"department": {"type": "string", "enum": [
+                     "all", "sales", "services", "affiliate", "clips", "products",
+                     "platforms", "floor"]}}, []), self.t_desk),
             Tool("brain_lookup", "Look up how the business works in the Second Brain: "
                  "teams, workflows, tools and how they connect.",
                  _schema({"query": {"type": "string"}}), self.t_brain_lookup),
@@ -1032,6 +1040,10 @@ class Assistant:
                 "regulation_reviews_due": due, "laws_taking_effect": coming,
                 "incidents_open": [f'{i.get("id")}: {i.get("title")}'
                                    for i in Incidents(self.home, self.audit).open_items()][:5]}
+
+    def t_desk(self, department: str = "all") -> dict[str, Any]:
+        from .desk import desk
+        return desk(self.home, department)
 
     def t_money(self, days: int = 30) -> dict[str, Any]:
         from .economics import Ledger, metrics
