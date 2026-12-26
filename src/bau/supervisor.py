@@ -22,7 +22,11 @@ STUCK = {"LOOPING", "STEP_LIMIT"}
 MODES = ("auto", "ask")
 
 _FACTS = re.compile(
-    r'https?://[^\s)\]>"\']+'                      # links
+    # a saved file (artifact.write_draft returns its path): a writer's draft has no links or
+    # numbers, so without this her finished draft never counted as backed (2026-12-26: the
+    # producer retired 13 times over saved caption drafts)
+    r'\bartifacts/[\w./-]+\.(?:md|txt)\b'
+    r'|https?://[^\s)\]>"\']+'                      # links
     r'|"[^"\n]{4,120}"'                             # quoted words
     r'|[$€£]\s?\d[\d,]*(?:\.\d+)?'                  # amounts
     r'|\b\d[\d,]*(?:\.\d+)?\s?%'                    # percentages
