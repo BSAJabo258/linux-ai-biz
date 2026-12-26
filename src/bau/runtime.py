@@ -152,6 +152,10 @@ def build_gateway(home: Path | None = None, trust=None) -> Gateway:
         return out[:8]
 
     def write_draft(name: str, content: str) -> dict[str, Any]:
+        # A title with spaces or other marks becomes a safe file name instead of a refusal
+        # (2026-12-26: "Lead Recovery Audit offer page" failed twice and the producer gave up
+        # and took a strike). Still letters, digits, . _ - only, so no path can escape.
+        name = re.sub(r"[^A-Za-z0-9._-]+", "-", name.strip()).strip("-.")[:120]
         if not SAFE_NAME.match(name):
             raise ValueError("draft name may contain letters, digits, . _ - only")
         drafts.mkdir(parents=True, exist_ok=True)
