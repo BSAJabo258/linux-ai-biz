@@ -748,7 +748,23 @@ def cmd_money(a):
     return EXIT_OK if s.get("station") or s["ready"] == s["of"] else EXIT_BLOCKED
 
 
+def cmd_desk(a):
+    """Each department's desk, read only (docs/DESK.md)."""
+    from .desk import desk
+    d = desk(bau_home(), a.department)
+    if a.json:
+        _out(d)
+        return EXIT_OK
+    for name, v in d.items():
+        print(f"== {name}: {v['about']}")
+        print(f"   next: {v['next']}")
+        print(f"   BAU does: {'; '.join(v['bau_does'])}")
+        print(f"   you do: {'; '.join(v['owner_does'])}")
+    return EXIT_OK
+
+
 def cmd_world(a):
+
     """The operations world: paint each AI assistant's portrait on this computer (docs/WORLD.md)."""
     from .world import PicturesNotRunning, draw_portraits
     try:
@@ -3535,6 +3551,14 @@ def register(sub: argparse._SubParsersAction) -> None:
     s = sub.add_parser("money", help="is the money machine running: every link from the "
                        "creator to Fanvue earnings, read live, with the fix (docs/MONEY.md)")
     s.set_defaults(fn=cmd_money)
+
+    s = sub.add_parser("desk", help="each department's desk: what it does, what you do, where "
+                       "its work stands, the next step; read only (docs/DESK.md)")
+    s.add_argument("department", nargs="?", default="all",
+                   choices=["all", "sales", "services", "affiliate", "clips", "products",
+                            "platforms", "floor"])
+    s.add_argument("--json", action="store_true", help="the whole answer as JSON")
+    s.set_defaults(fn=cmd_desk)
 
     s = sub.add_parser("world", help="the operations world (docs/WORLD.md)")
     w = s.add_subparsers(dest="world_cmd", required=True)

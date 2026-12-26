@@ -38,7 +38,7 @@ def test_the_business_tools_read_the_real_records_and_never_project(tmp_path, mo
 def test_the_new_agents_are_valid_read_and_draft_only(name):
     a = AF.load(name, None)
     assert AF.problems(a) == []
-    assert set(a.tools) <= {"data.money", "data.fanvue", "memory.search",
+    assert set(a.tools) <= {"data.money", "data.fanvue", "data.desk", "memory.search",
                             "memory.brain", "search.web", "artifact.write_draft"}
 
 

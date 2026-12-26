@@ -54,10 +54,10 @@ Four agents work for the company every day, each in its own room of the world:
 
 | Agent | Room | Daily work | Reads |
 |---|---|---|---|
-| finance | Finance Office | today's earnings report | the ledger and Fanvue records (`data.money`, `data.fanvue`) |
-| marketer | Market | this week's promotion plan | Fanvue activity, money, the web |
-| researcher | Research library | one new legitimate way to earn, with links | memory, the web |
-| producer | Creative Studio | three caption ideas for tomorrow | the Second Brain |
+| finance | Finance Office | today's earnings report | the ledger and Fanvue records (`data.money`, `data.fanvue`), Gumroad sales and commissions (`data.desk`) |
+| marketer | Market | this week's promotion plan | Fanvue activity, money, every channel's desk (`data.desk`), the web |
+| researcher | Research library | one new legitimate way to earn, with links | memory, the business's own desks (`data.desk`), the web |
+| producer | Creative Studio | three caption ideas for tomorrow | the Second Brain, the desk for the copy's department (`data.desk`) |
 
 How it runs, with nothing new to switch on:
 1. **Approve each agent once:** a card "New worker for your company" pops up (in Jarvis and

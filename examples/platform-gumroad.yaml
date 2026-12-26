@@ -27,7 +27,10 @@ api_policy: >-
   draft=true, and saves a draft with a warning when publishing is blocked (email not
   confirmed, no payout method), published later with PUT /v2/products/:id/enable. Files go
   up through /v2/files/presign, a PUT per 100 MB part (URL valid 900 s) and /v2/files/complete
-  (never retried). GET /v2/sales lists successful sales, 100 a page. 1500 requests a minute
+  (never retried). GET /v2/sales lists successful sales, 100 a page. GET /v2/products
+  (read 2026-12-26) lists every product of the account, also those made on Gumroad's site,
+  with sales_count and sales_usd_cents under the view_sales or account scope; the department
+  desk (src/bau/desk.py) reads it at most every 15 minutes. 1500 requests a minute
   per token; 429 with Retry-After.
 automation_policy: >-
   The owner adds each product and its price at a terminal (bau gumroad add); it is uploaded
