@@ -14,6 +14,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import bau.core.Business;
 import bau.core.Career;
 import bau.core.Coach;
 import bau.kit.Notify;
@@ -41,8 +42,8 @@ import java.util.function.Consumer;
  * applies, accepts or pays for anything: those steps are his, and the app says so.
  */
 public class MainActivity extends Activity {
-    static final String TRACKER = "tracker.json", NOTES = "notes.json", MODEL = "model.gguf";
-    private static final int PICK_MODEL = 1, PICK_TRACKER = 2;
+    static final String TRACKER = "tracker.json", NOTES = "notes.json", MODEL = "model.gguf", DESK = "desk.json";
+    private static final int PICK_MODEL = 1, PICK_TRACKER = 2, PICK_DESK = 3;
     private static final int CTX = 4096, THREADS = 4;
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -51,6 +52,7 @@ public class MainActivity extends Activity {
     private volatile boolean busy;
     private String modelState = "not loaded";
     private Career.Snapshot snap;
+    private Business.Desk desk;
     private Coach.Notes notes = new Coach.Notes();
     private LinearLayout body;
     private ScrollView scroll;
@@ -81,6 +83,12 @@ public class MainActivity extends Activity {
         } catch (IllegalArgumentException e) { return null; }
     }
 
+    static Business.Desk loadDesk(Context c) {
+        String s = read(new File(c.getFilesDir(), DESK));
+        if (s.isEmpty()) return null;
+        try { return Business.Desk.parse(s); } catch (IllegalArgumentException e) { return null; }
+    }
+
     private void saveNotes() { write(new File(getFilesDir(), NOTES), notes.write()); }
 
     // ---- screens
@@ -91,12 +99,14 @@ public class MainActivity extends Activity {
         if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 9);
         notes = Coach.Notes.read(read(new File(getFilesDir(), NOTES)));
         snap = loadTracker(this, notes);
+        desk = loadDesk(this);
         Boot.reschedule(this, snap);
 
         LinearLayout root = Ui.column(this);
         root.setBackgroundColor(Ui.BG);
         LinearLayout tabs = Ui.row(this);
         tabs.addView(Ui.button(this, "Today", v -> today()));
+        tabs.addView(Ui.button(this, "Business", v -> business()));
         tabs.addView(Ui.button(this, "Apply", v -> applyList()));
         tabs.addView(Ui.button(this, "Learn", v -> learn()));
         tabs.addView(Ui.button(this, "Chat", v -> chatScreen()));
@@ -211,11 +221,105 @@ public class MainActivity extends Activity {
             keep.run();
             ask(Coach.draft(o, reqs, ev), 900, out, text -> { notes.drafts.put(o.id(), text); saveNotes(); });
         }));
-        body.addView(Ui.button(this, "Copy answer", v -> {
-            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(ClipData.newPlainText("answer", out.getText()));
-        }));
+        body.addView(Ui.button(this, "Copy answer", v -> copy(out)));
         dim("The coach does not submit, accept or pay for anything. Read the answer, fix it, and send it yourself.");
+    }
+
+    private void copy(TextView t) {
+        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(ClipData.newPlainText("text", t.getText()));
+    }
+
+    // ---- business (docs/DESK.md): the desk from the laptop, the words from the model here
+
+    private void business() {
+        clear("Business");
+        if (desk == null) { line("No business file yet. On the laptop run: bau tablet desk. Then Setup → Pick the business file."); return; }
+        dim("From the laptop, " + desk.exportedAt + ". Copy each text and send or post it yourself.");
+        body.addView(Ui.bold(this, Business.briefing(desk), 16, Ui.WARN));
+        TextView out = answerBox();
+        body.addView(Ui.button(this, "Plan my business day", v -> ask(Business.planDay(desk), 400, out, null)));
+        section("Leads: write the first message");
+        for (Map<String, Object> l : desk.leads()) {
+            card(str(l, "name"), str(l, "trade") + " · score " + str(l, "score") + " · " + desk.offerName(str(l, "offer")), v -> lead(l));
+        }
+        section("Affiliate offers: write a video");
+        for (Map<String, Object> o : desk.offers()) card(str(o, "merchant"), str(o, "product"), v -> offer(o));
+        section("Clip campaigns: write captions");
+        for (Map<String, Object> c : desk.campaigns()) card(str(c, "name"), str(c, "network") + " · $" + str(c, "rate_per_1k") + " per 1,000 views", v -> campaign(c));
+        section("Products: write posts");
+        for (Map<String, Object> p : desk.products()) card(str(p, "name"), str(p, "formatted_price") + " · " + str(p, "short_url"), v -> product(p));
+    }
+
+    private static String str(Map<String, Object> m, String k) { return bau.core.Json.str(m, k); }
+
+    private void section(String s) { body.addView(Ui.bold(this, s, 16, Ui.ACCENT)); }
+
+    private void card(String title, String sub, View.OnClickListener go) {
+        LinearLayout c = Ui.card(this, go);
+        c.addView(Ui.bold(this, title, 16, Ui.INK));
+        c.addView(Ui.text(this, sub, 14, Ui.DIM));
+        body.addView(c);
+    }
+
+    /** One written text: the box, a warning line for risky words, and Copy. */
+    private TextView draftBox() {
+        TextView out = answerBox();
+        body.addView(Ui.button(this, "Copy", v -> copy(out)));
+        return out;
+    }
+
+    private Consumer<String> warnInto(TextView out, java.util.function.UnaryOperator<String> finish) {
+        return text -> runOnUiThread(() -> {
+            String done = finish.apply(text);
+            out.setText(done);
+            List<String> w = Business.warnings(done);
+            if (!w.isEmpty()) dim("Check before sending, it says: " + String.join(", ", w));
+        });
+    }
+
+    private void lead(Map<String, Object> l) {
+        clear(str(l, "name"));
+        TextView u = dim(str(l, "url"));
+        u.setTextIsSelectable(true);
+        for (Object g : bau.core.Json.list(l, "gaps")) line("• " + g);
+        TextView out = draftBox();
+        body.addView(Ui.button(this, "Write my first message", v -> ask(Business.pitch(desk, l), 350, out, warnInto(out, t -> t))));
+        dim("You send it yourself, from your own email or the business's contact page.");
+    }
+
+    private void offer(Map<String, Object> o) {
+        clear(str(o, "merchant"));
+        dim(str(o, "product") + " · " + str(o, "commission"));
+        TextView out = draftBox();
+        body.addView(Ui.button(this, "Write a video", v -> ask(Business.script(o), 600, out, warnInto(out, t -> Business.withDisclosure(t, o)))));
+        dim("The caption's first line is your disclosure, and the link is added at the end. You post it yourself.");
+    }
+
+    private void campaign(Map<String, Object> c) {
+        clear(str(c, "name"));
+        dim(str(c, "caption"));
+        LinearLayout list = Ui.column(this);
+        TextView out = answerBox();
+        body.addView(Ui.button(this, "Write hook lines", v -> ask(Business.hooks(c), 300, out, text -> runOnUiThread(() -> {
+            list.removeAllViews();
+            for (String h : Business.lines(text)) {
+                String cap = Business.caption(h, c);
+                TextView t = Ui.text(this, cap, 15, Ui.INK);
+                t.setTextIsSelectable(true);
+                list.addView(t);
+                list.addView(Ui.button(this, "Copy this caption", x -> copy(t)));
+            }
+        }))));
+        body.addView(list);
+        dim("Each caption keeps the campaign's own caption, its hashtags and #ad.");
+    }
+
+    private void product(Map<String, Object> p) {
+        clear(str(p, "name"));
+        dim(str(p, "formatted_price") + " · " + str(p, "short_url"));
+        TextView out = draftBox();
+        body.addView(Ui.button(this, "Write posts", v -> ask(Business.post(p), 450, out, warnInto(out, t -> Business.withLink(t, p)))));
     }
 
     private void learn() {
@@ -302,6 +406,9 @@ public class MainActivity extends Activity {
         line("Tracker: " + (snap == null ? "none yet" : snap.opportunities.size() + " opportunities, " + snap.topics.size() + " topics"));
         dim("The tracker file comes from the laptop (bau learn export, docs/COACH-APP.md), over the USB cable. It never goes online.");
         body.addView(Ui.button(this, "Pick the tracker file", v -> pick(PICK_TRACKER)));
+        line("Business file: " + (desk == null ? "none yet" : "from " + desk.exportedAt));
+        dim("Comes from the laptop over the USB cable: bau tablet desk puts it in Download as bau-desk.json.");
+        body.addView(Ui.button(this, "Pick the business file", v -> pick(PICK_DESK)));
         body.addView(Ui.button(this, "Stop the coach mid-answer", v -> stop = true));
         dim("Reminders: " + Notify.count(this, "coach") + " set (deadlines and a morning briefing).");
     }
@@ -317,11 +424,11 @@ public class MainActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (res != RESULT_OK || data == null || data.getData() == null) return;
         Uri u = data.getData();
-        clear(req == PICK_MODEL ? "Copying the model" : "Reading the tracker");
+        clear(req == PICK_MODEL ? "Copying the model" : req == PICK_DESK ? "Reading the business file" : "Reading the tracker");
         TextView t = line("Working…");
         worker.execute(() -> {
             String msg;
-            File dest = new File(getFilesDir(), req == PICK_MODEL ? MODEL : TRACKER);
+            File dest = new File(getFilesDir(), req == PICK_MODEL ? MODEL : req == PICK_DESK ? DESK : TRACKER);
             File tmp = new File(dest.getPath() + ".part");
             try (InputStream in = getContentResolver().openInputStream(u); OutputStream o = new FileOutputStream(tmp)) {
                 byte[] buf = new byte[1 << 20];
@@ -339,6 +446,8 @@ public class MainActivity extends Activity {
                     long old = model;
                     model = 0;
                     if (old != 0) Llm.free(old);
+                } else if (req == PICK_DESK) {
+                    Business.Desk.parse(new String(Files.readAllBytes(tmp.toPath()), StandardCharsets.UTF_8));
                 } else {
                     Career.Snapshot.parse(new String(Files.readAllBytes(tmp.toPath()), StandardCharsets.UTF_8));
                 }
@@ -351,6 +460,7 @@ public class MainActivity extends Activity {
             String done = msg;
             runOnUiThread(() -> {
                 if (req == PICK_TRACKER) { snap = loadTracker(this, notes); Boot.reschedule(this, snap); }
+                if (req == PICK_DESK) desk = loadDesk(this);
                 setup();
                 dim(done);
                 if (req == PICK_MODEL) loadModel();

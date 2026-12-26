@@ -1688,6 +1688,8 @@ def cmd_tablet(a):
             out = t.screenshot(**kw)
         elif c == "link":
             out = t.link_watch(**kw)
+        elif c == "desk":
+            out = t.push_desk(**kw)
         elif c == "install":
             card = t.apk_card(a.apk, **kw)
             print(card["summary"])
@@ -3985,6 +3987,8 @@ def register(sub: argparse._SubParsersAction) -> None:
     w.add_parser("shot", help="save a picture of the tablet's screen on this computer")
     w.add_parser("link", help="let BAU Watch reach Jarvis through the USB cable (Jarvis "
                  "also does it by itself while he runs)")
+    w.add_parser("desk", help="copy every department's desk to the tablet, for Career "
+                 "Coach's Business tab and its own AI (docs/DESK.md)")
     for name, text in (("open", "open an installed app"), ("stop", "force-close an app"),
                        ("errors", "the error lines an app logged"),
                        ("backup", "copy an app's data to this computer (test builds only)")):

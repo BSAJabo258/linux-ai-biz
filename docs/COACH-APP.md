@@ -25,6 +25,14 @@ asks once whether the app may show notifications: tap Allow.
 coach says so. It writes only from what you typed; it is told never to add experience you did
 not give it. Read every answer before you use it. A small model can be wrong.
 
+## The Business tab
+
+The coach also runs the business with the same AI on the tablet: the day's plan, the first
+message to each lead, video scripts for affiliate offers (your disclosure first), captions
+for clip campaigns and posts for your products. It reads the desk the laptop copies over the
+cable (`bau tablet desk`, and Jarvis does it by himself hourly while the tablet is plugged
+in). Setup, Pick the business file, `bau-desk.json` in Download. See `docs/DESK.md`.
+
 ## Set it up
 
 1. **The app:** the release `bau-coach` on GitHub, or ask Jarvis to install it over the cable

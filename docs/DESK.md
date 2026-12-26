@@ -36,3 +36,24 @@ not cover reading the channel's numbers.
 The four workers' folders changed (each got `data.desk`), so each asks to be approved again:
 press Accept on the four "New worker for your company" cards in Jarvis. Until you do, that
 worker waits.
+
+## On the tablet and the iPhone
+
+The desk also runs the business from your devices, and their own AI writes the texts. Neither
+device sends or posts anything: you copy each text and send it yourself.
+
+- **Tablet (Career Coach, its own AI on the tablet, offline):** plug the tablet in. While
+  Jarvis runs he copies a fresh desk to the tablet by himself, at most once an hour (or run
+  `bau tablet desk` now). In Career Coach press Setup, then Pick the business file, and choose
+  `bau-desk.json` in Download. Then open the Business tab.
+- **iPhone (Jarvis app, the Business tab):** it reads the desk from the laptop's Jarvis
+  (`/api/desk`, the same address and key as the Workstation tab). It writes with the model
+  keys you put in Settings.
+
+On both: the day's plan, the first message to each lead (from the gaps the hunt found on
+their own site, your package and its price), a video script for each affiliate offer with
+your disclosure as the caption's required first line and the link added at the end, five
+hook lines for a clip campaign each turned into a caption with the campaign's own caption,
+its hashtags and #ad, and three posts for each Gumroad product with its link. A warning
+shows when a text says something risky (guaranteed, risk-free, get rich, words about young
+people), so you read it before sending.

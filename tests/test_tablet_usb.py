@@ -237,3 +237,48 @@ def test_status_names_bau_watch_by_its_real_app_id(tmp_path):
     tunnel = (Path(__file__).resolve().parents[1] / "android" / "tunnel" / "src" / "main" /
               "java" / "bau" / "watch" / "Tunnel.java").read_text()
     assert f"USB_PORT = {T.WATCH_PORT};" in tunnel   # the app and Jarvis agree on the port
+
+
+class DeskAdb(FakeAdb):
+    """A tablet with Career Coach installed; pushes recorded, or refused."""
+
+    def __init__(self, refuse: bool = False, coach: bool = True):
+        super().__init__()
+        self.pushed: list[tuple[str, str]] = []
+        self.refuse, self.coach = refuse, coach
+
+    def run(self, args, timeout):
+        if args[2:3] == ["push"]:
+            if self.refuse:
+                return 1, "adb: error: failed to copy"
+            self.pushed.append((args[3], args[4]))
+            return 0, "1 file pushed"
+        if args[3:] == ["pm", "path", "bau.coach"]:
+            return (0, "package:/data/app/coach.apk") if self.coach else (1, "")
+        return super().run(args, timeout)
+
+
+def test_the_desk_goes_to_the_tablets_download_folder_for_the_coach(tmp_path):
+    import json
+    import stat
+    t, adb = tab(tmp_path, DeskAdb())
+    out = t.push_desk()
+    assert out["copied"] == "/sdcard/Download/bau-desk.json" and out["departments"] == 7
+    local = tmp_path / "tablet" / "desk.json"
+    assert adb.pushed == [(str(local), "/sdcard/Download/bau-desk.json")]
+    assert stat.S_IMODE(local.stat().st_mode) == 0o600
+    d = json.loads(local.read_text())
+    assert d["kind"] == "bau-desk" and "sales" in d["desk"]    # what Business.Desk reads
+    assert "could not copy" in tab(tmp_path, DeskAdb(refuse=True))[0].push_desk()["error"]
+
+
+def test_jarvis_refreshes_the_coachs_desk_at_most_hourly_and_only_with_the_coach(tmp_path):
+    import time
+
+    from bau import tablet as T
+    t, adb = tab(tmp_path, DeskAdb())
+    assert t.auto_desk() == ["TAB1"] and len(adb.pushed) == 1
+    assert t.auto_desk() == [] and len(adb.pushed) == 1             # within the hour
+    assert t.auto_desk(now=time.time() + T.DESK_EVERY + 1) == ["TAB1"]
+    t2, adb2 = tab(tmp_path / "other", DeskAdb(coach=False))
+    assert t2.auto_desk() == [] and adb2.pushed == []

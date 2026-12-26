@@ -56,6 +56,15 @@ company (Google, Groq, Z.ai or Anthropic). They are never in the code or on GitH
 **Without internet** the Talk tab cannot answer: an iPhone 13 has no built-in AI model that
 apps can use. Your notes are still there.
 
+## The Business tab
+
+Your business, worked from the phone: it reads the department desk from the laptop's Jarvis
+(`/api/desk`, the same address and key as the Workstation tab) and the phone's own brains
+(the keys in Settings) write the day's plan, the first message to each lead, video scripts
+for affiliate offers with your disclosure first, captions for clip campaigns and posts for
+your products. Copy each one and send it yourself; nothing is sent from the phone. See
+`docs/DESK.md`.
+
 ## Put it on your iPhone (once, on the laptop)
 
 You do not need Xcode on the laptop. GitHub's Apple build machine builds the app (unsigned)

@@ -96,3 +96,29 @@ def test_jarvis_and_the_workers_both_have_the_desk(tmp_path, monkeypatch):
     a = make(tmp_path)
     assert "desk" in {t.name for t in a._tools()}
     assert list(a.t_desk("floor")) == ["floor"]
+
+
+def test_the_phone_reads_the_desk_from_jarvis_with_the_key_only(tmp_path):
+    import threading
+    import urllib.error
+    import urllib.request
+
+    from bau.assistant import Assistant, Voice
+    from bau.ui.jarvis_server import serve
+    srv, _ = serve(Assistant(tmp_path), Voice(tmp_path), 0, key="k123")
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}/api/desk"
+
+    def get(key):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, None,
+                                                               {"X-Jarvis-Key": key})) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, {}
+    try:
+        assert get("nope")[0] == 403
+        code, d = get("k123")
+        assert code == 200 and list(d) == list(DK.DEPARTMENTS)   # what the iPhone decodes
+    finally:
+        srv.shutdown()

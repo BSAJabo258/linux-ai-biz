@@ -207,3 +207,11 @@ the computer's address. Everything else is the same as step 2 above.
 How it works: the laptop maps port 8722 on the tablet to its own SSH port 22 (`adb reverse`).
 Any app on the tablet could reach that port, just as any device on your Wi-Fi can reach port
 22, but only the tablet's own key gets in, and that key can only open Jarvis.
+
+### The business file for Career Coach
+
+`bau tablet desk` copies the department desk to the tablet's Download folder as
+`bau-desk.json` (a copy stays in `/var/lib/bau/tablet/desk.json`, owner only). While Jarvis
+runs he does it by himself at most once an hour when Career Coach is on the plugged-in
+tablet, and the audit chain says `tablet.desk_copied`. In Career Coach: Setup, Pick the
+business file. See `docs/DESK.md`.

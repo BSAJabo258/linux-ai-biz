@@ -30,6 +30,7 @@ command, tapping or typing on the screen, or sending a screenshot to a model.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import shutil
 import subprocess
@@ -43,7 +44,9 @@ Runner = Callable[[list[str], int], tuple[int, str]]
 
 # The owner's apps whose versions status reports (package -> name the owner uses).
 WATCH = "bau.watch"               # BAU Watch's applicationId (android/app/build.gradle.kts)
-APPS = {"com.bau.bc16": "BC-16 (DJ Beat Creator)", WATCH: "BAU Watch"}
+COACH = "bau.coach"               # Career Coach's (android/coach/build.gradle.kts)
+APPS = {"com.bau.bc16": "BC-16 (DJ Beat Creator)", WATCH: "BAU Watch", COACH: "Career Coach"}
+DESK_EVERY = 3600                  # seconds between fresh desk files for the coach
 WATCH_PORT = 8722                  # Tunnel.USB_PORT in android/tunnel
 SSH_PORT = 22
 LINK_EVERY = 20
@@ -209,6 +212,30 @@ class Tablet:
         path.write_bytes(data)
         return {"saved": str(path), "megabytes": round(len(data) / 1e6, 1)}
 
+    # ------------------------------------------------------------ the business file
+    DESK_ON_TABLET = "/sdcard/Download/bau-desk.json"
+
+    def push_desk(self, serial: str = "") -> dict[str, Any]:
+        """The department desk (src/bau/desk.py) as a file in the tablet's Download folder,
+        where Career Coach's Business tab picks it up: its own model then works from it with
+        no network. Only what the desk holds: public business pages, offers, campaigns,
+        products; never a customer's email."""
+        s = self.pick(serial)
+        from .desk import desk
+        d = {"kind": "bau-desk", "exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ",
+                                                              time.gmtime()),
+             "desk": desk(self.home)}
+        path = self.home / "tablet" / "desk.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch(mode=0o600)
+        path.write_text(json.dumps(d, default=str))
+        code, out = self.run(["-s", s, "push", str(path), self.DESK_ON_TABLET], 60)
+        if code != 0:
+            return {"error": "adb could not copy the file: " + out.strip()[-200:]}
+        return {"copied": self.DESK_ON_TABLET, "departments": len(d["desk"]),
+                "next": "In Career Coach: Setup, then Pick the business file, then Download, "
+                        "then bau-desk.json."}
+
     # ------------------------------------------------------------ link
     def linked(self, serial: str) -> bool:
         code, out = self.run(["-s", serial, "reverse", "--list"], 15)
@@ -233,6 +260,20 @@ class Tablet:
             s = d["serial"]
             if d["state"] == "device" and not self.linked(s) and \
                     "linked" in self.link_watch(s):
+                done.append(s)
+        return done
+
+    def auto_desk(self, now: float | None = None) -> list[str]:
+        """Each allowed tablet with Career Coach gets a fresh desk file, at most once an hour;
+        the ones it copied to."""
+        path = self.home / "tablet" / "desk.json"
+        if path.exists() and (now or time.time()) - path.stat().st_mtime < DESK_EVERY:
+            return []
+        done = []
+        for d in self.devices():
+            s = d["serial"]
+            if d["state"] == "device" and self._sh(s, ["pm", "path", COACH]) and \
+                    "copied" in self.push_desk(s):
                 done.append(s)
         return done
 
@@ -278,8 +319,9 @@ def _check_package(package: str) -> None:
 
 def watch(home: Path, tablet: Tablet | None = None, every: float = LINK_EVERY,
           sleep: Callable[[float], None] = time.sleep, rounds: int | None = None) -> None:
-    """While Jarvis runs: link BAU Watch through the cable whenever a tablet is plugged in.
-    Quiet when adb is missing or nothing is plugged in; one audit row per new link."""
+    """While Jarvis runs: link BAU Watch through the cable whenever a tablet is plugged in,
+    and give Career Coach a fresh desk file at most once an hour. Quiet when adb is missing
+    or nothing is plugged in; one audit row per new link or copy."""
     from .audit import AuditLog
     t = tablet or Tablet(home)
     n = 0
@@ -289,6 +331,9 @@ def watch(home: Path, tablet: Tablet | None = None, every: float = LINK_EVERY,
             for serial in t.auto_link():
                 AuditLog(home / "audit" / "chain.jsonl").append(
                     "tablet.watch_linked", "process:jarvis", {"serial": serial})
+            for serial in t.auto_desk():
+                AuditLog(home / "audit" / "chain.jsonl").append(
+                    "tablet.desk_copied", "process:jarvis", {"serial": serial})
         except Exception:  # a cable pulled mid-call must never stop Jarvis
             pass
         sleep(every)
