@@ -32,3 +32,17 @@ def test_an_invented_price_still_fails_beside_a_saved_draft():
     got = check_result(run("Saved as artifacts/drafts/Fanvue_Captions_Draft.md at $149.00.",
                            [SAVED]), "Draft one offer page.")
     assert not got["verified"] and got["unbacked_facts"] == ["$149.00"]
+
+
+def test_a_draft_title_with_spaces_is_saved_under_a_safe_name(tmp_path, monkeypatch):
+    from bau.gateway import CallRequest
+    from bau.runtime import build_gateway
+    monkeypatch.setenv("BAU_HOME", str(tmp_path))
+    gw = build_gateway(tmp_path)
+    out = gw.invoke(CallRequest("agent:producer", "artifact.write_draft",
+                                {"name": "Lead Recovery Audit: offer page", "content": "x"}))
+    assert out["saved"] == "artifacts/drafts/Lead-Recovery-Audit-offer-page.md"
+    out = gw.invoke(CallRequest("agent:producer", "artifact.write_draft",
+                                {"name": "../../etc/passwd", "content": "x"}))
+    assert out["saved"] == "artifacts/drafts/etc-passwd.md"
+    assert (tmp_path / "artifacts" / "drafts" / "etc-passwd.md").exists()
