@@ -10,9 +10,9 @@ import SwiftUI
 
     var body: some Scene {
         WindowGroup {
-            // the team is the app, full screen; Talk, Workstation, My laptop and Settings open from
-            // its menu (TeamView.swift)
-            TeamView()
+            // the mansion is the app, full screen; the team, Talk, Workstation, My laptop and
+            // Settings open over it (MansionView.swift)
+            MansionView()
                 .environmentObject(store)
                 .tint(.cyan)
         }

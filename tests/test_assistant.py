@@ -501,3 +501,12 @@ def test_plan_mission_offers_only_real_mission_types(tmp_path):
     assert schema["properties"]["mission_type"]["enum"] == sorted(mission_types(tmp_path))
     assert "research" in schema["properties"]["mission_type"]["enum"]
     assert "unknown mission type" in a.t_plan_mission("market_scan", "look around")["error"]
+
+
+def test_mansion_needs_the_key_and_carries_the_waiting_cards(server):
+    url, a, client = server
+    assert call(url, "/api/mansion", headers={"X-Jarvis-Key": "nope"})[0] == 403
+    code, m = call(url, "/api/mansion")
+    assert code == 200 and m["agents"][0]["name"] == "jarvis"
+    assert m["pending"] == [p.public() for p in a.pending.values()]
+    assert m["income"]["all_usd"] == 0.0

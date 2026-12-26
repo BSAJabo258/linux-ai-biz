@@ -272,6 +272,9 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
             elif path == "/api/world":               # the operations world (docs/WORLD.md)
                 from ..world import world
                 self._json(200, world(assistant.home))
+            elif path == "/api/mansion":             # the iPhone's mansion (docs/MANSION.md)
+                from ..world import mansion
+                self._json(200, mansion(assistant.home, waiting()))
             elif path == "/api/autopilot":           # the mind panel (docs/AUTOPILOT.md)
                 from .. import autopilot
                 self._json(200, autopilot.view(assistant.home))
