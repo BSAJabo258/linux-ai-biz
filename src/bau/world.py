@@ -546,3 +546,48 @@ def _draw_one(home: Path, look: str, again: bool, drawer: Any, comfy: Any, out_d
         prov.replace(out_dir / f"{look}.png.provenance.json")
     audit(home / "audit" / "chain.jsonl").append("world.portrait", "bau", {"look": look})
     return "drawn"
+
+
+def income(home: Path, now: dt.datetime | None = None) -> dict[str, Any]:
+    """Money kept (after refunds and fees), from the ledger's own sale rows only: today, the
+    last 7 days, all time, and all time by channel (`factory`). Nothing projected or invoiced."""
+    from .economics import Ledger, _ts, received_usd
+    now = now or dt.datetime.now(dt.UTC)
+    day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    week = now - dt.timedelta(days=7)
+    out: dict[str, Any] = {"today_usd": 0.0, "week_usd": 0.0, "all_usd": 0.0, "by_channel": {}}
+    for r in Ledger(home).revenue:
+        kept = received_usd(r)
+        out["all_usd"] += kept
+        ch = r.get("factory") or "other"
+        out["by_channel"][ch] = out["by_channel"].get(ch, 0.0) + kept
+        when = _ts(r)
+        if when >= week:
+            out["week_usd"] += kept
+        if when >= day:
+            out["today_usd"] += kept
+    for k in ("today_usd", "week_usd", "all_usd"):
+        out[k] = round(out[k], 2)
+    out["by_channel"] = {k: round(v, 2) for k, v in sorted(out["by_channel"].items())}
+    return out
+
+
+def mansion(home: Path | None = None, pending: list[dict[str, Any]] | None = None,
+            now: dt.datetime | None = None) -> dict[str, Any]:
+    """The iPhone's mansion floor (the owner's ask 2026-12-26: watch the assistants work and
+    earn, run Jarvis and accept or review work from one full screen): the world's rooms and
+    each assistant's room, state and task from her real job, the cards waiting for the owner
+    and the money kept, all read only. Small enough for a phone that asks every few seconds."""
+    home = home or bau_home()
+    w = world(home, now)
+    agents = [{"name": a["name"], "look": a["look"], "room": a["room"], "state": a["state"],
+               "pose": a["pose"], "health": (a.get("work") or {}).get("health"),
+               "task": (a.get("work") or {}).get("now")
+               or (a["job"]["objective"][:160] if a["job"] else None),
+               "quiet_minutes": a.get("quiet_minutes")} for a in w["agents"]]
+    m = (w["system"] or {}).get("money") or {}
+    return {"at": w["at"], "rooms": w["rooms"], "agents": agents, "hold": w["hold"],
+            "problems": w["system"]["problems"], "pending": list(pending or []),
+            "income": income(home, now),
+            "money": {"ready": m.get("ready"), "of": m.get("of"), "next": m.get("next")},
+            "autopilot": w["system"]["autopilot"]}

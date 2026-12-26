@@ -56,9 +56,15 @@ company (Google, Groq, Z.ai or Anthropic). They are never in the code or on GitH
 **Without internet** the Talk tab cannot answer: an iPhone 13 has no built-in AI model that
 apps can use. Your notes are still there.
 
-## BAU Team: the app opens on your assistants
+## The mansion: the app opens on your house
 
-The app opens full screen on Jarvis and the four workers, drawn as their own characters from the
+The app opens full screen on the mansion: your assistants at work in their rooms, the money kept
+today, this week and in all, the cards waiting for you with Accept and Not now, and Talk to
+Jarvis. See `docs/MANSION.md`.
+
+## BAU Team: put an assistant to work
+
+The team opens from the mansion's menu, or from an assistant's record: Jarvis and the four workers, drawn as their own characters from the
 world. Tap one and she does her own work with the phone's brains (the keys in Settings): the
 day's plan, the first message to each lead, video scripts for affiliate offers with your
 disclosure first, captions for clip campaigns, posts for your products and the money report. She
