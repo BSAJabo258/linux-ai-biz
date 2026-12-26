@@ -14,13 +14,13 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import bau.core.Business;
 import bau.core.Career;
 import bau.core.Coach;
 import bau.kit.Notify;
 import bau.kit.Ui;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -29,7 +29,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /**
@@ -41,16 +40,12 @@ import java.util.function.Consumer;
  * applies, accepts or pays for anything: those steps are his, and the app says so.
  */
 public class MainActivity extends Activity {
-    static final String TRACKER = "tracker.json", NOTES = "notes.json", MODEL = "model.gguf";
-    private static final int PICK_MODEL = 1, PICK_TRACKER = 2;
-    private static final int CTX = 4096, THREADS = 4;
+    static final String TRACKER = Brain.TRACKER, NOTES = "notes.json", MODEL = Brain.MODEL, DESK = Brain.DESK;
+    private static final int PICK_MODEL = 1, PICK_TRACKER = 2, PICK_DESK = 3;
 
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private volatile long model;            // 0 = not loaded
-    private volatile boolean stop;
-    private volatile boolean busy;
-    private String modelState = "not loaded";
+    private static final ExecutorService worker = Brain.worker;   // the model's one thread
     private Career.Snapshot snap;
+    private Business.Desk desk;
     private Coach.Notes notes = new Coach.Notes();
     private LinearLayout body;
     private ScrollView scroll;
@@ -81,6 +76,12 @@ public class MainActivity extends Activity {
         } catch (IllegalArgumentException e) { return null; }
     }
 
+    static Business.Desk loadDesk(Context c) {
+        String s = read(new File(c.getFilesDir(), DESK));
+        if (s.isEmpty()) return null;
+        try { return Business.Desk.parse(s); } catch (IllegalArgumentException e) { return null; }
+    }
+
     private void saveNotes() { write(new File(getFilesDir(), NOTES), notes.write()); }
 
     // ---- screens
@@ -91,12 +92,14 @@ public class MainActivity extends Activity {
         if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 9);
         notes = Coach.Notes.read(read(new File(getFilesDir(), NOTES)));
         snap = loadTracker(this, notes);
+        desk = loadDesk(this);
         Boot.reschedule(this, snap);
 
         LinearLayout root = Ui.column(this);
         root.setBackgroundColor(Ui.BG);
         LinearLayout tabs = Ui.row(this);
         tabs.addView(Ui.button(this, "Today", v -> today()));
+        tabs.addView(Ui.button(this, "Business", v -> business()));
         tabs.addView(Ui.button(this, "Apply", v -> applyList()));
         tabs.addView(Ui.button(this, "Learn", v -> learn()));
         tabs.addView(Ui.button(this, "Chat", v -> chatScreen()));
@@ -115,11 +118,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        stop = true;
-        long m = model;
-        model = 0;
-        worker.execute(() -> { if (m != 0) Llm.free(m); });
-        worker.shutdown();
+        Brain.stop = true;          // the model stays loaded for the app's other screen
         super.onDestroy();
     }
 
@@ -211,11 +210,105 @@ public class MainActivity extends Activity {
             keep.run();
             ask(Coach.draft(o, reqs, ev), 900, out, text -> { notes.drafts.put(o.id(), text); saveNotes(); });
         }));
-        body.addView(Ui.button(this, "Copy answer", v -> {
-            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-            cm.setPrimaryClip(ClipData.newPlainText("answer", out.getText()));
-        }));
+        body.addView(Ui.button(this, "Copy answer", v -> copy(out)));
         dim("The coach does not submit, accept or pay for anything. Read the answer, fix it, and send it yourself.");
+    }
+
+    private void copy(TextView t) {
+        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(ClipData.newPlainText("text", t.getText()));
+    }
+
+    // ---- business (docs/DESK.md): the desk from the laptop, the words from the model here
+
+    private void business() {
+        clear("Business");
+        if (desk == null) { line("No business file yet. On the laptop run: bau tablet desk. Then Setup → Pick the business file."); return; }
+        dim("From the laptop, " + desk.exportedAt + ". Copy each text and send or post it yourself.");
+        body.addView(Ui.bold(this, Business.briefing(desk), 16, Ui.WARN));
+        TextView out = answerBox();
+        body.addView(Ui.button(this, "Plan my business day", v -> ask(Business.planDay(desk), 400, out, null)));
+        section("Leads: write the first message");
+        for (Map<String, Object> l : desk.leads()) {
+            card(str(l, "name"), str(l, "trade") + " · score " + str(l, "score") + " · " + desk.offerName(str(l, "offer")), v -> lead(l));
+        }
+        section("Affiliate offers: write a video");
+        for (Map<String, Object> o : desk.offers()) card(str(o, "merchant"), str(o, "product"), v -> offer(o));
+        section("Clip campaigns: write captions");
+        for (Map<String, Object> c : desk.campaigns()) card(str(c, "name"), str(c, "network") + " · $" + str(c, "rate_per_1k") + " per 1,000 views", v -> campaign(c));
+        section("Products: write posts");
+        for (Map<String, Object> p : desk.products()) card(str(p, "name"), str(p, "formatted_price") + " · " + str(p, "short_url"), v -> product(p));
+    }
+
+    private static String str(Map<String, Object> m, String k) { return bau.core.Json.str(m, k); }
+
+    private void section(String s) { body.addView(Ui.bold(this, s, 16, Ui.ACCENT)); }
+
+    private void card(String title, String sub, View.OnClickListener go) {
+        LinearLayout c = Ui.card(this, go);
+        c.addView(Ui.bold(this, title, 16, Ui.INK));
+        c.addView(Ui.text(this, sub, 14, Ui.DIM));
+        body.addView(c);
+    }
+
+    /** One written text: the box, a warning line for risky words, and Copy. */
+    private TextView draftBox() {
+        TextView out = answerBox();
+        body.addView(Ui.button(this, "Copy", v -> copy(out)));
+        return out;
+    }
+
+    private Consumer<String> warnInto(TextView out, java.util.function.UnaryOperator<String> finish) {
+        return text -> runOnUiThread(() -> {
+            String done = finish.apply(text);
+            out.setText(done);
+            List<String> w = Business.warnings(done);
+            if (!w.isEmpty()) dim("Check before sending, it says: " + String.join(", ", w));
+        });
+    }
+
+    private void lead(Map<String, Object> l) {
+        clear(str(l, "name"));
+        TextView u = dim(str(l, "url"));
+        u.setTextIsSelectable(true);
+        for (Object g : bau.core.Json.list(l, "gaps")) line("• " + g);
+        TextView out = draftBox();
+        body.addView(Ui.button(this, "Write my first message", v -> ask(Business.pitch(desk, l), 350, out, warnInto(out, t -> t))));
+        dim("You send it yourself, from your own email or the business's contact page.");
+    }
+
+    private void offer(Map<String, Object> o) {
+        clear(str(o, "merchant"));
+        dim(str(o, "product") + " · " + str(o, "commission"));
+        TextView out = draftBox();
+        body.addView(Ui.button(this, "Write a video", v -> ask(Business.script(o), 600, out, warnInto(out, t -> Business.withDisclosure(t, o)))));
+        dim("The caption's first line is your disclosure, and the link is added at the end. You post it yourself.");
+    }
+
+    private void campaign(Map<String, Object> c) {
+        clear(str(c, "name"));
+        dim(str(c, "caption"));
+        LinearLayout list = Ui.column(this);
+        TextView out = answerBox();
+        body.addView(Ui.button(this, "Write hook lines", v -> ask(Business.hooks(c), 300, out, text -> runOnUiThread(() -> {
+            list.removeAllViews();
+            for (String h : Business.lines(text)) {
+                String cap = Business.caption(h, c);
+                TextView t = Ui.text(this, cap, 15, Ui.INK);
+                t.setTextIsSelectable(true);
+                list.addView(t);
+                list.addView(Ui.button(this, "Copy this caption", x -> copy(t)));
+            }
+        }))));
+        body.addView(list);
+        dim("Each caption keeps the campaign's own caption, its hashtags and #ad.");
+    }
+
+    private void product(Map<String, Object> p) {
+        clear(str(p, "name"));
+        dim(str(p, "formatted_price") + " · " + str(p, "short_url"));
+        TextView out = draftBox();
+        body.addView(Ui.button(this, "Write posts", v -> ask(Business.post(p), 450, out, warnInto(out, t -> Business.withLink(t, p)))));
     }
 
     private void learn() {
@@ -280,7 +373,7 @@ public class MainActivity extends Activity {
         body.addView(in);
         body.addView(Ui.button(this, "Send", v -> {
             String q = in.getText().toString().trim();
-            if (q.isEmpty() || busy) return;
+            if (q.isEmpty() || Brain.busy) return;
             List<String[]> msgs = new ArrayList<>();
             msgs.add(Coach.msg("system", Coach.context(snap, LocalDate.now())));
             int from = Math.max(0, chat.size() - 8);       // the last four exchanges fit the model's memory
@@ -296,13 +389,16 @@ public class MainActivity extends Activity {
     private void setup() {
         clear("Setup");
         File m = new File(getFilesDir(), MODEL);
-        line("Model: " + (m.exists() ? (m.length() / 1_000_000) + " MB, " + modelState : "none yet"));
+        line("Model: " + (m.exists() ? (m.length() / 1_000_000) + " MB, " + Brain.state : "none yet"));
         dim("A GGUF chat model, about 1 GB. Tested with Qwen2.5-1.5B-Instruct Q4_K_M (Apache-2.0). Put it in Download, then pick it here; the app keeps its own copy.");
         body.addView(Ui.button(this, "Pick the model file", v -> pick(PICK_MODEL)));
         line("Tracker: " + (snap == null ? "none yet" : snap.opportunities.size() + " opportunities, " + snap.topics.size() + " topics"));
         dim("The tracker file comes from the laptop (bau learn export, docs/COACH-APP.md), over the USB cable. It never goes online.");
         body.addView(Ui.button(this, "Pick the tracker file", v -> pick(PICK_TRACKER)));
-        body.addView(Ui.button(this, "Stop the coach mid-answer", v -> stop = true));
+        line("Business file: " + (desk == null ? "none yet" : "from " + desk.exportedAt));
+        dim("Comes from the laptop over the USB cable: bau tablet desk puts it in Download as bau-desk.json.");
+        body.addView(Ui.button(this, "Pick the business file", v -> pick(PICK_DESK)));
+        body.addView(Ui.button(this, "Stop the coach mid-answer", v -> Brain.stop = true));
         dim("Reminders: " + Notify.count(this, "coach") + " set (deadlines and a morning briefing).");
     }
 
@@ -317,40 +413,15 @@ public class MainActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (res != RESULT_OK || data == null || data.getData() == null) return;
         Uri u = data.getData();
-        clear(req == PICK_MODEL ? "Copying the model" : "Reading the tracker");
+        clear(req == PICK_MODEL ? "Copying the model" : req == PICK_DESK ? "Reading the business file" : "Reading the tracker");
         TextView t = line("Working…");
         worker.execute(() -> {
-            String msg;
-            File dest = new File(getFilesDir(), req == PICK_MODEL ? MODEL : TRACKER);
-            File tmp = new File(dest.getPath() + ".part");
-            try (InputStream in = getContentResolver().openInputStream(u); OutputStream o = new FileOutputStream(tmp)) {
-                byte[] buf = new byte[1 << 20];
-                long n = 0, shown = 0;
-                for (int r; (r = in.read(buf)) > 0; ) {
-                    o.write(buf, 0, r);
-                    n += r;
-                    if (n - shown > 50_000_000) { shown = n; long mb = n / 1_000_000; runOnUiThread(() -> t.setText(mb + " MB copied…")); }
-                }
-                o.close();
-                if (req == PICK_MODEL) {
-                    byte[] head = new byte[4];
-                    try (InputStream h = new java.io.FileInputStream(tmp)) { h.read(head); }
-                    if (!"GGUF".equals(new String(head, StandardCharsets.US_ASCII))) throw new IllegalArgumentException("that file is not a GGUF model");
-                    long old = model;
-                    model = 0;
-                    if (old != 0) Llm.free(old);
-                } else {
-                    Career.Snapshot.parse(new String(Files.readAllBytes(tmp.toPath()), StandardCharsets.UTF_8));
-                }
-                if (!tmp.renameTo(dest)) throw new IllegalStateException("could not save the file");
-                msg = "Saved.";
-            } catch (Exception e) {
-                tmp.delete();
-                msg = "Not saved: " + e.getMessage();
-            }
+            String msg = Brain.copyIn(this, u, req == PICK_MODEL ? MODEL : req == PICK_DESK ? DESK : TRACKER,
+                n -> runOnUiThread(() -> t.setText(n / 1_000_000 + " MB copied…")));
             String done = msg;
             runOnUiThread(() -> {
                 if (req == PICK_TRACKER) { snap = loadTracker(this, notes); Boot.reschedule(this, snap); }
+                if (req == PICK_DESK) desk = loadDesk(this);
                 setup();
                 dim(done);
                 if (req == PICK_MODEL) loadModel();
@@ -360,39 +431,28 @@ public class MainActivity extends Activity {
 
     // ---- the model
 
-    private void loadModel() {
-        File f = new File(getFilesDir(), MODEL);
-        if (model != 0 || !f.exists()) return;
-        modelState = "loading…";
-        worker.execute(() -> {
-            long t0 = SystemClock.elapsedRealtime();
-            long h = Llm.load(f.getPath(), CTX, THREADS);
-            model = h;
-            modelState = h == 0 ? "could not be loaded (is it a chat model in GGUF?)"
-                : "ready (loaded in " + (SystemClock.elapsedRealtime() - t0) / 1000 + " s)";
-        });
-    }
+    private void loadModel() { Brain.load(this); }
 
     /** Runs the model on the worker thread and streams into the box; done() gets the whole reply. */
     private void ask(List<String[]> msgs, int maxTokens, TextView out, Consumer<String> done) {
-        if (busy) { out.setText("The coach is still answering. Wait, or Setup → Stop."); return; }
+        if (Brain.busy) { out.setText("The coach is still answering. Wait, or Setup → Stop."); return; }
         if (!new File(getFilesDir(), MODEL).exists()) { out.setText("No model yet: open Setup and pick the model file."); return; }
-        busy = true;
-        stop = false;
+        Brain.busy = true;
+        Brain.stop = false;
         out.setText("Thinking…");
         worker.execute(() -> {
-            if (model == 0) {            // loading was queued before this on the same thread
-                runOnUiThread(() -> out.setText("The model is not loaded: " + modelState));
-                busy = false;
+            if (Brain.model == 0) {            // loading was queued before this on the same thread
+                runOnUiThread(() -> out.setText("The model is not loaded: " + Brain.state));
+                Brain.busy = false;
                 return;
             }
             long[] last = {0};
             long t0 = SystemClock.elapsedRealtime();
             try {
-                String text = Llm.run(model, msgs, maxTokens, 0.7f, so -> {
+                String text = Llm.run(Brain.model, msgs, maxTokens, 0.7f, so -> {
                     long now = SystemClock.elapsedRealtime();
                     if (now - last[0] > 120) { last[0] = now; runOnUiThread(() -> out.setText(so)); }
-                    return !stop;
+                    return !Brain.stop;
                 });
                 long secs = (SystemClock.elapsedRealtime() - t0) / 1000;
                 runOnUiThread(() -> { out.setText(text); dim("(" + secs + " s on the tablet, nothing sent online)"); });
@@ -400,7 +460,7 @@ public class MainActivity extends Activity {
             } catch (RuntimeException e) {
                 runOnUiThread(() -> out.setText("The coach could not answer: " + e.getMessage()));
             } finally {
-                busy = false;
+                Brain.busy = false;
             }
         });
     }

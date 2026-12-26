@@ -40,6 +40,8 @@ android {
             }
         }
     }
+    // BAU Team draws the assistants from the laptop's own sprite sheet (one copy, in the package)
+    sourceSets { getByName("main") { assets.srcDir("../../src/bau/ui/world") } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

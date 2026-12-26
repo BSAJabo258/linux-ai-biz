@@ -297,6 +297,9 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
                 self._json(200, assistant.activity.since(since))
             elif path == "/api/workstation":
                 self._json(200, screen.workstation_view(assistant))
+            elif path == "/api/desk":                 # the department desk (docs/DESK.md)
+                from ..desk import desk
+                self._json(200, desk(assistant.home))
             elif path == "/api/learn":                # the Career app (docs/CAREER-APP.md)
                 from .. import learn
                 self._json(200, learn.phone_view(assistant.home))

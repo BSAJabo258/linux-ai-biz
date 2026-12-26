@@ -36,3 +36,29 @@ not cover reading the channel's numbers.
 The four workers' folders changed (each got `data.desk`), so each asks to be approved again:
 press Accept on the four "New worker for your company" cards in Jarvis. Until you do, that
 worker waits.
+
+## BAU Team on the tablet and the iPhone
+
+Your AI assistants are an app of their own, full screen: Jarvis and the four workers, each drawn
+as her own character from the world (her name, her health and what she is on), alive on the
+screen and working while she writes. Tap one and she does her own work with the device's own AI:
+
+| Who | Her work |
+|---|---|
+| Jarvis | plans your business day |
+| the researcher | writes the first message to each lead (from the gaps the hunt found on their own site, your package and its price) |
+| the producer | writes a video for each affiliate offer (your disclosure is the caption's required first line, the link added at the end) and five hook lines for a clip campaign, each turned into a caption with the campaign's own caption, its hashtags and #ad |
+| the marketer | writes three posts for each Gumroad product, with its link |
+| finance | writes your money report from the real numbers |
+
+You can also ask any of them a question. A warning shows when a text says something risky
+(guaranteed, risk-free, get rich, words about young people). Nothing is sent from a device: you
+copy each text and send it yourself.
+
+- **Tablet: the BAU Team icon** (it comes with Career Coach and shares its AI model, offline).
+  Plug the tablet in: while Jarvis runs he copies a fresh business file to it by himself, at most
+  once an hour (or run `bau tablet desk` now). In BAU Team tap Setup, then Pick the business file
+  (`bau-desk.json` in Download) and, the first time, Pick the model file.
+- **iPhone: the Jarvis app opens on the team.** It reads the business from the laptop's Jarvis
+  (`/api/desk`, the same address and key as before) and writes with the model keys in Settings.
+  Talk, Workstation, My laptop and Settings are in the menu at the top right.

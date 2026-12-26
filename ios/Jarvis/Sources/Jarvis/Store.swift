@@ -40,7 +40,7 @@ enum Keychain {
     @AppStorage("speak") var speak = true
     @AppStorage("claudeFirst") var claudeFirst = false
     @AppStorage("laptopAddress") var laptopAddress = ""
-    @Published var tab = 0                       // 0 Talk, 1 Workstation, 2 My laptop, 3 Settings
+    @Published var tab = -1                      // over the team: 0 Talk, 1 Workstation, 2 My laptop, 3 Settings; -1 none
     @AppStorage("geminiModel") var geminiModel = "gemini-flash-latest"
     @AppStorage("groqModel") var groqModel = "llama-3.3-70b-versatile"
     @Published var geminiKey = Keychain.get("gemini") {

@@ -56,6 +56,17 @@ company (Google, Groq, Z.ai or Anthropic). They are never in the code or on GitH
 **Without internet** the Talk tab cannot answer: an iPhone 13 has no built-in AI model that
 apps can use. Your notes are still there.
 
+## BAU Team: the app opens on your assistants
+
+The app opens full screen on Jarvis and the four workers, drawn as their own characters from the
+world. Tap one and she does her own work with the phone's brains (the keys in Settings): the
+day's plan, the first message to each lead, video scripts for affiliate offers with your
+disclosure first, captions for clip campaigns, posts for your products and the money report. She
+also answers questions. The business comes from the laptop's Jarvis (`/api/desk`, the same
+address and key as the Workstation). Copy each text and send it yourself; nothing is sent from
+the phone. Talk, Workstation, My laptop and Settings are in the menu at the top right. See
+`docs/DESK.md`.
+
 ## Put it on your iPhone (once, on the laptop)
 
 You do not need Xcode on the laptop. GitHub's Apple build machine builds the app (unsigned)

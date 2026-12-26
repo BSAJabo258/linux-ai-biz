@@ -138,12 +138,21 @@ def tiktok_creator(client: Any) -> dict[str, Any]:
 
 def sales(home: Path, **_: Any) -> dict[str, Any]:
     from . import hunt, prospects
+    from .services import prices
     s = hunt.settings(home)
     today = hunt.today(home)
+    price = prices(home)
+    best = sorted(hunt.candidates(home), key=lambda c: -c.get("score", 0))[:10]
     state = {"hunt_on": bool(s.get("on")), "cities": s.get("cities", []),
              "trades": s.get("trades", []), "last_run": today.get("last_run"),
              "leads_to_review": len(hunt.candidates(home)),
-             "top_leads": today["to_review"][:5],
+             # each lead with what its own pages lacked, so a first message can name it
+             "top_leads": [{"id": c["id"], "name": c["name"], "url": c["url"],
+                            "trade": c.get("trade"), "city": c.get("city"),
+                            "score": c.get("score"), "offer": c.get("offer"),
+                            "offer_price": price.get(c.get("offer", "")),
+                            "gaps": [g.get("said") for g in c.get("signals") or []]}
+                           for c in best],
              "kept": prospects.counts(home),
              "messages_to_send": len(today["to_send"]),
              "follow_ups_due": len(today["follow_ups"])}
@@ -189,7 +198,9 @@ def affiliate(home: Path, **_: Any) -> dict[str, Any]:
         r = ranked.get(o["id"], {})
         rows.append({"id": o["id"], "network": o["network"], "merchant": o["merchant"],
                      "product": o["product"], "commission": o["commission"],
-                     "link": o["link"], "legal_review": bool(o.get("legal_review_required")),
+                     "link": o["link"], "disclosure": o.get("disclosure"),
+                     "channels": o.get("channels"), "keywords": o.get("keywords"),
+                     "legal_review": bool(o.get("legal_review_required")),
                      "verdict": r.get("recommended_action"), "score": r.get("score"),
                      "evidence": len(r.get("evidence") or []),
                      "last_sent_to_producer": (sent.get(o["id"]) or {}).get("at")
@@ -227,6 +238,8 @@ def clips(home: Path, **_: Any) -> dict[str, Any]:
                       "payout": [c.get("min_payout"), c.get("max_payout")],
                       "rate_per_1k": c.get("rate_per_1k"), "per_day": c.get("per_day"),
                       "engine": c.get("engine"), "footage_files": files,
+                      "caption": c.get("caption"), "hashtags": c.get("hashtags"),
+                      "seconds": c.get("seconds"),
                       "clips_by_status": by})
     waiting = sum(1 for i in items if i["status"] == "REVIEW")
     state = {"campaigns": camps, "clips_waiting_for_owner": waiting,
@@ -300,11 +313,13 @@ def platforms(home: Path, *, tiktok_client: Any = None, now: dt.datetime | None 
 
 def floor(home: Path, **_: Any) -> dict[str, Any]:
     from .workstation import OPEN, _approval, _load
+    from .world import look
     st = _load(home)
     workers = []
     for w in st["workers"]:
         tasks = [t for t in st["tasks"] if t["role"] == w["role"]]
-        workers.append({"name": w["name"], "role": w["role"], "health": w["health"],
+        workers.append({"name": w["name"], "role": w["role"], "look": look(w["role"]),
+                        "health": w["health"],
                         "status": w["status"], "approval": _approval(w["role"], home)[0],
                         "open_tasks": sum(t["status"] in OPEN for t in tasks),
                         "waiting_for_owner": sum(t["status"] in ("held", "waiting_owner")

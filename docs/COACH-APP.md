@@ -25,6 +25,12 @@ asks once whether the app may show notifications: tap Allow.
 coach says so. It writes only from what you typed; it is told never to add experience you did
 not give it. Read every answer before you use it. A small model can be wrong.
 
+## BAU Team
+
+The app comes with a second icon, **BAU Team**: your AI assistants full screen, each doing her
+own business work with the same AI model on the tablet (offline). Career Coach also has a
+Business tab with the same work as a list. See `docs/DESK.md`.
+
 ## Set it up
 
 1. **The app:** the release `bau-coach` on GitHub, or ask Jarvis to install it over the cable
