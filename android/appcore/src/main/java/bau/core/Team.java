@@ -39,7 +39,7 @@ public final class Team {
         public final int health;
         public final List<Job> jobs = new ArrayList<>();
 
-        Member(String role, String name, String job, String look, int health, String next) {
+        public Member(String role, String name, String job, String look, int health, String next) {
             this.role = role;
             this.name = name;
             this.job = job;
