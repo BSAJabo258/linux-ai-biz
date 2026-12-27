@@ -17,6 +17,13 @@ description: Connect the operations world to Jarvis's real agents and jobs, and 
 To show a new kind of work, map it there (`DESK` for an agent's work room, `JOB_ROOM` for
 an autopilot kind), with a test in `tests/test_world.py`. Never invent a state on the page.
 
+## In 3D (`src/bau/ui/world3d/`, the floor since 2026-12-27)
+
+`loadWorld()` hands `/api/world` to `W3.update`; `drawWorld(t)` calls `W3.frame(t)`. The state
+sets the pose (`poseName`), the room sets the seat (`seatOf`) and `route` the way there. Files are
+served from the fixed list `WORLD_3D`. After using a new three.js part, run
+`scripts/world3d_three.sh`. The rest of this section is the flat map.
+
 ## On the page (`src/bau/ui/jarvis.html`, WORLD)
 
 - `loadWorld()` reads `/api/world` every 5 seconds. On first sight a character is placed

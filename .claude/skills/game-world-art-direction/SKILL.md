@@ -17,6 +17,9 @@ repository: their licence is unknown).
 3. Check the change against these rules. Each one is a reason to refuse your own change:
    - **Palette:** every room keeps its colour from the table. A new room needs a new colour,
      and the colour goes in the table.
+   - **3D first:** the floor is `src/bau/ui/world3d/` (three.js); the two rules below are for
+     the flat map only. In 3D: furniture goes in `layout.js` (so the route test sees it), people
+     in `people.js`; no outside model without a free licence.
    - **Camera:** isometric 2:1 tiles (`TW`/`TH` in `src/bau/ui/jarvis.html`), back walls only.
    - **Characters:** characters come from `src/bau/ui/world/characters.png` only, never
      drawn shapes.

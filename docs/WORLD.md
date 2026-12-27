@@ -1,5 +1,38 @@
 # The operations world
 
+**Since 2026-12-27 the floor is a real 3D headquarters** (you asked why other people's Jarvises
+work in full 3D offices while ours was a flat pixel map). Checked in a browser here with sample
+jobs; not yet on your own screens.
+
+## The 3D headquarters
+
+The world opens on it. Eleven furnished glass rooms around Jarvis's core, at night, high over
+a city:
+- **Drag** to look around, **pinch or scroll** to zoom, **tap a room's name** to fly to it,
+  **tap a person** to see her work, **Follow** to walk with her, **See it all** to go back.
+- **She goes to work.** When a job starts, she walks out of the atrium, through her department's
+  door, to a desk of her own, sits down and types. Her two screens light up with that job's own
+  words and how many steps are done.
+- **She comes to you.** When a job needs your approval she walks to the Review office, stands at
+  your desk and raises her hand. Finished work she carries to Delivered. A job that failed puts
+  her in Stopped, head down. With nothing to do she sits in the lounge.
+- **Nobody wanders.** She walks only when her real job changes, only along the walkway and
+  through doors, never through a wall or a desk (`tests/test_world3d.py` walks every route).
+- **The walls talk.** Each department's wall screen says who is there and on what; the band over
+  the core counts who is working, waiting for you and delivered. HOLD turns the core red.
+- **Slow computer?** It lowers its own picture quality until it runs smoothly. **Flat map**
+  switches to the old pixel floor and back; a computer that cannot draw 3D gets the flat map by
+  itself. With "reduce motion" on, nobody walks: each is simply where her job puts her.
+
+Everything runs on your own computer: the 3D engine is three.js (MIT licence), kept inside BAU
+as one file, and the rooms and the women are drawn by our own code (`src/bau/ui/world3d/`), so
+there are no outside models and nothing to load from the internet. The assistants keep their
+hair, skin and colours; in 3D they wear fitted suits with lit piping.
+
+Everything below about the panels, the records and the HQ view still holds; the parts about
+pixels, tiles and sprites describe the flat map.
+
+
 Built 2026-11-15 from your three reference pictures; the full art direction is
 `docs/visual/VISUAL_ART_DIRECTION.md`. Checked in a browser here with sample jobs; not yet on
 your own screen. Full screen, tabs and the agent controls added 2026-11-21, checked the same way.
@@ -7,7 +40,7 @@ your own screen. Full screen, tabs and the agent controls added 2026-11-21, chec
 ## Open it
 
 - **When Jarvis opens:** click **Open the operations world** on the first screen. It opens on
-  the neon headquarters (below); **Floor** shows the floor.
+  the 3D headquarters; **HQ** shows the neon one (below).
 - **Any time after:** click **OPERATIONS WORLD** (it glows) in the top row. While agents work
   it says how many, for example `OPERATIONS WORLD · 2 WORKING`.
 - **From the laptop:** `bau station open` opens Jarvis straight on the world.
@@ -56,8 +89,8 @@ waiting for you**. Her job log comes first when it says more.
 
 ## The neon headquarters (HQ)
 
-Built 2026-11-20 from your picture "BAUBSA JARVIS - Virtual Operations World". The world now
-opens on it; **Floor** switches to the floor below, **HQ** back. Your picture is the style,
+Built 2026-11-20 from your picture "BAUBSA JARVIS - Virtual Operations World". The world
+opened on it until 2026-12-27; **Floor** switches to the floor below, **HQ** back. Your picture is the style,
 never the data: every line is a real record, the same ones the floor reads.
 
 - **Behind it:** a neon headquarters at night painted by the computer (a city through tall

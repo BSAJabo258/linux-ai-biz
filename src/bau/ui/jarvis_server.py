@@ -42,6 +42,8 @@ MAX_JOBS = 50
 
 # The only files under /world/: a fixed list, never a path from the request.
 WORLD_ART = {"/world/characters.png": "image/png", "/world/characters.json": "application/json"}
+# The 3D headquarters' program (docs/WORLD.md), served the same way from ui/world3d.
+WORLD_3D = ("three.js", "layout.js", "people.js", "scene.js")
 
 
 def make_handler(assistant: Assistant, voice: Voice, key: str
@@ -136,7 +138,7 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Permissions-Policy", "microphone=(self), camera=(self)")
             self.send_header("Content-Security-Policy",
-                             "default-src 'none'; script-src 'unsafe-inline'; "
+                             "default-src 'none'; script-src 'self' 'unsafe-inline'; "
                              "style-src 'unsafe-inline'; connect-src 'self'; "
                              "media-src 'self' blob:; img-src 'self' blob:; frame-ancestors 'none'")
             self.end_headers()
@@ -225,6 +227,12 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
                     return
                 self._send(200, (resources.files("bau.ui") / "world" / path[7:]).read_bytes(),
                            WORLD_ART[path])
+                return
+            if path.startswith("/world3d/") and path[9:] in WORLD_3D:
+                if not self._guard(api=False):
+                    return
+                self._send(200, (resources.files("bau.ui") / "world3d" / path[9:]).read_bytes(),
+                           "text/javascript; charset=utf-8")
                 return
             if path.startswith("/world/portrait/") and path.endswith(".png"):
                 if not self._guard(api=False):       # a painted portrait (docs/WORLD.md)
