@@ -24,7 +24,7 @@ function rng(s) { return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
 export function createWorld(cv, labels, opt) {
   const R = new T.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: "high-performance" });
   R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.3; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFShadowMap; R.shadowMap.autoUpdate = false;
-  const S = new T.Scene(), cam = new T.PerspectiveCamera(34, 1, 0.3, 420);
+  const S = new T.Scene(), cam = new T.PerspectiveCamera(34, 1, 0.3, 620);
   const pm = new T.PMREMGenerator(R); S.environment = pm.fromScene(new T.RoomEnvironment(), 0.03).texture;
   const hemi = new T.HemisphereLight("#a8c4ff", "#1a1420", 0.5), sun = new T.DirectionalLight("#dfe8ff", 1.25);
   sun.position.set(26, 34, 30); sun.target.position.set(17, 0, 12); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
@@ -181,17 +181,18 @@ export function createWorld(cv, labels, opt) {
 
   // ---- camera
   const ctl = new T.OrbitControls(cam, cv); Object.assign(ctl, { enableDamping: !opt.reduced, dampingFactor: 0.08, minDistance: 2.2, maxDistance: 140, maxPolarAngle: 1.45, minPolarAngle: 0.15, zoomToCursor: true, screenSpacePanning: false });
-  let fly = null, follow = null;
+  if (opt.map) { ctl.touches = { ONE: 1, TWO: 3 }; ctl.mouseButtons = { LEFT: 2, MIDDLE: 1, RIGHT: 0 }; }   // like a map: one finger moves, two pinch and turn
+  let fly = null, follow = null, inset = [0, 0], insetNow = [0, 0];   // inset: how much of the right and the bottom a panel covers
   const V = (x, y, z) => new T.Vector3(x, y, z);
-  function overview() { const tall = cam.aspect < 0.9, d = 47 * Math.max(1, (tall ? 1.1 : 1.62) / cam.aspect), t = V(17.2, 0, 12.1); return [t, tall ? V(t.x + d * 0.62, d * 0.78, t.z + d * 0.08) : V(t.x + d * 0.14, d * 0.72, t.z + d * 0.68)]; }
-  function go(t, p, ms = 1400) { if (opt.reduced) { ctl.target.copy(t); cam.position.copy(p); return; } fly = { t0: ctl.target.clone(), p0: cam.position.clone(), t, p, at: performance.now(), ms }; }
+  function overview() { const tall = cam.aspect < 0.9, d = 47 * Math.max(1, (tall ? 1.1 : 1.62) / cam.aspect), t = V(17.2, 0, 12.1); return [t, tall ? V(t.x + d * 0.5, d * 0.86, t.z + d * 0.05) : V(t.x + d * 0.14, d * 0.72, t.z + d * 0.68)]; }
+  function go(t, p, ms = 1400) { if (opt.reduced) { ctl.target.copy(t); cam.position.copy(p); opt.redraw(); return; } fly = { t0: ctl.target.clone(), p0: cam.position.clone(), t, p, at: performance.now(), ms }; }
   ctl.addEventListener("start", () => { fly = null; if (follow) { follow = null; opt.onFollowEnd(); } }); ctl.addEventListener("change", () => { if (opt.reduced) opt.redraw(); });
 
   // ---- picture: soft light glow, smooth edges, and it lowers its own quality on a slow computer
   const comp = new T.EffectComposer(R, new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 4 })), bloom = new T.UnrealBloomPass(new T.Vector2(4, 4), 0.42, 0.55, 0.95);
   comp.addPass(new T.RenderPass(S, cam)); comp.addPass(bloom); comp.addPass(new T.OutputPass());
   let level = opt.level ?? 2, vw = 0, vh = 0, slow = [], lastT = 0, frameN = 0;
-  function size() { const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h || (w === vw && h === vh)) return false; vw = w; vh = h; const pr = Math.min(devicePixelRatio || 1, [0.75, 1.1, 2][level]); R.setPixelRatio(pr); R.setSize(w, h, false); comp.setPixelRatio(pr); comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); return true; }
+  function size() { const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h || (w === vw && h === vh)) return false; vw = w; vh = h; if (cam.view) cam.setViewOffset(w, h, insetNow[0] / 2, insetNow[1] / 2, w, h); const pr = Math.min(devicePixelRatio || 1, [0.75, 1.1, 2][level]); R.setPixelRatio(pr); R.setSize(w, h, false); comp.setPixelRatio(pr); comp.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); return true; }
   function pace(dt) { if (opt.level != null || opt.reduced || dt > 0.5) return; slow.push(dt); if (slow.length < 60) return; const avg = slow.sort((a, b) => a - b)[30]; slow = []; if (avg > 0.036 && level > 0) { level--; vw = 0; if (level === 0) { bloom.enabled = false; } } }
 
   // ---- the people
@@ -220,9 +221,12 @@ export function createWorld(cv, labels, opt) {
   function frame(now) { const resized = size(); if (!vw || !O) return; if (resized && !frame.ready) { const [t, p] = overview(); ctl.target.copy(t); cam.position.copy(opt.reduced ? p : p.clone().sub(t).multiplyScalar(1.6).add(t)); frame.ready = true; if (!opt.reduced) go(t, p, 2200); }
     const dt = opt.reduced ? 0 : Math.min(0.1, (now - (lastT || now)) / 1000), t = now / 1000; pace((now - (lastT || now)) / 1000); lastT = now; frameN++;
     for (const n in who) step(who[n], t, dt);
-    if (follow && who[follow]) { const w = who[follow], k = opt.reduced ? 1 : 1 - Math.exp(-dt * 3), g = V(w.x, 1.05, w.z), off3 = cam.position.clone().sub(ctl.target), want = off3.clone().setLength(opt.reduced ? 5 : T.MathUtils.lerp(off3.length(), 5, k)); want.y = T.MathUtils.lerp(want.y, 2.3, k); ctl.target.lerp(g, k); cam.position.copy(ctl.target).add(want); }
+    if (follow && who[follow]) { const w = who[follow], k = opt.reduced ? 1 : 1 - Math.exp(-dt * 3), g = V(w.x, 1.05, w.z), off3 = cam.position.clone().sub(ctl.target), far3 = opt.map ? 5 / T.MathUtils.clamp(Math.min(1 - inset[1] / vh, cam.aspect * 1.6), 0.5, 1) : 5, want = off3.clone().setLength(opt.reduced ? far3 : T.MathUtils.lerp(off3.length(), far3, k)); want.y = T.MathUtils.lerp(want.y, far3 * 0.42, k);
+      if (opt.map && !w.path.length) { const flat = far3 * 0.9, near = [1, -1].map(q => { const y = w.at.ry + q * (w.at.desk ? 1.25 : 0.7); return V(Math.sin(y) * flat, want.y, Math.cos(y) * flat); }).sort((a, b) => Math.hypot(w.x + a.x - 17, w.z + a.z - 12) - Math.hypot(w.x + b.x - 17, w.z + b.z - 12))[0]; want.lerp(near, k); }   // see her face, from the open side of the room
+      ctl.target.lerp(g, k); cam.position.copy(ctl.target).add(want); }
     else if (fly) { const k = Math.min(1, (now - fly.at) / fly.ms), e = 1 - Math.pow(1 - k, 3); ctl.target.lerpVectors(fly.t0, fly.t, e); cam.position.lerpVectors(fly.p0, fly.p, e); if (k === 1) fly = null; }
     ctl.target.x = T.MathUtils.clamp(ctl.target.x, -2, 36); ctl.target.z = T.MathUtils.clamp(ctl.target.z, -2, 26); ctl.target.y = T.MathUtils.clamp(ctl.target.y, 0, 3); ctl.update();
+    if (inset[0] !== insetNow[0] || inset[1] !== insetNow[1]) { const k = opt.reduced ? 1 : 1 - Math.exp(-dt * 7); insetNow = insetNow.map((v, i) => Math.abs(inset[i] - v) < 0.5 ? inset[i] : v + (inset[i] - v) * k); cam.setViewOffset(vw, vh, insetNow[0] / 2, insetNow[1] / 2, vw, vh); }
     const c = cam.position; sides.n.visible = c.z > 0.3; sides.s.visible = c.z < GZ - 0.3; sides.w.visible = c.x > 0.3; sides.e.visible = c.x < GX - 0.3;
     for (const d of doors) { const near = Object.values(who).some(w => Math.hypot(w.x - d.d.at[0], w.z - d.d.at[1]) < 1.5); d.k += ((near ? 1 : 0) - d.k) * (opt.reduced ? 1 : 1 - Math.exp(-dt * 7)); d.leaf.forEach((m, i) => { m.position.x = (i ? 1 : -1) * (DOOR_W / 4 + d.k * DOOR_W * 0.46); }); }
     const busy = O.agents.some(a => a.state === "working"), tc = O.hold ? "#ff4d5e" : "#a98bff"; CORE3.mats.forEach((m, i) => m.color.set(tc).multiplyScalar((busy || O.hold ? 1.9 : 0.8) * (i === 2 ? 0.7 : 1)));
@@ -243,5 +247,11 @@ export function createWorld(cv, labels, opt) {
   cv.addEventListener("click", (e) => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return; const r = cv.getBoundingClientRect(); ray.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam); const h = ray.intersectObjects(Object.values(who).map(w => w.hit))[0]; opt.onPick(h ? h.object.userData.name : null); });
   cv.addEventListener("dblclick", () => { follow = null; opt.onFollowEnd(); all(); });
   function all() { follow = null; const [t, p] = overview(); go(t, p); }
-  return { update, frame, room, all, select: (n) => { sel = n; }, follow: (n) => { if (n) fly = null; follow = n; },
-    look: (t, p) => { fly = null; follow = null; ctl.target.set(...t); cam.position.set(...p); }, jump: () => { fly = null; }, where: (n) => who[n] && { x: who[n].x, z: who[n].z, walking: who[n].path.length > 0, pose: poseName(who[n]) }, info: () => ({ level, calls: R.info.render.calls, triangles: R.info.render.triangles }) }; }
+  // One step closer or further, as the + and - buttons do.
+  function zoom(k) { const f = cam.position.clone().sub(ctl.target); f.setLength(T.MathUtils.clamp(f.length() * k, ctl.minDistance, ctl.maxDistance)); follow = null; opt.onFollowEnd(); go(ctl.target.clone(), ctl.target.clone().add(f), 350); }
+  // Her own face from her own 3D figure, drawn once onto a small canvas for the crew strip.
+  function face(look, out) { const s2 = new T.Scene(), p = person(look, lit), c2 = new T.PerspectiveCamera(13, 1, 0.1, 10), n = Math.min(out.width / R.getPixelRatio(), vw, vh); if (!(n > 0)) return false;
+    applyPose(p, poseOf("stand", 0, 0), 1); p.g.position.set(17, 0, 15); p.g.rotation.y = 0.25; s2.add(p.g, new T.HemisphereLight("#dfe6ff", "#3a2a40", 1.6)); const key = new T.DirectionalLight("#fff", 2); key.position.set(18.5, 3, 18); key.target.position.set(17, 1.6, 15); s2.add(key, key.target); s2.environment = S.environment; s2.environmentIntensity = 0.4; s2.background = col("#1b2140");
+    c2.position.set(17, 1.7, 16.75); c2.lookAt(17, 1.66, 15); R.setViewport(0, 0, n, n); R.render(s2, c2); const px = n * R.getPixelRatio(); out.getContext("2d").drawImage(cv, 0, cv.height - px, px, px, 0, 0, out.width, out.height); R.setViewport(0, 0, vw, vh); return true; }
+  return { update, frame, room, all, zoom, face, inset: (r, b) => { inset = [r, b]; }, select: (n) => { sel = n; }, follow: (n) => { if (n) fly = null; follow = n; },
+    look: (t, p) => { fly = null; follow = null; ctl.target.set(...t); cam.position.set(...p); }, jump: () => { fly = null; }, where: (n) => who[n] && { x: who[n].x, z: who[n].z, walking: who[n].path.length > 0, pose: poseName(who[n]) }, info: () => ({ level, dist: cam.position.distanceTo(ctl.target), calls: R.info.render.calls, triangles: R.info.render.triangles }) }; }

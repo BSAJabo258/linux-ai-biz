@@ -31,7 +31,8 @@ where = ["src"]
 bau = ["data/*.yaml", "data/**/*.yaml", "data/**/*.json", "data/**/*.txt", "data/**/*.md",
        "data/setup/*.sh", "data/hq/*.conf", "data/hq/*.service", "data/hq/*.rules",
        "ui/*.html", "ui/*.svg", "ui/art/*.jpg",
-       "ui/world/*.png", "ui/world/*.json", "ui/world3d/*.js"]
+       "ui/world/*.png", "ui/world/*.json", "ui/world3d/*.js",
+       "ui/app/*.js", "ui/app/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

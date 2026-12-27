@@ -2745,9 +2745,10 @@ def cmd_jarvis(a):
         from .ui.jarvis_server import service_key
         r = phone.report(service_key(key_file))
         if r["check"] == "ok":
-            print("Your iPhone link (works on any network, through Tailscale):\n  " + r["link"]
-                  + "\nOn the iPhone: Tailscale on, open the link in Safari, then Share > Add to"
-                  " Home Screen.\nThe link holds Jarvis's key: keep it to yourself.")
+            print("Your two phone apps (any network, through Tailscale):\n"
+                  f"  BAU World  {r['link']}\n  BAU Tech   {r['tech']}\n"
+                  "On the iPhone: Tailscale on, open each link in Safari, then Share > Add to"
+                  " Home Screen.\nThe links hold Jarvis's key: keep them to yourself.")
             return EXIT_OK
         if r["check"] == "open":
             print(f"STOP: https://{r['name']}/world answered without Jarvis's key. Turn it off:"

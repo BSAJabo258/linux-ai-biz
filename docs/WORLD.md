@@ -4,6 +4,8 @@
 work in full 3D offices while ours was a flat pixel map). Checked in a browser here with sample
 jobs; not yet on your own screens.
 
+**On your phone** it is an app of its own, BAU World, the whole screen: `docs/IPHONE.md`.
+
 ## The 3D headquarters
 
 The world opens on it. Eleven furnished glass rooms around Jarvis's core, at night, high over

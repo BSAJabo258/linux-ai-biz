@@ -298,7 +298,6 @@ body.showtime #timeline{display:block}body.showtime aside.r{display:none}
   padding:max(8px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
 /* /world (the owner's ask 2026-12-14: the workstation as its own full-screen app, also on his
    iPhone): the world alone, the talk bar gone, the whole screen. */
-body.game #worldbox.overlay{inset:0}body.game #confirm{bottom:max(16px,env(safe-area-inset-bottom))}
 #w-tabs{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px;position:sticky;top:-8px;z-index:2;background:var(--solid);padding:6px 0}
 #w-tabs .w-brand{font-size:12px;letter-spacing:.3em;color:var(--cyan);margin-right:6px}#w-tabs .w-gap{flex:1}
 #w-tabs button[aria-pressed="true"]{background:var(--cyan);color:var(--solid)}
@@ -678,7 +677,6 @@ code.cmd{display:block;background:var(--field);border:1px solid var(--line);padd
   </ul>
   <p>On a phone: pinch to zoom, swipe a panel left or right for the next part.</p></div></div>
 <script>
-const GAME = location.pathname === "/world";   // the world alone (docs/IPHONE.md)
 "use strict";
 // ---------------------------------------------------------------- session key
 let KEY = new URLSearchParams(location.search).get("k") || "";
@@ -4193,7 +4191,7 @@ $("c-world").onclick = async () => { if ($("worldbox").classList.contains("show"
   if (gen !== W_GEN) return;                                                                  // closed while it was loading
   clearInterval(worldTimer); worldTimer = setInterval(loadWorld, 5000);
   cancelAnimationFrame(worldAnim); worldAnim = requestAnimationFrame(worldLoop); };
-$("world-close").onclick = () => GAME ? location.assign("/" + location.search) : closeWorld();
+$("world-close").onclick = closeWorld;
 // Back from sleep or another app (an iPhone stops the page): fetch the world again at once.
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && $("worldbox").classList.contains("show")) loadWorld(); });
@@ -4398,15 +4396,13 @@ async function wake() {
   try { speechSynthesis.getVoices(); } catch (e) {}
   const w = $("wake"); w.style.transition = "opacity .6s"; w.style.opacity = "0"; setTimeout(() => w.remove(), 600);
   // The laptop station opens Jarvis on his world (bau station open adds #world).
-  if ((GAME || location.hash === "#world") && !$("worldbox").classList.contains("show")) $("c-world").click();
+  if (location.hash === "#world" && !$("worldbox").classList.contains("show")) $("c-world").click();
   setState("thinking"); caption("");
   try { handle(await settle(await apiJson("/api/briefing"))); }
   catch (e) { caption(e.message); setState("idle"); }
   if (!$("confirm").classList.contains("show")) $("text").focus();   // never steal a card's box
 }
 $("wake").addEventListener("click", wake);
-if (GAME) { document.body.classList.add("game"); $("world-close").textContent = "Jarvis";
-  $("world-close").title = "Open Jarvis (Esc)"; $("wake").style.display = "none"; wake(); }
 $("confirm").addEventListener("click", () => { if (!woke) wake(); }, { capture: true });   // a card answered before waking must not leave the wake screen over everything
 addEventListener("keydown", () => { if (!woke) wake(); }, { capture: true });
 pollActivity();
