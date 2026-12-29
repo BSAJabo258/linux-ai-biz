@@ -252,8 +252,8 @@ def run_checked(home: Path, name: str, objective: str, mission_id: str,
                            "the owner reviews it: " + check["why_not_verified"])
     store.checkpoint(job)
     return {"agent": name, "job_id": job_id, "status": res.status,
-            "report": (res.final_text or "")[:4000], "cost_usd": res.cost_usd,
-            "tools_used": tools, **check}
+            "report": (res.final_text or "")[:4000], "full_report": res.final_text or "",
+            "cost_usd": res.cost_usd, "tools_used": tools, **check}
 
 
 def agent_executor(home: Path, audit: Any, jarvis: Any = None, factory: Any = None,

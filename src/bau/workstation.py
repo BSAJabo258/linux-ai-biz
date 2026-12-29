@@ -44,6 +44,7 @@ EXTERNAL = re.compile(
 # "review": finished, but its result did not pass the check; it waits for the owner and is
 # never run again by itself.
 RETRY = "Retry after failure: "
+OBJECTIVE_CHARS = 2400       # a service order whole: 1,000 of the customer's words and our rules
 OPEN = {"queued", "approved", "waiting_owner", "running", "review"}
 # Three strikes (the owner's ask, 2026-12-03): a strike is a task the worker itself ran and
 # failed, or whose result failed the check, within STRIKE_DAYS. Strike 1 is a warning with
@@ -240,7 +241,7 @@ def _new_task(st: dict[str, Any], role: str, objective: str, kind: str, source: 
     if any(t.get("source_job") == source_job and t["status"] in OPEN
            for t in st["tasks"] if source_job):
         return None
-    t = {"id": "wt_" + secrets.token_hex(4), "role": role, "objective": objective[:1200],
+    t = {"id": "wt_" + secrets.token_hex(4), "role": role, "objective": objective[:OBJECTIVE_CHARS],
          "kind": kind, "source": source, "source_job": source_job, "status": "queued",
          "created": _now(), "finished": "", "result": "", "manager": {}, "deadline": ""}
     if deadline_hours is None and home is not None:
@@ -266,7 +267,10 @@ def _outcome(job: Any) -> tuple[str, int, str] | None:
 
 def _job_task(st: dict[str, Any], job: Any, role: str, kind: str,
               home: Path | None = None) -> None:
-    objective = (job.objective or job.next_action or "continue the last task")[:1200]
+    # The task's own words, not the job's: a coaching note in front of them hid RETRY.
+    first = next((t for t in st["tasks"] if job.mission_id == f"workstation:{t['id']}"), None)
+    objective = ((first or {}).get("objective") or job.objective or job.next_action
+                 or "continue the last task")[:OBJECTIVE_CHARS]
     if objective.startswith(RETRY):
         return       # a retry failed too: it waits for the owner, not for a third try
     if kind == "retry":
@@ -275,7 +279,11 @@ def _job_task(st: dict[str, Any], job: Any, role: str, kind: str,
         objective = "Continue from the log: " + objective
         if job.remaining_steps:
             objective += " (steps: " + ", ".join(job.remaining_steps[:12]) + ")"
-    _new_task(st, role, objective, kind, "job log", job.job_id, home=home)
+    new = _new_task(st, role, objective, kind, "job log", job.job_id, home=home)
+    if new and first:                 # a customer's order follows its work (services.tick)
+        new["follows"] = first["id"]
+        if "service order" in first["source"]:
+            new["source"] += ": " + first["source"]
 
 
 def process_jobs(st: dict[str, Any], home: Path, now: str) -> None:
@@ -506,7 +514,7 @@ def assign(home: Path, role: str, objective: str, by: str, kind: str = "review",
     """Put one piece of work in a role's inbox. The manager reviews it at once."""
     if not by.startswith(("human:", "process:autopilot")):
         raise PermissionError("only the owner or the autopilot assigns work")
-    objective = " ".join((objective or "").split())[:1200]
+    objective = " ".join((objective or "").split())[:OBJECTIVE_CHARS]
     if len(objective) < 3:
         raise ValueError("say what the work is")
     if role not in _roles(home):
@@ -608,6 +616,12 @@ def run_shift(home: Path | None = None, audit: Any = None, runner: Callable[...,
                         finished=_now(), source_job=checked["job_id"],
                         result=(text if ok else checked["why_not_verified"] or text)[:600],
                         report=text[:4000])   # what the owner reads on the delivered card
+            whole = checked.get("full_report") or ""
+            if len(whole) > len(task["report"]):       # the customer's copy is never cut
+                f = _path(home).parent / "reports" / f"{task['id']}.md"
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(whole)
+                task["report_file"] = str(f.relative_to(home))
             linked = next((j for j in JobStore(home).all()
                            if j.job_id == checked["job_id"]), None)
             if linked is not None:
