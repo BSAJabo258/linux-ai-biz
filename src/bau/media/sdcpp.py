@@ -90,6 +90,10 @@ def render(prompt: str, negative: str, seed: int, width: int = SIZE, height: int
     if not ready(home):
         raise LaptopError("pictures on the processor are not installed: "
                           "sudo bash bau-pictures-cpu-setup.sh")
+    from .. import ram
+    full = ram.room(ram.PICTURE_NEED, "a picture")   # never start one into a full memory
+    if full:
+        raise LaptopError(full)
     with tempfile.TemporaryDirectory(prefix="bau-draw-") as tmp:
         out = Path(tmp) / "out.png"
         try:

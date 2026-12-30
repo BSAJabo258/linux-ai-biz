@@ -49,6 +49,11 @@ Restart=on-failure
 # When memory runs out (the live stick's system space is RAM too), Linux stops this
 # model first instead of the desktop or the terminal; it restarts by itself.
 OOMScoreAdjust=500
+# Capped at a share of this computer's memory (docs/RAM.md, the 8 GB laptop froze when the
+# model and a picture ran together): past MemoryHigh it is slowed, past MemoryMax only it is
+# stopped and restarted, never the desktop. Same values as src/bau/ram.py GUARD.
+MemoryHigh=60%
+MemoryMax=70%
 RestartSec=5
 UMask=0007
 NoNewPrivileges=yes
