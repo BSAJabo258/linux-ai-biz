@@ -154,6 +154,17 @@ def test_no_small_model_falls_back_to_strong_and_says_so(tmp_path):
     assert r["model"]["id"] == "jarvis-model" and "small" in r["note"]
 
 
+def test_a_small_brain_that_is_jarvis_model_uses_his_whole_chain(tmp_path):
+    # 2026-12-19: the boss (Z.ai) built alone had no backup, so every busy reply or lost
+    # DNS name failed the task while the approved local model sat idle.
+    registry(tmp_path, SMALL, STRONG)
+    ws = workspace(tmp_path, [("pitch", "small")])
+    chain = ScriptedProvider(script=["from the chain"])
+    B.choose(tmp_path, "human:owner", None, small="tiny-local")
+    r = B.resolve("small", tmp_path, ws, (chain, {"id": "tiny-local"}), factory=Factory(tmp_path))
+    assert r["provider"] is chain and r["model"]["id"] == "tiny-local" and not r["note"]
+
+
 def test_content_brain_is_walled_off(tmp_path):
     registry(tmp_path, SMALL, STRONG, CONTENT)
     f = Factory(tmp_path)

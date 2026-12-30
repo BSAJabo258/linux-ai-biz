@@ -58,6 +58,25 @@ provider:
     personal_data_allowed: false
     dpa_signed: false
     status: REGISTERED
+  groq:
+    # Checked 2026-12-20 at console.groq.com/docs/legal (index last modified 2026-06-22):
+    # API use is governed by the Groq Services Agreement, written for "developers,
+    # businesses, or enterprise organizations" and "not for consumer use"; some services are
+    # "fee-free". 4.2: "Groq is not permitted to use Inputs or Outputs for training".
+    # docs/your-data: "By default, Groq does not retain customer data for inference
+    # requests"; abuse and reliability logs up to 30 days. Acceptable Use Policy (effective
+    # 2025-10-15): forbids sexually explicit content that is illegal, unsolicited mass
+    # solicitations, misleading content, and use beyond published rate limits.
+    provider_id: groq
+    data_sent: [Jarvis prompts, your messages, BAU status summaries and tool results]
+    data_retained: "not retained by default for inference; abuse and reliability logs up to 30 days (console.groq.com/docs/your-data)"
+    training_on_customer_data: "no: Groq is not permitted to use inputs or outputs for training (Services Agreement 4.2)"
+    jurisdiction: US
+    commercial_rights: "API for developers and businesses, not consumer use (Groq Services Agreement); within its Acceptable Use Policy"
+    terms_url: https://console.groq.com/docs/legal/services-agreement
+    privacy_url: https://console.groq.com/docs/your-data
+    dpa_signed: false
+    status: REGISTERED
   local:
     provider_id: local
     data_sent: [nothing leaves the machine]
@@ -218,6 +237,39 @@ model:
     cost_in_per_mtok: 0
     cost_out_per_mtok: 0
     status: REGISTERED
+  gpt-oss-120b-groq:
+    model_id: gpt-oss-120b-groq
+    name: GPT-OSS 120B hosted by Groq - backup when Z.ai is busy (the owner's ask 2026-12-20)
+    version: hosted
+    provider: groq
+    # Checked 2026-12-20 at console.groq.com: base URL https://api.groq.com/openai/v1
+    # (docs/openai), path /openai/v1/chat/completions (docs/your-data), "Authorization:
+    # Bearer" key (docs/models). llama-3.3-70b-versatile was shut down 08/16/26 for free and
+    # developer tiers, replacement "openai/gpt-oss-120b" (docs/deprecations); the owner's
+    # key's GET /models no longer lists it. openai/gpt-oss-120b is a Production Model,
+    # context 131,072, max completion 65,536 (docs/models); tool use yes, parallel tool use
+    # no (docs/tool-use). Price on the paid tier $0.33 in / $0.71 out per 1M tokens
+    # (docs/models); the free plan charges nothing, within its limits. Groq's firewall
+    # refuses urllib's default User-Agent (providers.OpenAICompatProvider sends bau/...).
+    source: Groq API (console.groq.com)
+    license: Apache-2.0 (weights); Groq Services Agreement for the API
+    commercial_use: true
+    deployment: cloud
+    adapter: openai_compat
+    endpoint: https://api.groq.com/openai/v1
+    chat_path: /chat/completions
+    api_model: openai/gpt-oss-120b
+    api_key_env: GROQ_API_KEY
+    trust_level: OFFICIAL
+    privacy: cloud
+    context: 131072
+    tools: true
+    input_types: [text]
+    quality: 0.75
+    latency_ms: 1500
+    cost_in_per_mtok: 0
+    cost_out_per_mtok: 0
+    status: REGISTERED
   qwen2.5-1.5b-instruct:
     model_id: qwen2.5-1.5b-instruct
     name: Qwen2.5-1.5B-Instruct - small local model for 8 GB machines (no GPU) via llama.cpp
@@ -313,6 +365,37 @@ model:
     chat_template_kwargs: {enable_thinking: false}
     notes: For the desktop's graphics card (docs/DESKTOP.md). On a processor only it is
       slow; bench it on the machine that will run it before approving.
+  qwen3-coder-30b-colibri:
+    model_id: qwen3-coder-30b-colibri
+    name: Qwen3-Coder-30B-A3B on Colibri - the laptop's model, most of it read from the disk
+    version: int4-gs64
+    provider: local
+    # Checked 2026-11-24: Colibri v2.2.0 (github.com/JustVugg/colibri, Apache-2.0), model
+    # huggingface.co/Justvugg/Qwen3-Coder-30B-A3B-colibri-int4 at commit d839110a (Apache-2.0,
+    # quantized from Qwen/Qwen3-Coder-30B-A3B-Instruct). Colibri's catalog: 19.4 GB, 8 GB RAM
+    # at least; docs/qwen36.md: tool calls, no thinking, about 6.5 GB in memory at --cap 32.
+    # Installed and checked file by file by installer/bau-colibri-setup.sh, not bau models
+    # fetch (49 files). See docs/COLIBRI.md.
+    source: huggingface.co/Justvugg/Qwen3-Coder-30B-A3B-colibri-int4 (Colibri int4 of Qwen/Qwen3-Coder-30B-A3B-Instruct)
+    license: Apache-2.0
+    commercial_use: true
+    deployment: local
+    adapter: local_http
+    endpoint: http://127.0.0.1:8000
+    api_model: qwen3-coder-30b-a3b-colibri
+    trust_level: QUANTIZED
+    privacy: local
+    context: 16384
+    tools: true
+    input_types: [text]
+    quality: 0.75
+    latency_ms: 120000
+    cost_in_per_mtok: 0
+    cost_out_per_mtok: 0
+    status: REGISTERED
+    notes: For an 8 GB laptop without a graphics card (docs/COLIBRI.md). Colibri's own
+      figures (an 8-core desktop) are about 5 words a second and two minutes to read a long
+      prompt from a cold cache; bench it on the laptop before approving.
   qwen3.5-9b-mtp:
     model_id: qwen3.5-9b-mtp
     name: Qwen3.5-9B with its own draft head (MTP) - the 9B, guessing ahead to write faster; to be measured

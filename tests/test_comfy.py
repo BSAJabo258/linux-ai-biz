@@ -16,18 +16,41 @@ PNG = b"\x89PNG\r\n\x1a\nfake"
 
 
 class FakeComfy:
-    """Answers like ComfyUI's /prompt, /history/{id} and /view (server.py, read 2026-11-01)."""
+    """Answers like ComfyUI's /prompt, /history/{id}, /view, /queue and /interrupt (server.py,
+    read 2026-11-01 and 2026-11-20). ``ahead``: polls our job waits in line before it is drawn;
+    ``others``: someone else's job, drawing first."""
 
-    def __init__(self, polls_before_done=1):
-        self.jobs, self.left = [], polls_before_done
+    def __init__(self, polls_before_done=1, ahead=0, others=()):
+        self.jobs, self.left, self.ahead = [], polls_before_done, ahead
+        self.running, self.pending, self.calls = list(others), [], []
 
     def __call__(self, req, timeout=0):
         url = req.full_url
+        body = json.loads(req.data) if req.data else None
+        if url.endswith("/queue") and body is None:
+            if self.ahead:
+                self.ahead -= 1
+            elif "p1" in self.pending:                     # its turn: drawn now
+                self.pending.remove("p1")
+                self.running = ["p1"]
+            return _Resp({"queue_running": [[0, pid, {}, {}, []] for pid in self.running],
+                          "queue_pending": [[1, pid, {}, {}, []] for pid in self.pending]})
+        if url.endswith("/queue"):                         # POST {"delete": [...]}
+            self.calls.append(("delete", body["delete"]))
+            self.pending = [p for p in self.pending if p not in body["delete"]]
+            return _Resp({})
+        if url.endswith("/interrupt"):
+            self.calls.append(("interrupt", body.get("prompt_id")))
+            self.running = [p for p in self.running if p != body.get("prompt_id")]
+            return _Resp({})
         if url.endswith("/prompt"):
+            self.pending.append("p1")
             body = json.loads(req.data)
             self.jobs.append(body["prompt"])
             return _Resp({"prompt_id": "p1", "number": 0, "node_errors": {}})
         if "/history/p1" in url:
+            if self.ahead or "p1" in self.pending:
+                return _Resp({})
             if self.left:
                 self.left -= 1
                 return _Resp({})
@@ -196,3 +219,123 @@ def test_pictures_setup_brings_cuda_and_stops_a_crash_loop():
     assert "apt-get install -y libcuda1" in text
     assert "torch.cuda.is_available()" in text
     assert "StartLimitBurst=5" in text and "RestartSec=30" in text
+
+
+def test_the_age_check_runs_on_the_processor_never_the_full_graphics_card():
+    from pathlib import Path
+    text = (Path(__file__).resolve().parents[1] / "src/bau/media/agecheck_run.py").read_text()
+    assert 'os.environ["CUDA_VISIBLE_DEVICES"] = ""' in text and 'device="cpu"' in text
+    assert text.index("CUDA_VISIBLE_DEVICES") < text.index("from transformers import")
+
+
+# The owner's desktop, 2026-11-20: Chroma took 9 to 33 minutes a picture; draw gave up after 15
+# minutes counted from sending, and left the job running for nobody. The line grew to 15 jobs.
+NEVER = 10 ** 9
+
+
+def _draw(tmp_path, fake, monkeypatch, **kw):
+    monkeypatch.setattr(comfy.time, "sleep", lambda s: None)
+    return comfy.draw(tmp_path, "a fictional adult, cafe", "pic", opener=fake, wait=60,
+                      checker=lambda p: {"20-29": 0.9}, **kw)
+
+
+def test_time_waiting_in_line_does_not_count_as_drawing_time(tmp_path, monkeypatch):
+    fake = FakeComfy(polls_before_done=3, ahead=40, others=["someone-elses"])   # 40 min in line
+    assert _draw(tmp_path, fake, monkeypatch, max_wait=600)["file"] == "pic.png"
+    assert fake.calls == []                                     # nothing taken back
+
+
+def test_a_picture_that_waits_too_long_in_line_leaves_the_line(tmp_path, monkeypatch):
+    fake = FakeComfy(ahead=NEVER, others=["someone-elses"])
+    with pytest.raises(comfy.ComfyError, match="taken out of the line"):
+        _draw(tmp_path, fake, monkeypatch, max_line=3600)
+    assert fake.calls == [("delete", ["p1"])] and fake.pending == []
+    assert fake.running == ["someone-elses"]                    # never someone else's job
+
+
+def test_a_picture_that_draws_too_long_is_stopped_not_left_running(tmp_path, monkeypatch):
+    fake = FakeComfy(polls_before_done=NEVER)
+    with pytest.raises(comfy.ComfyError, match="the job was stopped"):
+        _draw(tmp_path, fake, monkeypatch, max_wait=900)
+    assert fake.calls == [("interrupt", "p1")] and fake.running == []
+
+
+def test_chroma_gets_its_measured_time_and_sfw_keeps_fifteen_minutes(tmp_path, monkeypatch):
+    assert comfy.DRAW_EXPLICIT >= 33 * 60 and comfy.DRAW_SFW == 900
+    fake = FakeComfy(polls_before_done=33)                      # 33 minutes of drawing
+    assert _draw(tmp_path, fake, monkeypatch, lane="explicit")["file"] == "pic.png"
+    assert fake.calls == []
+
+
+def test_stopping_the_wait_takes_the_job_back(tmp_path, monkeypatch):
+    fake = FakeComfy(ahead=NEVER)
+
+    def stop(_s):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(comfy.time, "sleep", stop)
+    with pytest.raises(KeyboardInterrupt):
+        comfy.draw(tmp_path, "a fictional adult, cafe", "pic", opener=fake, wait=60)
+    assert fake.calls == [("delete", ["p1"])]
+
+
+def _rented_gpu(monkeypatch, models, nodes=("IPAdapterUnifiedLoader",)):
+    """A ComfyUI on a rented GPU behind the tunnel: nothing installed under COMFY_APP here."""
+    monkeypatch.setattr(comfy, "COMFY_APP", Path("/nonexistent/comfyui"))
+    monkeypatch.setattr(comfy, "CHROMA_FILES", Path("/nonexistent/chroma"))
+    monkeypatch.setattr(comfy, "FACE_FILES", tuple(Path("/nonexistent") / f.name
+                                                   for f in comfy.FACE_FILES))
+    monkeypatch.setattr(comfy, "WAN_FILES", tuple(Path("/nonexistent") / f.name
+                                                  for f in comfy.WAN_FILES))
+    asked = []
+
+    def call(opener, url, body=None, raw=False, timeout=60):
+        asked.append(url)
+        assert url.startswith(comfy.BASE + "/")          # only the tunnel's local end
+        part = url[len(comfy.BASE) + 1:]
+        if part.startswith("models/"):
+            return models.get(part.split("/", 1)[1], [])
+        if part.startswith("object_info/"):
+            node = part.split("/", 1)[1]
+            return {node: {}} if node in nodes else {}
+        raise OSError("not served")
+    monkeypatch.setattr(comfy, "_call", call)
+    return asked
+
+
+def test_models_on_the_rented_gpu_count_as_installed(monkeypatch):
+    asked = _rented_gpu(monkeypatch, {
+        "diffusion_models": [comfy.CHROMA, comfy.WAN],
+        "text_encoders": [comfy.CHROMA_T5, comfy.WAN_TEXT],
+        "vae": [comfy.CHROMA_VAE, comfy.WAN_VAE],
+        "ipadapter": [comfy.FACE_FILES[1].name],
+        "clip_vision": [comfy.FACE_FILES[2].name]})
+    assert comfy.chroma_ready() and comfy.wan_ready() and comfy.face_ready()
+    assert asked and comfy._generator() == "ComfyUI (rented GPU, SSH tunnel)"
+
+
+def test_a_missing_file_or_node_on_the_rented_gpu_is_not_installed(monkeypatch):
+    _rented_gpu(monkeypatch, {"diffusion_models": [comfy.CHROMA, comfy.WAN],
+                              "text_encoders": [comfy.CHROMA_T5],
+                              "vae": [comfy.CHROMA_VAE],
+                              "ipadapter": [comfy.FACE_FILES[1].name],
+                              "clip_vision": [comfy.FACE_FILES[2].name]}, nodes=())
+    assert comfy.chroma_ready()
+    assert not comfy.wan_ready()          # its text encoder is missing
+    assert not comfy.face_ready()         # the face nodes are not there
+
+
+def test_no_comfyui_answering_means_nothing_is_installed(monkeypatch):
+    _rented_gpu(monkeypatch, {})
+    monkeypatch.setattr(comfy, "_call", lambda *a, **k: (_ for _ in ()).throw(OSError("refused")))
+    assert not (comfy.chroma_ready() or comfy.wan_ready() or comfy.face_ready())
+
+
+def test_with_a_rented_gpu_the_age_check_still_runs_on_this_computer(monkeypatch, tmp_path):
+    monkeypatch.setattr(comfy, "AGE_PYTHON", tmp_path / "no-desktop-python")
+    python, model = comfy._age_paths()
+    assert python == comfy.sdcpp.HOME / comfy.sdcpp.AGE_PYTHON
+    assert model == comfy.sdcpp.HOME / comfy.sdcpp.AGE_DIR
+    desktop = tmp_path / "python"
+    desktop.write_text("")
+    monkeypatch.setattr(comfy, "AGE_PYTHON", desktop)
+    assert comfy._age_paths() == (desktop, comfy.AGE_DIR)

@@ -309,3 +309,31 @@ def test_the_install_has_a_safe_graphics_entry_too():
     safe = next(e for e in entries if e.startswith("Install BAU") and "safe graphics" in e)
     block = grub[grub.index(safe):].split("}", 1)[0]
     assert "@KERNEL_GI@" in block and "@APPEND_INSTALL@" in block and "nomodeset" in block
+
+
+def install_entries():
+    grub = (LB / "grub.cfg").read_text()
+    out = {}
+    for name in re.findall(r'menuentry "(Install BAU[^"]*)"', grub):
+        out[name] = grub[grub.index(f'"{name}"'):].split("}", 1)[0]
+    return out
+
+
+def test_the_installer_keeps_the_stick_awake_like_the_live_system():
+    # The owner's install, 2026-11-28: the erase of a 1 TB disk took hours with the stick idle,
+    # then the installer could not read it. The live entries already kept USB power saving off.
+    entries = install_entries()
+    assert len(entries) == 3
+    for name, block in entries.items():
+        installer_part = block.split("linux", 1)[1].split("---", 1)[0]
+        assert "usbcore.autosuspend=-1" in installer_part, name
+        assert "pcie_port_pm=off" in installer_part, name
+
+
+def test_only_the_quick_entry_skips_the_erase_and_its_name_says_so():
+    entries = install_entries()
+    quick = [n for n, b in entries.items() if "partman-auto-crypto/erase_disks=false" in b]
+    assert len(quick) == 1 and "quick" in quick[0] and "not wiped" in quick[0]
+    first = next(iter(entries))
+    assert first.startswith("Install BAU on this laptop") and first not in quick
+    assert "erase_disks" not in LIVE_PRESEED.read_text()          # the default keeps the erase

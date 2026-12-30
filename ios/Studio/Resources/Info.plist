@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDisplayName</key>
+    <string>BAUBSA Studio</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Take a photo for a job, an item or a record. It stays on this iPhone.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Pick a photo for a record. It is copied into the app and stays on this iPhone.</string>
+    <key>UISupportedInterfaceOrientations</key>
+    <array>
+        <string>UIInterfaceOrientationPortrait</string>
+    </array>
+    <key>UIApplicationSupportsIndirectInputEvents</key>
+    <true/>
+</dict>
+</plist>

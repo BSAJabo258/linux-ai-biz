@@ -24,7 +24,10 @@ CATEGORIES = ("connect", "claude-code", "docs-grounding", "gateway", "grounding"
               "structured-output", "guardrails", "evals", "context-engineering", "agents",
               "memory", "local-models", "automation", "speech-to-text", "text-to-speech",
               "wake-word", "voice-assistant", "video-editing", "generation", "browser",
-              "computer-use", "documents")
+              "computer-use", "documents",
+              # business departments (the capability and revenue audit, 2026-12-22)
+              "discovery", "clipping", "publishing", "outreach", "crm", "commerce",
+              "analytics", "support")
 FIELDS = ("name", "repo", "url", "category", "problem", "how_used", "licence", "stars",
           "last_activity", "sources", "caveats")
 REPO = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
@@ -61,7 +64,13 @@ SAY = {"making things up": "hallucination grounded faithfulness",
        "choosing": "structured-output schema", "classify": "structured-output schema",
        "choose from": "structured-output schema", "format": "structured-output schema",
        "agent": "agents agent", "workflow": "automation workflow",
-       "up to date docs": "docs-grounding documentation"}
+       "up to date docs": "docs-grounding documentation",
+       "find customers": "discovery crm prospect lead", "customer": "crm prospect lead",
+       "lead": "crm discovery prospect", "competitor": "discovery change monitor",
+       "price watch": "discovery change monitor", "trend": "discovery feed monitor",
+       "newsletter": "outreach email list", "schedule posts": "publishing social",
+       "which post": "analytics attribution", "attribution": "analytics attribution",
+       "repurpose": "clipping short", "phone": "support voice receptionist"}
 
 
 def _stem(w: str) -> str:

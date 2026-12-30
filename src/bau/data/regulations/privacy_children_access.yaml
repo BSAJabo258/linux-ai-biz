@@ -31,7 +31,9 @@
   source_url: https://leginfo.legislature.ca.gov/faces/billNavClient.xhtml?bill_id=202520260SB923
   source_type: statute
   last_verified: 2026-10-04
-  next_review: 2026-11-04
+  # Moved by the owner 2026-12-03: the business has not started, so the next
+  # review is set for 2027-01-01. Not re-verified on that date.
+  next_review: 2027-01-01
   legal_review_required: true
   verification_note: Signed 2026-09-27 per Kelley Drye; operative date unconfirmed.
 
@@ -49,7 +51,9 @@
   source_url: https://iapp.org/resources/article/us-state-privacy-legislation-tracker/
   source_type: secondary_analysis
   last_verified: 2026-10-04
-  next_review: 2026-12-04
+  # Moved by the owner 2026-12-03: the business has not started, so the next
+  # review is set for 2027-01-01. Not re-verified on that date.
+  next_review: 2027-01-01
   legal_review_required: true
   notes: Placeholder for per-state records. Each state needs its own record before BAU markets to its residents at scale.
 
@@ -137,7 +141,9 @@
   source_url: https://leginfo.legislature.ca.gov/faces/billNavClient.xhtml?bill_id=202520260AB1709
   source_type: statute
   last_verified: 2026-10-04
-  next_review: 2026-11-04
+  # Moved by the owner 2026-12-03: the business has not started, so the next
+  # review is set for 2027-01-01. Not re-verified on that date.
+  next_review: 2027-01-01
   legal_review_required: true
   verification_note: From Kelley Drye session wrap-up; operative dates unconfirmed. BAU's default is to not market to minors at all.
 

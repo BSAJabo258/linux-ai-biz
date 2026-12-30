@@ -9,10 +9,14 @@ a safe loop with the owner in the loop:
   diff          shows the owner exactly what would change
   apply         only the owner's Accept, only after the tests pass, and only if the
                 repository has not changed underneath the proposal
+  pull request  or, on the owner's Accept instead (the owner's ask 2026-12-06), the tested
+                change goes on a new ``jarvis/<id>`` branch made from the remote's main
+                branch in a throwaway checkout, is pushed, and opens as a DRAFT pull
+                request; the owner reviews and merges on GitHub. Never main, never merged
 
-There is no shell, no pip, no git push, no service restart and no secret files. Applying
-writes the working tree; the owner still installs and restarts the live service. Every
-step is in the audit chain.
+There is no shell, no pip, no service restart and no secret files; the only push is that
+one branch, on the owner's Accept. Applying writes the working tree; the owner still
+installs and restarts the live service. Every step is in the audit chain.
 """
 
 from __future__ import annotations
@@ -65,6 +69,8 @@ MAX_READ = 20_000
 MAX_DIFF = 24_000
 MAX_OUTPUT = 20_000
 TEST_TIMEOUT = 600
+GIT_TIMEOUT = 120
+PR_PREFIX = "jarvis/"
 IGNORE = shutil.ignore_patterns(".git", ".venv", "venv", "node_modules", "__pycache__",
                                 ".pytest_cache", ".mypy_cache", ".ruff_cache", ".cache",
                                 "artifacts", "build", "dist", "*.iso", "*.img",
@@ -120,16 +126,57 @@ def _changeable(rel: str) -> str:
     return raw
 
 
+def _repo_file(home: Path | None) -> Path:
+    from .home import bau_home
+    return (home or bau_home()) / "config" / "selflab.yaml"
+
+
+def repo(home: Path | None = None) -> Path | None:
+    """The git checkout the owner pointed the lab at (`bau selflab repo PATH`), if it is
+    still one; else None, and the lab uses the installed code it runs from."""
+    import yaml
+    try:
+        raw = (yaml.safe_load(_repo_file(home).read_text()) or {}).get("repo")
+    except (OSError, ValueError, AttributeError):
+        return None
+    p = Path(str(raw or ""))
+    return p if p.is_absolute() and (p / ".git").exists() and \
+        (p / "src" / "bau" / "__init__.py").is_file() else None
+
+
+def set_repo(path: str, by: str, home: Path | None = None,
+             audit: AuditLog | None = None) -> dict[str, Any]:
+    """The owner's choice (2026-12-06): Jarvis's self lab reads, tests, applies and opens
+    pull requests from this git checkout instead of the installed copy."""
+    import yaml
+
+    from .home import bau_home
+    if not str(by).startswith("human:"):
+        raise PermissionError("only the owner chooses which code Jarvis works on")
+    p = Path(path).expanduser().resolve()
+    if not (p / ".git").exists() or not (p / "src" / "bau" / "__init__.py").is_file():
+        raise SelfModError(f"{p} is not a git checkout of BAU (needs .git and src/bau)")
+    f = _repo_file(home)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(yaml.safe_dump({"repo": str(p), "set_by": by,
+                                 "set_at": datetime.now(UTC).isoformat(timespec="seconds")}))
+    (audit or AuditLog((home or bau_home()) / "audit" / "chain.jsonl")).append(
+        "selfmod.repo_set", by, {"repo": str(p)})
+    return {"repo": str(p), "next": "restart Jarvis so his self lab uses it"}
+
+
 class SelfLab:
     def __init__(self, root: Path | None = None, home: Path | None = None,
                  audit: AuditLog | None = None,
                  runner: Callable[[Path, list[str], int],
-                                  subprocess.CompletedProcess] | None = None):
+                                  subprocess.CompletedProcess] | None = None,
+                 cmd: Callable[[list[str], Path], subprocess.CompletedProcess] | None = None):
         from .home import bau_home
-        self.root = (root or Path(__file__).resolve().parents[2]).resolve()
+        self.root = (root or repo(home) or Path(__file__).resolve().parents[2]).resolve()
         self.home = (home or bau_home()) / "selflab"
         self.audit = audit or AuditLog((home or bau_home()) / "audit" / "chain.jsonl")
         self.runner = runner or self._run
+        self.cmd = cmd or self._git
 
     # ---------------------------------------------------------------- files and proposals
     def _proposal_dir(self, pid: str) -> Path:
@@ -410,3 +457,96 @@ class SelfLab:
         return {"proposal": proposal, "applied": sorted(rec["files"]),
                 "next": "install the changed package and restart Jarvis; code changes are "
                         "not live yet"}
+
+    # ---------------------------------------------------------------- a draft pull request
+    @staticmethod
+    def _git(argv: list[str], cwd: Path) -> subprocess.CompletedProcess:
+        """git and gh with a fixed argument list, never a shell, never a password prompt."""
+        env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GH_PROMPT_DISABLED": "1"}
+        try:
+            return subprocess.run(argv, cwd=cwd, capture_output=True, text=True,
+                                  timeout=GIT_TIMEOUT, stdin=subprocess.DEVNULL, env=env)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return subprocess.CompletedProcess(argv, 127, "", str(e))
+
+    def pr_card(self, proposal: str) -> dict[str, Any]:
+        rec = self._load(proposal)
+        if not rec.get("tested"):
+            raise SelfModError("the tests have not passed yet; run self_test first")
+        if rec.get("pr"):
+            raise SelfModError(f"a pull request is already open: {rec['pr']['url']}")
+        d = self.shown(proposal, "pr")
+        return {"summary": f"Open a draft pull request for {proposal}? {len(d['files'])} "
+                           f"file(s); tests passed. It goes on a new branch "
+                           f"{PR_PREFIX}{proposal} from GitHub's main branch, never main "
+                           "itself. Nothing is merged or installed: you review and merge it "
+                           f"on GitHub.\n\nWhy: {rec['reason']}\n\n{d['diff']}"}
+
+    def open_pr(self, proposal: str, by: str) -> dict[str, Any]:
+        if not str(by).startswith("human:"):
+            raise PermissionError("only the owner opens a pull request for Jarvis's change")
+        rec = self._load(proposal)
+        if rec.get("pr"):
+            raise SelfModError(f"a pull request is already open: {rec['pr']['url']}")
+        if not rec.get("tested") or (rec.get("test") or {}).get("exit") != 0:
+            raise SelfModError("the tests have not passed; no pull request is opened")
+        for rel in rec["files"]:      # the record on disk is re-checked, not trusted
+            _changeable(rel)
+        self.check_shown(proposal, "pr")
+        if not (self.root / ".git").exists():
+            raise SelfModError(f"my code at {self.root} is not a git checkout, so there is "
+                               "nothing to open a pull request from")
+
+        def run(argv: list[str], cwd: Path = self.root) -> str:
+            r = self.cmd(argv, cwd)
+            if r.returncode != 0:
+                why = ((r.stderr or "") + (r.stdout or "")).strip()[-500:]
+                raise SelfModError(f"`{' '.join(argv[:3])}` failed: {why or r.returncode}")
+            return (r.stdout or "").strip()
+
+        branch = PR_PREFIX + proposal
+        run(["git", "fetch", "--quiet", "origin"])
+        base_ref = run(["git", "rev-parse", "--abbrev-ref", "origin/HEAD"])  # origin/main
+        base = base_ref.split("/", 1)[-1]
+        if not rec.get("pushed"):
+            for rel, meta in rec["base"].items():
+                r = self.cmd(["git", "show", f"{base_ref}:{rel}"], self.root)
+                there = r.stdout if r.returncode == 0 else None
+                if (_sha(there) if there is not None else None) != meta["sha"]:
+                    raise SelfModError(f"{rel} on {base_ref} is not the version the change "
+                                       "was tested against; propose again")
+            tmp = Path(tempfile.mkdtemp(prefix="bau-pr-"))
+            wt = tmp / "wt"
+            try:
+                run(["git", "worktree", "add", "--quiet", "-b", branch, str(wt), base_ref])
+                for rel, text in rec["files"].items():
+                    self._write(wt / rel, text)
+                run(["git", "add", "--", *rec["files"]], wt)
+                run(["git", "-c", "user.name=Jarvis (BAU)", "-c", "user.email=jarvis@bau.invalid",
+                     "commit", "--quiet", "-m", f"Jarvis: {rec['reason']}\n\nProposal "
+                     f"{proposal}, tested in the self lab; draft opened on {by}'s Accept."], wt)
+                run(["git", "push", "--quiet", "origin", f"{branch}:refs/heads/{branch}"], wt)
+            finally:
+                self.cmd(["git", "worktree", "remove", "--force", str(wt)], self.root)
+                self.cmd(["git", "branch", "-D", branch], self.root)
+                shutil.rmtree(tmp, ignore_errors=True)
+            rec["pushed"] = branch     # a retry after a failed gh opens the PR only
+            atomic_write_json(self._proposal_dir(proposal) / "proposal.json", rec)
+        test = rec.get("test") or {}
+        ran = " ".join(test.get("command", [])[-3:])
+        body = (f"{rec['reason']}\n\nProposed by Jarvis in his self lab ({proposal}) and "
+                f"opened as a draft on {by}'s Accept. Tests: `{ran}` exited "
+                f"{test.get('exit')} in the bubblewrap sandbox.\n\nFiles: "
+                + ", ".join(f"`{f}`" for f in sorted(rec["files"]))
+                + "\n\nJarvis never merges: the owner reviews, waits for CI, and merges.")
+        url = run(["gh", "pr", "create", "--draft", "--base", base, "--head", branch,
+                   "--title", f"Jarvis: {rec['reason'][:80]}", "--body", body])
+        rec["pr"] = {"url": url.splitlines()[-1] if url else "", "branch": branch,
+                     "base": base, "by": by, "at": datetime.now(UTC).isoformat(
+                         timespec="seconds")}
+        atomic_write_json(self._proposal_dir(proposal) / "proposal.json", rec)
+        self.audit.append("selfmod.pr_opened", by, {"proposal": proposal, "branch": branch,
+                                                     "url": rec["pr"]["url"],
+                                                     "files": sorted(rec["files"])})
+        return {"proposal": proposal, "pull_request": rec["pr"]["url"], "branch": branch,
+                "draft": True, "next": "review it on GitHub; merge only when CI is green"}

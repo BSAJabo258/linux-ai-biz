@@ -67,7 +67,9 @@
   source_url: https://www.ecfr.gov/current/title-16/part-425
   source_type: secondary_analysis
   last_verified: 2026-10-04
-  next_review: 2026-12-04
+  # Moved by the owner 2026-12-03: the business has not started, so the next
+  # review is set for 2027-01-01. Not re-verified on that date.
+  next_review: 2027-01-01
   legal_review_required: true
   notes: ANPRM issued 2026-03-11 per secondary sources (Sidley, Jones Day, Crowell). Regulation watcher must track the NPRM.
 

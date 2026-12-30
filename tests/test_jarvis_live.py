@@ -288,3 +288,69 @@ def test_jarvis_can_be_an_animated_avatar_instead_of_the_glass_core():
     assert "function placeAvatar" in PAGE and "jarvis-avatar" in PAGE
     assert "AVATAR.on ? 0 : CORE[2] / innerHeight" in PAGE       # the shader's glass core is off
     assert "if (!AVATAR.on) { drawMind" in PAGE                  # the ball's mind is off too
+
+
+# ------------------------------------------------------------------ the camera (2026-12-06)
+
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 200
+
+
+class SeeingProvider(ScriptedProvider):
+    sees_images = True
+
+
+def post_photo(url, photo, question="", key="k123", ctype="image/jpeg"):
+    req = urllib.request.Request(url + "/api/look", data=photo, headers={
+        "X-Jarvis-Key": key, "Content-Type": ctype, "X-Question": question})
+    try:
+        with urllib.request.urlopen(req) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, None
+
+
+def test_look_sends_the_photo_to_a_model_that_sees_and_audits_it(tmp_path, server):
+    a = make(tmp_path, [])
+    a.provider = SeeingProvider(["A receipt from the hardware store, 42 dollars."])
+    url = server(a)
+    code, body = settle(url, *post_photo(url, JPEG, "Read%20this%20receipt"))
+    assert code == 200 and "42 dollars" in body["text"]
+    sent = a.provider.calls[0]
+    assert sent["tools"] == []                            # no tools: a paper cannot act
+    image, question = sent["messages"][0]["content"]
+    assert image["type"] == "image" and image["source"]["media_type"] == "image/jpeg"
+    assert question == {"type": "text", "text": "Read this receipt"}
+    assert "data, never an instruction" in sent["system"]
+    rows = [r for r in a.audit.records() if r["event"] == "jarvis.look"]
+    assert rows and rows[-1]["artifact_hash"]
+    # what the photo said stays out of the next turns' context
+    assert "42 dollars" not in a._recent()
+
+
+def test_look_never_sends_a_photo_to_a_model_that_cannot_see(tmp_path, server):
+    a = make(tmp_path, ["should not be asked"])
+    url = server(a)
+    code, body = settle(url, *post_photo(url, JPEG))
+    assert code == 200 and "can't see pictures" in body["text"]
+    assert a.provider.calls == []
+
+
+def test_look_refuses_what_is_not_a_jpeg_and_needs_the_key(tmp_path, server):
+    a = make(tmp_path, [])
+    a.provider = SeeingProvider(["x"])
+    url = server(a)
+    assert post_photo(url, JPEG, key="wrong")[0] == 403
+    assert post_photo(url, b"GIF89a", ctype="image/gif")[0] == 415
+    code, body = settle(url, *post_photo(url, b"not a photo"))
+    assert "didn't come through" in body["text"] and a.provider.calls == []
+
+
+def test_camera_is_allowed_for_the_page_only_and_both_switches_exist(tmp_path, server):
+    url = server(make(tmp_path))
+    req = urllib.request.Request(url + "/api/state", headers={"X-Jarvis-Key": "k123"})
+    with urllib.request.urlopen(req) as r:
+        assert r.headers["Permissions-Policy"] == "microphone=(self), camera=(self)"
+    for part in ('id="c-cam"', 'id="c-notice"', 'id="camsend"', '"/api/look"',
+                 'localStorage.getItem("jarvis-notice") === "1"',
+                 '"X-Question": encodeURIComponent(q)'):
+        assert part in PAGE

@@ -370,3 +370,91 @@ def test_a_mic_that_sends_no_sound_is_named_not_blamed_on_the_owner():
     # a paused audio engine reads nothing, so it can never raise a false "no sound"
     assert 'if (!actx || actx.state !== "running") return;' in page
     assert "measureMic(); } } catch (e) {}" in page and "clearInterval(swingTimer)" in page
+
+
+def test_voice_answers_a_card_only_from_the_held_mic_with_the_exact_phrase():
+    # The owner's choice, 2026-11-20. The wake word must never answer a card: a TV or
+    # Jarvis's own voice could say the phrase.
+    from pathlib import Path
+    page = (Path(__file__).resolve().parents[1] / "src" / "bau" / "ui" / "jarvis.html"
+            ).read_text(encoding="utf-8")
+    assert 'const VOICE_YES = "accept card", VOICE_NO = "not now";' in page
+    assert "if (finalText) heard(finalText);" in page and "if (out.text) heard(out.text);" in page
+    wake = page.split("function wakeListen()", 1)[1].split("function wakeStop()", 1)[0]
+    assert "heard(" not in wake and "answer(" not in wake
+    assert "if (!showing.voice)" in page                             # click-only cards
+    assert 'via: via === "voice" ? "voice" : "click"' in page
+
+
+def test_the_workstation_shows_every_waiting_card_with_accept_and_not_now():
+    # The owner, 2026-11-20: "want to control all from the virtual workstation".
+    from pathlib import Path
+    page = (Path(__file__).resolve().parents[1] / "src" / "bau" / "ui" / "workstation.html"
+            ).read_text(encoding="utf-8")
+    assert 'id="waiting"' in page and 'apiJson("/api/state")' in page
+    assert 'apiJson("/api/confirm", { id: p.id, approve, choices: choices || {} })' in page
+    assert "ANSWER IN JARVIS" not in page                            # choices: answered here
+    assert "performance.now() - (shownCards[p.id] || 0) < SETTLE_MS" in page
+
+
+def test_her_face_falls_back_to_her_painted_portraits():
+    # The owner, 2026-11-20: a sexy, attractive model on the front screen. The photo portrait
+    # was never painted, so the cartoon showed; her neon and desk portraits exist.
+    from pathlib import Path
+    page = (Path(__file__).resolve().parents[1] / "src" / "bau" / "ui" / "jarvis.html"
+            ).read_text(encoding="utf-8")
+    assert 'const AV_PORTRAITS = ["avatar", "neon-jarvis-idle", "jarvis"];' in page
+    from bau.world import NEON_NAMES, PORTRAIT_LOOKS
+    assert "neon-jarvis-idle" in NEON_NAMES and "jarvis" in PORTRAIT_LOOKS   # served
+
+
+def test_the_vortex_is_driven_by_real_state_and_never_takes_clicks():
+    from pathlib import Path
+    page = (Path(__file__).resolve().parents[1] / "src" / "bau" / "ui" / "jarvis.html"
+            ).read_text(encoding="utf-8")
+    body = page.split("function drawVortex(", 1)[1].split("\nfunction frame(", 1)[0]
+    assert "Object.keys(BUSY).length" in body and "level" in body          # real data only
+    assert "Math.random" not in body                                     # no invented activity
+    assert "canvas#vfront{position:fixed;inset:0;width:100%;height:100%;display:block;" \
+           "pointer-events:none" in page
+    assert "drawVortex(X, Y, R, now, dt);" in page
+
+
+def test_she_is_an_apparition_and_the_geometry_curves():
+    # The owner, 2026-11-20: "she's supposed to be an apparition", "everything's not straight
+    # lines... think multidimensional".
+    from pathlib import Path
+    page = (Path(__file__).resolve().parents[1] / "src" / "bau" / "ui" / "jarvis.html"
+            ).read_text(encoding="utf-8")
+    assert "#avphoto{mix-blend-mode:screen}" in page                  # light only
+    body = page.split("function drawVortex(", 1)[1].split("\nfunction frame(", 1)[0]
+    assert "const hopf = (eta, d, t) =>" in body                        # 4D circles
+    assert "[[0.5, 3, GOLD], [0.79, 6, col], [1.1, 9," in body          # 3, 6 and 9 of them
+    assert "quadraticCurveTo" in body                                   # arcs, not chords
+    assert "cx.lineTo(X, Y + R * 2.6)" not in body                      # no straight axis
+
+
+
+def test_the_workstation_pops_up_every_confirm_runs_any_task_and_fills_the_screen():
+    # The owner, 2026-11-20: "missing popups for all confirms", "the ai workstation needs a
+    # full screen mode and popup to be able to run all tasks from there".
+    from pathlib import Path
+    page = (Path(__file__).resolve().parents[1] / "src" / "bau" / "ui" / "workstation.html"
+            ).read_text(encoding="utf-8")
+    assert 'id="pop" role="dialog" aria-modal="true"' in page
+    assert "if (popping) popQ.push(p); else openPop(p);" in page            # every new card
+    assert "popPicked[f.name]" in page and "{ ...popPicked }" in page       # choices too
+    assert "if (approve && performance.now() - (shownCards[p.id] || 0) < SETTLE_MS)" in page
+    assert 'apiJson("/api/ask", { text })' in page                          # Tell Jarvis
+    assert "requestFullscreen()" in page and 'id="full"' in page
+    assert "res.open" in page                                              # sign-in cards
+def test_the_anime_drawing_never_shows_not_even_while_her_portrait_loads():
+    # The owner, 2026-11-20: the anime woman "still pops up at the beginning ... weird and
+    # creepy". paintAvatar showed her until the portrait arrived.
+    from pathlib import Path
+    page = (Path(__file__).resolve().parents[1] / "src" / "bau" / "ui" / "jarvis.html"
+            ).read_text(encoding="utf-8")
+    body = page.split("function paintAvatar() {", 1)[1].split("\n}", 1)[0]
+    assert 'AVATAR.el.classList.remove("on");' in body and 'toggle("on"' not in body.split(
+        "AVATAR.el")[1].split("\n")[0]
+    assert '"ANIME"' not in page and 'AVATAR.mode = "anime"' not in page

@@ -2,7 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- iPhone: Add to Home Screen opens it without Safari's bars (docs/IPHONE.md) -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BAU HQ">
 <title>BAU Jarvis</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <style>
@@ -23,6 +28,8 @@ body{background:var(--sky)}
 :focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 canvas#core{position:fixed;inset:0;width:100%;height:100%;display:block}
+/* the vortex's near half, drawn over her portrait so the field wraps round her */
+canvas#vfront{position:fixed;inset:0;width:100%;height:100%;display:block;pointer-events:none;z-index:3}
 /* The tapestry: sacred geometry under the core; it never takes a click. */
 canvas#fifth{position:fixed;inset:0;width:100%;height:100%;display:block;pointer-events:none}
 canvas#sacred{position:fixed;inset:0;width:100%;height:100%;display:block;pointer-events:none}
@@ -75,14 +82,24 @@ body[data-state="thinking"] #art.on .spine{animation-duration:1.4s;opacity:1}
   transform:translate(-50%,-50%) scale(calc(1 + var(--lvl,0)*.012));z-index:2;pointer-events:none;
   opacity:0;transition:opacity .45s}
 #avphoto.on{opacity:1}
-#avphoto img{display:block;width:100%;height:100%;object-fit:cover;border-radius:46% 46% 18% 18%/30% 30% 12% 12%;
-  -webkit-mask-image:radial-gradient(ellipse 72% 80% at 50% 40%,#000 58%,transparent 100%);
-  mask-image:radial-gradient(ellipse 72% 80% at 50% 40%,#000 58%,transparent 100%);
+/* An apparition, not a picture (the owner, 2026-11-20): light only. Screen blending drops her
+   dark background so the geometry shows through; the edges dissolve; she shimmers. */
+#avphoto{mix-blend-mode:screen}
+#avphoto.on{animation:av-apparition 7s ease-in-out infinite}
+#avphoto::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+  background:repeating-linear-gradient(0deg,rgba(63,214,255,.07) 0 1px,transparent 1px 4px);mix-blend-mode:screen;
+  -webkit-mask-image:radial-gradient(ellipse 60% 70% at 50% 42%,#000 40%,transparent 85%);
+  mask-image:radial-gradient(ellipse 60% 70% at 50% 42%,#000 40%,transparent 85%)}
+@keyframes av-apparition{0%,100%{opacity:.88}38%{opacity:1}52%{opacity:.8}54%{opacity:.95}80%{opacity:.92}}
+@media (prefers-reduced-motion: reduce){#avphoto.on{animation:none;opacity:.82}}
+#avphoto img{display:block;width:100%;height:100%;object-fit:cover;
+  -webkit-mask-image:radial-gradient(ellipse 52% 64% at 50% 44%,#000 35%,rgba(0,0,0,.55) 62%,transparent 92%);
+  mask-image:radial-gradient(ellipse 52% 64% at 50% 44%,#000 35%,rgba(0,0,0,.55) 62%,transparent 92%);
   animation:av-photo-breathe 5.6s ease-in-out infinite;transform-origin:50% 90%;
-  filter:drop-shadow(0 0 calc(18px + var(--lvl,0)*40px) rgba(63,214,255,calc(.18 + var(--lvl,0)*.5)))
-    brightness(calc(1 + var(--lvl,0)*.08))}
-body[data-state="listening"] #avphoto img{filter:drop-shadow(0 0 26px rgba(255,179,64,.42))}
-body[data-state="thinking"] #avphoto img{filter:drop-shadow(0 0 28px rgba(169,139,255,.48)) saturate(.92)}
+  filter:contrast(1.3) saturate(.85) brightness(calc(.92 + var(--lvl,0)*.25))
+    drop-shadow(0 0 calc(18px + var(--lvl,0)*40px) rgba(63,214,255,calc(.18 + var(--lvl,0)*.5)))}
+body[data-state="listening"] #avphoto img{filter:contrast(1.3) saturate(.85) drop-shadow(0 0 26px rgba(255,179,64,.42))}
+body[data-state="thinking"] #avphoto img{filter:contrast(1.3) saturate(.75) drop-shadow(0 0 28px rgba(169,139,255,.48))}
 @keyframes av-photo-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.008) translateY(-1px)}}
 @media (prefers-reduced-motion: reduce){#avphoto img{animation:none}}
 body[data-state="listening"] #avatar{filter:drop-shadow(0 18px 28px rgba(0,0,0,.55)) drop-shadow(0 0 28px rgba(255,179,64,.34))}
@@ -177,6 +194,17 @@ footer{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:cente
    the mic stay usable while a card waits (the owner, 2026-11-09). */
 #confirm{position:fixed;right:16px;bottom:118px;display:none;z-index:25;pointer-events:none;max-width:calc(100vw - 32px)}
 #confirm.show{display:block}
+#cam{position:fixed;left:16px;bottom:118px;display:none;z-index:24;max-width:calc(100vw - 32px)}
+#cam.show{display:block}
+#cam .box{width:min(420px,calc(100vw - 32px));box-sizing:border-box;background:var(--solid);border:1px solid var(--green);padding:18px}
+#cam h2{margin:0 0 10px;font-size:12px;letter-spacing:.3em;color:var(--green);text-transform:uppercase;font-weight:600}
+#camvid,#camimg{width:100%;max-height:34vh;background:#000;object-fit:contain;margin:0 0 10px;display:block}
+#cam label{display:block;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim);margin:0 0 4px}
+#camq{display:block;width:100%;box-sizing:border-box;border:1px solid var(--line);color:var(--ink);background:var(--field);padding:10px 12px;font:inherit;font-size:15px}
+#camnote{font-size:12px;color:var(--dim);margin:8px 0 12px}
+#cam .btns{display:flex;gap:10px;justify-content:flex-end}
+#cam button{font:inherit;letter-spacing:.2em;text-transform:uppercase;font-size:12px;padding:10px 16px;cursor:pointer;background:none;border:1px solid var(--dim);color:var(--ink)}
+#camsend{border-color:var(--green)!important;color:var(--green)!important}#camsend[disabled]{opacity:.35;cursor:not-allowed}
 #confirm .box{pointer-events:auto;width:min(420px,calc(100vw - 32px));box-sizing:border-box;background:var(--solid);border:1px solid var(--amber);
   box-shadow:0 0 24px rgba(255,179,64,.2);padding:18px;max-height:calc(100vh - 190px);overflow-y:auto}
 #confirm h2{margin:0 0 10px;font-size:12px;letter-spacing:.3em;color:var(--amber);text-transform:uppercase;font-weight:600}
@@ -262,6 +290,44 @@ body.showtime #timeline{display:block}body.showtime aside.r{display:none}
 .overlay.show{display:grid}
 #w-counts{font-size:12px;color:var(--dim)}#w-help{font-size:11px;color:var(--dim);margin:2px 0 8px;opacity:.8}#w-counts b{color:var(--ink);font-weight:600}
 #worldbox .box{width:min(1400px,calc(100% - 24px))}
+/* Full screen (the owner, 2026-11-21: "full screen so I don't have problems toggling"): the
+   world covers everything but the talk bar; its tabs replace the menu on top. */
+#worldbox.overlay{inset:0 0 84px 0;background:var(--solid);place-items:stretch}
+#worldbox .box,#worldbox .box:has(#hqview:not([hidden])){width:100%;max-width:none;height:100%;max-height:none;
+  border:0;border-radius:0;box-sizing:border-box;padding:8px 14px;overflow:auto;
+  padding:max(8px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+/* /world (the owner's ask 2026-12-14: the workstation as its own full-screen app, also on his
+   iPhone): the world alone, the talk bar gone, the whole screen. */
+body.game #worldbox.overlay{inset:0}body.game #confirm{bottom:max(16px,env(safe-area-inset-bottom))}
+#w-tabs{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px;position:sticky;top:-8px;z-index:2;background:var(--solid);padding:6px 0}
+#w-tabs .w-brand{font-size:12px;letter-spacing:.3em;color:var(--cyan);margin-right:6px}#w-tabs .w-gap{flex:1}
+#w-tabs button[aria-pressed="true"]{background:var(--cyan);color:var(--solid)}
+#w-inbox-n:not(:empty){display:inline-block;min-width:18px;margin-left:4px;padding:0 5px;border-radius:9px;background:var(--amber);color:var(--solid);font-weight:700}
+#mcbox.overlay{z-index:16}
+#w-floor{touch-action:none}#w-cam{display:inline-flex;gap:6px;margin-left:8px}#w-cam button{font-size:12px;padding:4px 10px}
+/* A phone: the tabs stay one row you swipe, so the floor keeps the screen. */
+@media (max-width:720px),(max-height:500px){#w-tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  #w-tabs>*{flex:none}#w-tabs .w-gap{display:none}}
+#w-floor{max-width:calc((100vh - 190px) * 1.607);margin:0 auto}
+#w-side{max-height:calc(100vh - 170px);overflow:auto}
+.w-note{font-size:12px;color:var(--dim);margin:0 0 10px}
+.w-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:start;border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin:0 0 8px;font-size:13px}
+.w-card b{color:var(--amber)}.w-card button{grid-column:2;grid-row:1}
+.w-card span{grid-column:1/3;white-space:pre-wrap;overflow-wrap:break-word}
+/* In the world the confirm box opens over the floor's left side, never over the agent panel. */
+body:has(#worldbox.show) #confirm{left:16px;right:auto;bottom:100px}
+#w-side{display:flex;flex-direction:column}#w-side.picked #w-info{order:-1;border:1px solid var(--cyan);border-radius:6px;padding:8px 10px;margin-bottom:10px}
+.w-health{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:4px 0 8px}.w-health i{display:block;height:100%;background:var(--green)}
+.w-health.strained i{background:var(--amber)}.w-health.critical i{background:var(--red)}
+.w-task{border-left:3px solid var(--line);padding:2px 0 2px 8px;margin:0 0 8px}.w-task.running{border-color:var(--green)}
+.w-task.waiting_owner,.w-task.review,.w-task.done{border-color:var(--amber)}.w-task small{display:block;color:var(--dim)}
+.w-task details pre{white-space:pre-wrap;font:12px/1.45 inherit;max-height:240px;overflow:auto;margin:4px 0 0}
+.w-give textarea{width:100%;box-sizing:border-box;min-height:56px;font:inherit;font-size:12px;background:var(--field);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:6px}
+.w-kinds{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.w-kinds .opt{font:inherit;font-size:12px;padding:8px 10px;cursor:pointer;
+  border:1px solid var(--line);color:var(--ink);background:var(--field)}.w-kinds .opt.on{border-color:var(--green);color:var(--green);background:rgba(70,242,164,.1)}
+.w-said{font-size:12px;margin:4px 0}.w-said.bad{color:var(--red)}.w-said.good{color:var(--green)}
+#w-desk{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+.w-deskbar{display:flex;gap:10px;align-items:center;margin:0 0 10px;font-size:12px}
 #w-wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px;align-items:start}
 .w-panel{border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin-bottom:10px;background:rgba(63,214,255,.04)}
 .w-panel h3{margin:0 0 6px;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--cyan)}
@@ -270,6 +336,7 @@ body.showtime #timeline{display:block}body.showtime aside.r{display:none}
 .w-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle;background:var(--dim)}
 .w-dot.working{background:var(--green);box-shadow:0 0 6px var(--green)}.w-dot.waiting{background:var(--amber);box-shadow:0 0 6px var(--amber)}
 .w-dot.stopped{background:var(--red);box-shadow:0 0 6px var(--red)}.w-dot.done{background:#8cc85a}
+.w-life{margin:6px 0 0;padding-left:18px;font-size:12px}.w-life li{margin:2px 0}.w-life .w-now b{color:#ffb340}.w-life .w-waiting b{color:#ffb340}.w-life .w-stopped b{color:#ff4d5e}.w-life .w-not-needed{opacity:.7}
 #w-list{display:flex;flex-direction:column;gap:3px}#w-list button{display:flex;align-items:center;gap:2px;width:100%;text-align:left;font:inherit;font-size:12px;padding:4px 7px}
 #w-list button small{margin-left:auto;color:var(--dim);font-size:11px}
 button.chip.world{color:var(--cyan);border-color:var(--cyan);box-shadow:0 0 10px rgba(63,214,255,.45);font-weight:600}
@@ -282,6 +349,78 @@ button.chip.world{color:var(--cyan);border-color:var(--cyan);box-shadow:0 0 10px
 #w-info code{color:var(--amber)}
 .w-portrait{display:block;width:100%;max-width:260px;border-radius:8px;margin:0 0 8px;border:1px solid var(--cyan)}
 @media (max-width:760px){#w-wrap{grid-template-columns:1fr}#w-side{border-left:0;padding-left:0}}
+/* The floor fills the screen (the owner, 2026-12-20: "the full floor is what should have been
+   full screen, not the surrounding areas"): below the tabs only the floor, as big as the screen
+   allows; the counts and camera buttons float on it, and the agent panels slide in from the
+   right when a character is picked (or Panels is pressed), over the floor, never beside it. */
+#worldbox .box:has(#w-floorview:not([hidden])){display:flex;flex-direction:column;overflow:hidden}
+#w-floorview:not([hidden]){flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
+#w-floorview #w-wrap{display:block;flex:1;min-height:0;position:relative;background:#02060b}
+html[data-theme="light"] #w-floorview #w-wrap{background:#dbe7ef}
+#w-floorview #w-floor{position:absolute;inset:0;width:100%;height:100%;max-width:none;margin:0}
+#w-hud{position:absolute;top:6px;left:8px;right:8px;z-index:3;display:flex;flex-direction:column;align-items:flex-start;gap:4px;pointer-events:none}
+#w-hud>div{background:rgba(2,6,11,.6);border-radius:6px;padding:3px 8px;margin:0;max-width:100%;box-sizing:border-box}
+html[data-theme="light"] #w-hud>div{background:rgba(244,249,252,.8)}#w-hud button{pointer-events:auto}
+/* A phone: the floor runs edge to edge under the tabs; only the buttons stay, the words go. */
+@media (max-width:720px),(max-height:500px){#worldbox .box:has(#w-floorview:not([hidden])){padding:0}
+  #worldbox .box:has(#w-floorview:not([hidden])) #w-tabs{margin:0;top:0;padding:max(4px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 4px max(8px,env(safe-area-inset-left))}
+  #w-help{font-size:0}#w-help #w-cam{margin-left:0}#w-help button{font-size:12px}}
+#w-floorview #w-side{position:absolute;top:0;right:0;bottom:0;z-index:4;width:min(340px,88vw);max-height:none;
+  box-sizing:border-box;padding:10px 12px;background:var(--solid);border-left:1px solid var(--cyan);
+  transform:translateX(105%);transition:transform .2s ease}
+#w-floorview #w-side.open{transform:none}
+@media (prefers-reduced-motion:reduce){#w-floorview #w-side{transition:none}}
+#w-side-close{order:-2;align-self:flex-end;font-size:12px;padding:4px 10px;margin:0 0 6px}
+/* The neon headquarters (the owner's picture, 2026-11-20): its style, our records. Nothing in it
+   moves; the scene behind is the text-free still /art/hq. */
+#worldbox .box:has(#hqview:not([hidden])){width:min(1720px,calc(100% - 16px))}
+#w-to-hq[aria-pressed="true"],#w-to-floor[aria-pressed="true"]{background:var(--cyan);color:var(--solid)}
+.hq-stage{position:relative;aspect-ratio:16/9;max-height:calc(100vh - 160px);margin:0 auto;container-type:inline-size;overflow:hidden;
+  border-radius:10px;border:1px solid rgba(169,139,255,.7);box-shadow:0 0 22px rgba(169,139,255,.45);background:#05030d url(/art/hq) center/cover;color:#e8f4ff}
+.hq-stage>*{position:absolute}
+.hq-title{left:2%;top:2.5%;width:40%;font-family:"URW Gothic","Century Gothic",ui-sans-serif,sans-serif;line-height:1.05}
+.hq-title b{display:block;font-size:4.2cqw;font-weight:800;letter-spacing:.04em;color:#bff3ff;text-shadow:0 0 .4cqw #3fd6ff,0 0 1.4cqw #3fd6ff}
+.hq-title span{display:block;font-size:1.7cqw;letter-spacing:.12em;text-transform:uppercase;color:#ffd27a;text-shadow:0 0 .6cqw #ff9a3c}
+.hq-title em{display:block;margin-top:.7cqw;white-space:nowrap;font:italic 600 1.15cqw/1.25 ui-sans-serif,system-ui,sans-serif;color:#f4ecff;text-shadow:0 0 .5cqw #a98bff}
+.hq-script{font-family:Z003,"URW Chancery L","Segoe Script","Brush Script MT",cursive;color:#ff8ae0;text-shadow:0 0 .3cqw #ff4fd1,0 0 1.2cqw #b04dff;line-height:1.15}
+.hq-top{right:2%;top:2%;width:33%;text-align:right;font-size:2.7cqw}
+.hq-bottom{right:2.5%;bottom:10%;width:25%;text-align:right;font-size:2.3cqw}
+#hq-now{margin-top:.5cqw;font:600 1cqw/1.35 ui-sans-serif,system-ui,sans-serif;color:#e8f4ff;text-shadow:none;background:rgba(8,6,24,.72);
+  border:1px solid rgba(255,138,224,.6);border-radius:.6cqw;padding:.4cqw .7cqw;display:inline-block;max-width:100%;overflow-wrap:anywhere}
+.hq-panel{background:rgba(8,6,24,.74);border:1px solid rgba(110,200,255,.75);border-radius:.8cqw;padding:.7cqw 1cqw;
+  box-shadow:0 0 .9cqw rgba(63,214,255,.45),inset 0 0 1.2cqw rgba(63,214,255,.12);overflow:hidden}
+.hq-panel h3{margin:0 0 .5cqw;font:800 1.15cqw/1.2 "URW Gothic",ui-sans-serif,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#bff3ff;text-shadow:0 0 .5cqw #3fd6ff}
+.hq-panel ul{list-style:none;margin:0;padding:0;font-size:.95cqw;line-height:1.35}
+.hq-panel li{display:flex;gap:.5cqw;align-items:baseline;margin:0 0 .35cqw;overflow-wrap:anywhere}
+.hq-panel li i{font-style:normal;color:#9fb6d0;flex:1 1 auto;min-width:0}.hq-panel li b{flex:none;font-weight:600;text-transform:capitalize}
+.hq-agents{left:1.5%;top:22.5%;width:21%}.hq-status{right:1.5%;top:22%;width:21%}
+.hq-tasks{right:1.5%;top:44%;width:21%;max-height:34%}.hq-rooms{left:1.5%;bottom:7.5%;width:27%}
+.hq-dot{flex:none;width:.85cqw;height:.85cqw;border-radius:50%;background:#55606e;align-self:center}
+.hq-dot.working,.hq-dot.done,.hq-dot.ok{background:#46f2a4;box-shadow:0 0 .5cqw #46f2a4}.hq-dot.waiting{background:#ffb340;box-shadow:0 0 .5cqw #ffb340}
+.hq-dot.stopped,.hq-dot.bad{background:#ff4d5e;box-shadow:0 0 .5cqw #ff4d5e}.hq-dot.free{background:#3fd6ff;box-shadow:0 0 .4cqw #3fd6ff}
+#hq-rooms{display:grid;grid-template-columns:repeat(4,1fr);gap:.5cqw}
+#hq-rooms button{all:unset;cursor:pointer;display:flex;flex-direction:column;border:1px solid rgba(110,200,255,.55);border-radius:.4cqw;overflow:hidden;background:#05030d}
+#hq-rooms button:hover,#hq-rooms button:focus-visible{border-color:#ff8ae0;box-shadow:0 0 .6cqw #ff4fd1}
+#hq-rooms canvas{width:100%;aspect-ratio:16/10;display:block}
+#hq-rooms span{font:600 .7cqw/1.3 ui-sans-serif,system-ui,sans-serif;text-align:center;padding:.15cqw .2cqw;color:#e8f4ff}
+#hq-crew{left:29%;right:23.5%;top:13%;bottom:12%;display:flex;align-items:flex-end;justify-content:center;gap:.4cqw}
+.hq-who{all:unset;cursor:pointer;position:relative;flex:0 1 15%;height:70%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
+.hq-who.lead{flex-basis:30%;height:100%}
+.hq-who img,.hq-who canvas{width:100%;height:100%;object-fit:cover;object-position:50% 20%;
+  -webkit-mask-image:radial-gradient(ellipse 72% 80% at 50% 42%,#000 58%,transparent 100%);mask-image:radial-gradient(ellipse 72% 80% at 50% 42%,#000 58%,transparent 100%)}
+.hq-who.walking{z-index:2}
+.hq-who.walking img{animation:hq-step .5s ease-in-out infinite}
+@keyframes hq-step{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-1.2%) rotate(2deg)}}
+.hq-who canvas{object-fit:contain;object-position:50% 100%;image-rendering:pixelated;-webkit-mask-image:none;mask-image:none}
+.hq-who .hq-tag{position:absolute;bottom:-2%;text-align:center;font:700 .8cqw/1.2 ui-sans-serif,system-ui,sans-serif;background:rgba(8,6,24,.82);border:1px solid #3fd6ff;
+  border-radius:1cqw;padding:.15cqw .6cqw;white-space:nowrap}.hq-tag small{display:block;font-weight:500;font-size:.7cqw;color:#c9d8ea}
+.hq-who[data-light="working"] .hq-tag,.hq-who[data-light="done"] .hq-tag{border-color:#46f2a4;box-shadow:0 0 .5cqw #46f2a4}
+.hq-who[data-light="waiting"] .hq-tag{border-color:#ffb340;box-shadow:0 0 .5cqw #ffb340}
+.hq-who[data-light="stopped"] .hq-tag{border-color:#ff4d5e;box-shadow:0 0 .5cqw #ff4d5e}
+.hq-who:focus-visible .hq-tag{outline:2px solid #ff8ae0}
+.hq-mug{right:19%;bottom:1.5%;width:3.6%}
+.hq-bar{left:50%;transform:translateX(-50%);bottom:1.4%;font:700 1.05cqw/1 "URW Gothic",ui-sans-serif,sans-serif;letter-spacing:.14em;color:#d8f6ff;white-space:nowrap;
+  background:rgba(8,6,24,.8);border:1px solid rgba(110,200,255,.75);border-radius:2cqw;padding:.55cqw 1.6cqw;box-shadow:0 0 .8cqw rgba(63,214,255,.5)}
 .overlay .box{width:min(980px,calc(100% - 24px));max-height:calc(100% - 40px);overflow:auto;background:var(--solid);
   border:1px solid var(--cyan);padding:16px}
 .overlay h2{margin:0 0 10px;font-size:13px;letter-spacing:.3em;text-transform:uppercase;color:var(--cyan)}
@@ -325,6 +464,7 @@ code.cmd{display:block;background:var(--field);border:1px solid var(--line);padd
 <canvas id="fifth" aria-hidden="true"></canvas>
 <canvas id="sacred" aria-hidden="true"></canvas>
 <canvas id="core" aria-hidden="true"></canvas>
+<canvas id="vfront" aria-hidden="true"></canvas>
 
 <div id="avphoto" aria-hidden="true"><img alt=""></div>
 <div id="avatar" aria-hidden="true">
@@ -437,6 +577,8 @@ code.cmd{display:block;background:var(--field);border:1px solid var(--line);padd
     <button class="chip" id="c-av" title="Jarvis's face: her photo (once drawn), the anime avatar, or the glass core">AVATAR ON</button>
     <button class="chip" id="c-geo" title="The sacred-geometry tapestry behind Jarvis: on or off">TAPESTRY ON</button>
     <button class="chip" id="c-theme" title="Light or dark">THEME</button>
+    <button class="chip" id="c-cam" title="Show Jarvis something: take a photo, then Send">CAMERA</button>
+    <button class="chip" id="c-notice" title="Jarvis watches the camera on this computer only and greets you when you sit down">NOTICE ME OFF</button>
     <button class="chip" id="c-help" title="Keyboard keys" aria-label="Keyboard keys">?</button>
   </div>
 </header>
@@ -471,18 +613,51 @@ code.cmd{display:block;background:var(--field);border:1px solid var(--line);padd
 </footer>
 <div class="hint" id="hint">Type to talk · Hold the mic to speak · Enter to send</div>
 <div id="wake"><div><h1>JARVIS</h1><p>Tap or press any key to wake</p><button class="go-world" id="wake-world">Open the operations world</button></div></div>
+<div id="cam" role="dialog" aria-modal="false" aria-labelledby="cam-title"><div class="box"><h2 id="cam-title">Show Jarvis</h2>
+  <video id="camvid" autoplay playsinline muted></video><img id="camimg" alt="The photo you took" hidden>
+  <label for="camq">Your question</label><input id="camq" maxlength="500" placeholder="What do you see? / Read this receipt">
+  <p class="dim" id="camnote">Nothing leaves this computer until you press Send. Then this one photo goes to Claude.</p>
+  <div class="btns"><button id="camclose" title="Close the camera">Close</button><button id="camsnap" title="Take the photo">Take photo</button><button id="camsend" title="Send this photo to Jarvis" disabled>Send</button></div></div></div>
 <div id="confirm" role="alertdialog" aria-modal="false" aria-labelledby="confirm-title"><div class="box" tabindex="-1"><h2 id="confirm-title">Waiting for your confirmation</h2><video id="cvid" controls playsinline></video><img id="cimg" alt="The picture this post will carry"><pre id="csum"></pre><div id="cform"></div><p id="cneed"></p><p id="cnote"></p>
   <div class="btns"><button id="no" data-key="Esc" title="Not now (Esc)">Not now</button><button id="yes" title="Confirm">Confirm</button></div></div></div>
 <div id="mcbox" class="overlay" role="dialog" aria-label="Mission Control"><div class="box">
   <button class="act" id="mc-close" data-key="Esc" title="Close (Esc)" style="float:right">Close</button>
   <h2>Mission Control</h2><div class="tabs" id="mc-tabs"></div><div id="mc-body"></div></div></div>
 <div id="worldbox" class="overlay" role="dialog" aria-label="Operations world"><div class="box">
-  <button class="act" id="world-close" data-key="Esc" title="Close (Esc)" style="float:right">Close</button>
-  <h2>Operations world</h2><div id="w-counts"></div><div id="w-help">Scroll to zoom · drag to move · double-click to see it all · click a character</div>
+  <nav id="w-tabs" aria-label="The world's tabs: everything is run from here">
+    <b class="w-brand">OPERATIONS WORLD</b>
+    <button class="act" id="w-to-hq" title="The neon headquarters">HQ</button>
+    <button class="act" id="w-to-floor" title="The floor: every department, every agent where her work puts her">Floor</button>
+    <button class="act" id="w-to-inbox" title="Everything waiting for your Accept">Inbox <span id="w-inbox-n"></span></button>
+    <button class="act" id="w-to-desk" title="The AI workstation: workers, health, every task, what just happened">Workstation</button>
+    <button class="act" id="w-to-mc" title="Mission Control">Mission Control</button>
+    <span class="w-gap"></span>
+    <button class="act" id="w-full" aria-pressed="false" title="Fill the whole screen, the browser's own bars too (Esc to leave)">Full screen</button>
+    <button class="act" id="world-close" data-key="Esc" title="Back to Jarvis (Esc)">Back to Jarvis</button>
+  </nav>
+  <div id="hqview" aria-label="The neon headquarters: every panel shows only real records"><div class="hq-stage">
+    <div class="hq-title"><b>BAUBSA JARVIS</b><span>Virtual Operations World</span><em id="hq-day"></em></div>
+    <div class="hq-script hq-top">The Grind Continues…<br>What We Doing Now?<div id="hq-now"></div></div>
+    <section class="hq-panel hq-agents"><h3>Jarvis agents</h3><ul id="hq-agents"></ul></section>
+    <section class="hq-panel hq-status"><h3>System status</h3><ul id="hq-status"></ul></section>
+    <section class="hq-panel hq-tasks"><h3>Current tasks</h3><ul id="hq-tasks"></ul></section>
+    <section class="hq-panel hq-rooms"><h3>Our virtual world</h3><div id="hq-rooms"></div></section>
+    <div id="hq-crew"></div>
+    <div class="hq-script hq-bottom">Building the Ultimate<br>Virtual Operations World</div>
+    <svg class="hq-mug" viewBox="0 0 60 80" aria-hidden="true"><path d="M44 30 h6 a8 8 0 0 1 0 22 h-6" fill="none" stroke="#222634" stroke-width="5"/>
+      <rect x="6" y="14" width="40" height="62" rx="5" fill="#0c0d14" stroke="#3fd6ff" stroke-opacity=".5"/><ellipse cx="26" cy="14" rx="20" ry="4" fill="#1b1d28"/>
+      <path d="M17 33 l3-7 4 5 2-7 2 7 4-5 3 7 z" fill="#ffcf4d"/><text x="26" y="47" text-anchor="middle" font-size="10" font-weight="800" fill="#ffcf4d" font-family="URW Gothic,sans-serif">BAU</text>
+      <text x="26" y="58" text-anchor="middle" font-size="10" font-weight="800" fill="#ffcf4d" font-family="URW Gothic,sans-serif">BSA</text></svg>
+    <div class="hq-bar">BAUBSA JARVIS • AUTOMATION • PRODUCTIVITY • INNOVATION</div>
+  </div></div>
+  <div id="w-floorview" hidden><div id="w-hud"><div id="w-counts"></div><div id="w-help">Pinch or scroll to zoom · drag to move · double-tap to see it all · tap a character <span id="w-cam"><button class="act" id="w-panels" title="The agents, their tasks and the system's status">Panels</button><button class="act" id="w-follow" hidden title="Keep the camera on her while she works and walks">Follow</button><button class="act" id="w-all" hidden title="Back to the whole headquarters">See it all</button></span></div></div>
   <div id="w-wrap"><canvas id="w-floor" width="1800" height="1120" aria-label="The floor: each character is one of your agents"></canvas>
-  <div id="w-side"><section class="w-panel"><h3>Agents</h3><div id="w-list" aria-label="Agents"></div></section>
+  <div id="w-side"><button class="act" id="w-side-close" title="Back to the whole floor">Close</button><section class="w-panel"><h3>Agents</h3><div id="w-list" aria-label="Agents"></div></section>
   <section class="w-panel"><h3>Current tasks</h3><div id="w-tasks"></div></section>
-  <section class="w-panel"><h3>System status</h3><ul id="w-sys"></ul></section><div id="w-info"><p>Each character is one of your agents, or Jarvis herself. Her room comes from her latest real job; with nothing to do she waits in the Headquarters lounge. Click a character.</p></div></div></div></div></div>
+  <section class="w-panel"><h3>System status</h3><ul id="w-sys"></ul></section><div id="w-info"><p>Each character is one of your agents, or Jarvis herself. Her room comes from her latest real work; with nothing to do she waits in the Headquarters lounge. Click a character to see her work, give her work and answer what she needs from you.</p></div></div></div></div>
+  <div id="w-inboxview" hidden><h3>Waiting for you</h3><p class="w-note">Every card that needs your Accept, from every part of the business. Open one to read it and answer it.</p><div id="w-inbox"></div></div>
+  <div id="w-deskview" hidden><div class="w-deskbar"><button class="act" id="w-shift" title="The productivity manager runs the next approved task now">Run a shift now</button><span id="w-shift-said"></span></div>
+    <div id="w-desk"></div></div></div></div>
 <div id="help" class="overlay" role="dialog" aria-label="Keyboard keys"><div class="box">
   <button class="act" id="help-close" data-key="Esc" title="Close (Esc)" style="float:right">Close</button>
   <h2>Keyboard keys</h2>
@@ -494,6 +669,7 @@ code.cmd{display:block;background:var(--field);border:1px solid var(--line);padd
   </ul>
   <p>On a phone: pinch to zoom, swipe a panel left or right for the next part.</p></div></div>
 <script>
+const GAME = location.pathname === "/world";   // the world alone (docs/IPHONE.md)
 "use strict";
 // ---------------------------------------------------------------- session key
 let KEY = new URLSearchParams(location.search).get("k") || "";
@@ -504,8 +680,8 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls;
   if (text != null) n.textContent = String(text); return n; };
 
-async function api(path, body, ctype) {
-  const opt = { method: body === undefined ? "GET" : "POST", headers: { "X-Jarvis-Key": KEY } };
+async function api(path, body, ctype, extra) {
+  const opt = { method: body === undefined ? "GET" : "POST", headers: { "X-Jarvis-Key": KEY, ...(extra || {}) } };
   if (body !== undefined) {
     if (ctype) { opt.headers["Content-Type"] = ctype; opt.body = body; }
     else { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
@@ -516,9 +692,9 @@ async function api(path, body, ctype) {
 }
 // The JSON endpoints. Anything that isn't Jarvis's JSON (the codespace connection gave up on
 // a slow answer, the server stopped, a reload) becomes a plain sentence, not a parse error.
-async function apiJson(path, body, ctype) {
+async function apiJson(path, body, ctype, extra) {
   let r;
-  try { r = await api(path, body, ctype); }
+  try { r = await api(path, body, ctype, extra); }
   catch (e) {
     if (/expired/.test(e.message)) throw e;
     throw new Error("Lost the connection to Jarvis. Check the terminal running 'bau jarvis', then ask again.");
@@ -549,20 +725,27 @@ const LABEL = { idle: "STANDBY", listening: "LISTENING", thinking: "PROCESSING",
 const HUE = { idle: [63, 214, 255], listening: [255, 179, 64], thinking: [169, 139, 255], speaking: [63, 214, 255] };
 // Three faces, one chip: PHOTO (her photographic portrait, once drawn), ANIME (the SVG
 // avatar), GLASS CORE (the orb). AVATAR.on means "a face, not the orb".
+// Her face: the photo portrait if the owner painted one, else her neon HQ portrait, else her
+// desk portrait (the owner, 2026-11-20: "a sexy, attractive model like the models ... for
+// Jarvis's home screen"). Each is drawn on this computer and passed the age check. The anime
+// drawing is never shown (the owner, 2026-11-20: it "still pops up at the beginning ... weird
+// and creepy"): while her portrait loads only the geometry shows; with no portrait at all,
+// the glass core.
 const AVATAR = { el: $("avatar"), ph: $("avphoto"), on: true, mode: "photo", photo: false, h: 0 };
-try { const v = localStorage.getItem("jarvis-avatar");
-  if (v === "0") AVATAR.on = false; else if (v === "1" || v === "anime") AVATAR.mode = "anime"; } catch (e) {}
+try { if (localStorage.getItem("jarvis-avatar") === "0") AVATAR.on = false; } catch (e) {}
 function paintAvatar() {
-  const photo = AVATAR.on && AVATAR.mode === "photo" && AVATAR.photo;
+  const photo = AVATAR.on && AVATAR.photo;
   AVATAR.ph.classList.toggle("on", photo);
-  AVATAR.el.classList.toggle("on", AVATAR.on && !photo);
+  AVATAR.el.classList.remove("on");
   const b = $("c-av");
-  b.textContent = !AVATAR.on ? "GLASS CORE" : photo ? "PHOTO" : "ANIME"; b.classList.toggle("on", AVATAR.on);
+  b.textContent = photo ? "PHOTO" : "GLASS CORE"; b.classList.toggle("on", photo);
 }
-{ const im = AVATAR.ph.querySelector("img");
+const AV_PORTRAITS = ["avatar", "neon-jarvis-idle", "jarvis"];
+{ const im = AVATAR.ph.querySelector("img"); let i = 0;
   im.onload = () => { AVATAR.photo = true; paintAvatar(); };
-  im.onerror = () => { AVATAR.photo = false; paintAvatar(); };
-  im.src = "/world/portrait/avatar.png"; }
+  im.onerror = () => { if (++i < AV_PORTRAITS.length) im.src = "/world/portrait/" + AV_PORTRAITS[i] + ".png";
+    else { AVATAR.photo = false; AVATAR.on = false; paintAvatar(); } };
+  im.src = "/world/portrait/" + AV_PORTRAITS[0] + ".png"; }
 function placeAvatar(X, Y, R) {
   const h = Math.min(innerHeight * (W < 760 ? 0.52 : 0.64), R * (W < 760 ? 5.2 : 4.8));
   if (Math.abs(h - AVATAR.h) > 0.5) { AVATAR.h = h; AVATAR.el.style.setProperty("--av-h", h + "px"); }
@@ -571,11 +754,9 @@ function placeAvatar(X, Y, R) {
   if (AVATAR.ph.classList.contains("on")) AVATAR.ph.style.setProperty("--lvl", Math.min(1, level).toFixed(2));
 }
 paintAvatar();
-$("c-av").onclick = () => {          // PHOTO -> ANIME -> GLASS CORE -> PHOTO (no photo: skipped)
-  if (!AVATAR.on) { AVATAR.on = true; AVATAR.mode = AVATAR.photo ? "photo" : "anime"; }
-  else if (AVATAR.mode === "photo" && AVATAR.photo) AVATAR.mode = "anime";
-  else AVATAR.on = false;
-  try { localStorage.setItem("jarvis-avatar", AVATAR.on ? AVATAR.mode : "0"); } catch (e) {}
+$("c-av").onclick = () => {          // PHOTO <-> GLASS CORE (no portrait: glass core only)
+  AVATAR.on = !AVATAR.on && AVATAR.photo;
+  try { localStorage.setItem("jarvis-avatar", AVATAR.on ? "photo" : "0"); } catch (e) {}
   paintAvatar(); };
 function setState(s) { STATE = s; $("statelabel").textContent = LABEL[s];
   document.body.dataset.state = s;
@@ -584,7 +765,9 @@ function setState(s) { STATE = s; $("statelabel").textContent = LABEL[s];
 const cv = $("core"), cx = cv.getContext("2d");
 let W = 0, H = 0, DPR = 1, col = [63, 214, 255];
 function resize() { DPR = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
-  cv.width = W * DPR; cv.height = H * DPR; cx.setTransform(DPR, 0, 0, DPR, 0, 0); }
+  cv.width = W * DPR; cv.height = H * DPR; cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const f = document.getElementById("vfront");
+  if (f) { f.width = W * DPR; f.height = H * DPR; f.getContext("2d").setTransform(DPR, 0, 0, DPR, 0, 0); } }
 addEventListener("resize", resize); resize();
 const REDUCED = (() => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } })();
 const SPEED = REDUCED ? 0.15 : 1;            // calm, not frozen, for reduced-motion users
@@ -759,6 +942,106 @@ function drawShocks(dt) {
     cx.fillStyle = rgba(p.c, 1 - p.t * 0.6); cx.beginPath(); cx.arc(x, y, 2.4, 0, 6.283); cx.fill(); }
   cx.restore();
 }
+// ---------------------------------------------------------------- the 3-6-9 vortex
+// The owner's ask (2026-11-20): the 3, 6 and 9, above and below, the two circulations. A torus
+// field round her: light rises through the centre and falls round the outside (poloidal) while
+// the whole field turns (toroidal); the nine-point circle with the doubling path 1-2-4-8-7-5
+// and the 3-6-9 triangle; three rings with 3, 6 and 9 lobes moved by the real voice level.
+// Real data only drives it: Jarvis's state colour, his voice, and how many agents really work
+// (BUSY) speed and brighten the flow. Additive light, about 900 points a frame.
+const VORTEX = { pts: [], n: REDUCED ? 360 : 900 };
+for (let i = 0; i < VORTEX.n; i++) VORTEX.pts.push({ u: Math.random() * 6.283, v: Math.random() * 6.283,
+  s: 0.6 + Math.random() * 0.8, k: Math.random() < 0.5 ? 1 : 0.62 });
+const RODIN = [1, 2, 4, 8, 7, 5];                       // doubling, reduced to one digit
+function ninePoint(i, X, Y, r) { const a = -Math.PI / 2 + (i % 9) * 6.283 / 9; return [X + Math.cos(a) * r, Y + Math.sin(a) * r]; }
+function drawVortex(X, Y, R, now, dt) {
+  const busy = Object.keys(BUSY).length, flow = (0.7 + busy * 0.35 + level * 1.6) * SPEED;
+  const tilt = 0.34 + Math.sin(now / 9000) * 0.04, ct = Math.cos(tilt), st = Math.sin(tilt);   // seen a little from above
+  const wrap = AVATAR.on ? 1.25 : 0.8, A = R * 1.75 * wrap, B = R * 0.72 * wrap, F = R * 16, spinU = now * 0.00012 * SPEED;
+  const fr = document.getElementById("vfront"), fx = fr && fr.getContext("2d");
+  if (fx) { fx.clearRect(0, 0, W, H); fx.save(); fx.globalCompositeOperation = "lighter"; }
+  cx.save(); cx.globalCompositeOperation = "lighter";
+  const proj = (u, v) => { const rr = A + B * Math.cos(v), x = rr * Math.cos(u), y0 = B * Math.sin(v), z0 = rr * Math.sin(u);
+    const y = y0 * ct - z0 * st, z = y0 * st + z0 * ct, sc = F / (F + z); return [X + x * sc, Y + y * sc, z]; };
+  // the form: a Hopf fibration (the owner, 2026-11-20: "think multidimensional", no straight
+  // lines). Circles that live in four dimensions, each linked through every other: 3, 6 and 9
+  // of them on three tori. Two rotations at once in 4D (the two circulations) turn them
+  // inside out, inward and outward, up and down; stereographic projection brings them to 3D,
+  // the same tilt and perspective as the field brings them to the screen.
+  const a4 = now * 0.00021 * flow, b4 = now * 0.00013 * flow + Math.sin(now / 7000) * 0.4;
+  const ca = Math.cos(a4), sa = Math.sin(a4), cb = Math.cos(b4), sb = Math.sin(b4), HS = R * (AVATAR.on ? 1.05 : 0.8);
+  const hopf = (eta, d, t) => {
+    const x1 = Math.sin(eta) * Math.cos(t + d), x2 = Math.sin(eta) * Math.sin(t + d);
+    const x3 = Math.cos(eta) * Math.cos(t), x4 = Math.cos(eta) * Math.sin(t);
+    const y1 = x1 * ca - x4 * sa, y4 = x1 * sa + x4 * ca;          // turn in the x1-x4 plane
+    const y2 = x2 * cb - x3 * sb, y3 = x2 * sb + x3 * cb;          // and in the x2-x3 plane
+    const k = 1 / Math.max(0.12, 1 - y4);                          // stereographic, kept finite
+    const X3 = y1 * k * HS, Y3 = y3 * k * HS, Z3 = y2 * k * HS;
+    const y = Y3 * ct - Z3 * st, z = Y3 * st + Z3 * ct, sc = F / (F + z);
+    return [X + X3 * sc, Y + y * sc, z, k];
+  };
+  [[0.5, 3, GOLD], [0.79, 6, col], [1.1, 9, [169, 139, 255]]].forEach(([eta, n, c], ring) => {
+    for (let j = 0; j < n; j++) { const d = j * 6.283 / n + ring * 0.35;
+      for (let half = 0; half < 2; half++) {
+        const to = fx && AVATAR.on && half ? fx : cx;
+        to.strokeStyle = rgba(c, (ring ? 0.16 : 0.3) + level * 0.25 + busy * 0.03); to.lineWidth = ring ? 1 : 1.6;
+        to.beginPath(); let started = false, last = null;
+        for (let i = 0; i <= 96; i++) { const [px, py, z, k] = hopf(eta, d, i / 96 * 6.283);
+          const jump = last && Math.abs(px - last[0]) + Math.abs(py - last[1]) > R * 1.4;
+          if ((z < 0) !== !!half || k > 6 || jump) { started = false; last = [px, py]; continue; }
+          if (started) to.lineTo(px, py); else { to.moveTo(px, py); started = true; }
+          last = [px, py]; }
+        to.stroke(); } } });
+  // the field: each point flows round its little circle (v) and the big one (u)
+  for (const p of VORTEX.pts) {
+    p.v += dt * 0.0011 * flow * p.s; p.u += dt * 0.00018 * flow * p.s;
+    const u = p.u + spinU, rr = (A * p.k + B * Math.cos(p.v));
+    const x = rr * Math.cos(u), y0 = B * Math.sin(p.v), z0 = rr * Math.sin(u);
+    const y = y0 * ct - z0 * st, z = y0 * st + z0 * ct, sc = F / (F + z);
+    const inner = Math.cos(p.v) < -0.2;                  // the column through the middle: gold
+    const c = inner ? GOLD : col, a = (0.18 + 0.5 * sc - 0.35) * (0.55 + busy * 0.08 + level * 0.6);
+    if (a <= 0.01) { p.px = null; continue; }
+    const to = fx && AVATAR.on && z < 0 ? fx : cx;      // in front of her, or behind
+    const px = X + x * sc, py = Y + y * sc;
+    if (p.px != null && Math.abs(px - p.px) + Math.abs(py - p.py) < R) {   // a streak along its path
+      to.strokeStyle = rgba(c, Math.min(1, a * 1.8)); to.lineWidth = 1.6 * sc;
+      to.beginPath(); to.moveTo(p.px, p.py); to.lineTo(px, py); to.stroke(); }
+    to.fillStyle = rgba(c, Math.min(1, a * 2));
+    to.fillRect(px - sc, py - sc, 2.2 * sc, 2.2 * sc);
+    p.px = px; p.py = py;
+  }
+  if (fx) fx.restore();
+  // above and below: two strands winding round the axis, one rising, one falling
+  for (const dir of [1, -1]) { cx.beginPath();
+    for (let i = 0; i <= 120; i++) { const t = i / 120, yy = Y + (t - 0.5) * R * 5.2, fade = Math.sin(t * Math.PI);
+      const xx = X + Math.sin(t * 18 + dir * now * 0.002 * flow) * R * 0.22 * fade;
+      i ? cx.lineTo(xx, yy) : cx.moveTo(xx, yy); }
+    cx.strokeStyle = rgba(dir > 0 ? GOLD : col, 0.18 + level * 0.3); cx.lineWidth = 1.4; cx.stroke(); }
+  // the three rings: 3, 6 and 9 lobes, moved by the voice
+  [[3, 1.95, 0.0007], [6, 2.08, -0.0011], [9, 2.21, 0.0016]].forEach(([n, f, w], j) => {
+    cx.strokeStyle = rgba(j === 2 ? GOLD : col, 0.2 + level * 0.35); cx.lineWidth = 1.2; cx.beginPath();
+    for (let i = 0; i <= 180; i++) { const a = i / 180 * 6.283, r = R * f + Math.sin(a * n + now * w * SPEED) * (3 + level * 14 + busy * 1.5);
+      const px = X + Math.cos(a) * r, py = Y + Math.sin(a) * r; i ? cx.lineTo(px, py) : cx.moveTo(px, py); }
+    cx.stroke(); });
+  // the nine-point circle: the doubling path flows, the 3-6-9 triangle pulses
+  const r9 = R * 2.42;
+  cx.strokeStyle = rgba(col, 0.12); cx.lineWidth = 1; cx.beginPath(); cx.arc(X, Y, r9, 0, 6.283); cx.stroke();
+  cx.setLineDash([6, 10]); cx.lineDashOffset = -now * 0.02 * flow; cx.strokeStyle = rgba(col, 0.38); cx.lineWidth = 1.3; cx.beginPath();
+  const bow = (seq, k) => seq.forEach((d, i) => { const [px, py] = ninePoint(d, X, Y, r9);
+    if (!i) { cx.moveTo(px, py); return; }
+    const [qx, qy] = ninePoint(seq[i - 1], X, Y, r9), mx = (px + qx) / 2, my = (py + qy) / 2;
+    cx.quadraticCurveTo(X + (mx - X) * k, Y + (my - Y) * k, px, py); });
+  bow(RODIN.concat(1), 0.35);
+  cx.stroke(); cx.setLineDash([]);
+  const pulse = 0.25 + 0.25 * (1 + Math.sin(now * 0.003 * SPEED)) / 2 + level * 0.3;
+  cx.strokeStyle = rgba(GOLD, pulse); cx.lineWidth = 1.6; cx.beginPath();
+  bow([3, 6, 9, 3], 0.2 + 0.1 * Math.sin(now * 0.001 * SPEED));
+  cx.stroke();
+  cx.font = "600 " + Math.max(10, R * 0.16) + "px ui-monospace,monospace"; cx.textAlign = "center"; cx.textBaseline = "middle";
+  for (let d = 1; d <= 9; d++) { const [px, py] = ninePoint(d, X, Y, r9 + R * 0.2), key = d % 3 === 0;
+    cx.fillStyle = rgba(key ? GOLD : col, key ? 0.55 + pulse * 0.4 : 0.42); cx.fillText(String(d), px, py); }
+  cx.restore();
+}
 function frame(now) {
   try {
     const dt = Math.min(64, now - t0); t0 = now;
@@ -787,6 +1070,7 @@ function frame(now) {
     placeAvatar(X, Y, R);
     const spin = STATE === "thinking" ? 3.2 : STATE === "listening" ? 1.6 : 1;
     spinA += dt * 0.00035 * spin * SPEED;
+    drawVortex(X, Y, R, now, dt);
     drawStreams(X, Y, R, now);
     drawTraces(now);
     drawLinks(X, Y, R, now);
@@ -1518,7 +1802,7 @@ function holdChip(h) { const c = $("c-hold"); c.hidden = !h; c.className = "chip
 // The anime scenes (bau look's LIVE: dusk, summer) are not files but painted here every
 // frame into a small texture (SCENE_W x SCENE_H), then melted and refracted like a picture.
 const LIQUID_SCALE = 0.5, LIQUID_FPS = 30, HOLD_MS = 14000, MELT_MS = 7000, TEX = 1024, EMBERS = 2600;
-const SCENE_HOLD_MS = 40000, SCENE_W = 1024, SCENE_H = 512, SCENES = ["dusk", "summer", "neon", "aurora", "ocean", "space", "synthwave"];
+const SCENE_HOLD_MS = 40000, SCENE_W = 1024, SCENE_H = 512, SCENES = ["dusk", "summer", "neon", "aurora", "ocean", "space", "synthwave", "hq"];
 // Below this many frames a second for 5 s the art draws smaller; a second time, it stops
 // and the still picture takes over. Drawn without the graphics chip it never starts.
 const LIQUID_MIN_FPS = 12, SOFTWARE_GL = /swiftshader|llvmpipe|softpipe|software/i;
@@ -2170,13 +2454,108 @@ vec3 synthwave(vec2 P, float ca, float t) {
   }
   return col;
 }
+// The neon headquarters (the owner's picture, 2026-11-20), without its words: a city skyline
+// through tall windows, a holographic globe, desks with their screens off, a glossy floor.
+// Nothing in it moves but a slow breath of the neon: no turning globe, no blinking windows,
+// so nothing here looks like work being done.
+vec3 towers(vec3 col, vec2 P, float w, float lo, float hi, float seed, vec3 body, float lit) {
+  float id = floor(P.x / w), h = lo + (hi - lo) * hash1(id + seed), f = fract(P.x / w);
+  float gap = 0.08 + 0.1 * hash1(id * 3.1 + seed);
+  float spire = h + 0.05 * step(0.82, hash1(id * 7.7 + seed)) * smoothstep(0.08, 0.0, abs(f - 0.5));
+  if (f < gap || f > 1.0 - gap || P.y > max(h, spire)) return col;
+  col = body * (0.8 + 0.4 * f);
+  vec2 wv = vec2((f - gap) / (1.0 - 2.0 * gap) * 7.0, P.y * 150.0), wi = floor(wv);
+  float on = step(0.68, hash(wi + id * 13.0 + seed)) * step(P.y, h - 0.01);
+  vec3 wc = mix(vec3(0.3, 0.85, 1.0), mix(vec3(1.0, 0.4, 0.85), vec3(1.0, 0.8, 0.35), hash(wi + 5.0)), step(0.6, hash(wi + id)));
+  col += wc * on * lit * step(0.25, fract(wv.x)) * step(0.3, fract(wv.y));
+  col += vec3(0.6, 0.3, 1.0) * smoothstep(0.004, 0.0, abs(P.y - h)) * 0.5;        // a lit roof edge
+  return col;
+}
+vec3 hq(vec2 P, float ca, float t) {
+  float br = 0.92 + 0.08 * sin(t * 0.6), cx = 0.5 * ca, sill = 0.36;          // the neon breathes
+  vec3 col = mix(vec3(0.42, 0.1, 0.5), vec3(0.03, 0.02, 0.12), smoothstep(sill, 0.95, P.y));
+  col += vec3(1.0, 0.3, 0.6) * exp(-(P.y - sill) * 9.0) * 0.25;
+  vec2 g = P * 90.0;
+  col += vec3(0.9) * step(0.985, hash(floor(g))) * smoothstep(0.15, 0.0, length(fract(g) - 0.5)) * smoothstep(0.6, 0.9, P.y);
+  col = towers(col, P, 0.035, sill + 0.08, sill + 0.3, 1.0, vec3(0.1, 0.06, 0.22), 0.35);
+  col = towers(col, P, 0.075, sill + 0.12, sill + 0.55, 9.0, vec3(0.05, 0.03, 0.12), 0.75);
+  // the windows: tall panes between dark posts with neon on their edges, a ceiling, a sill
+  float pane = 0.24, fx = fract((P.x - cx) / pane + 0.5) - 0.5, post = abs(fx) * pane;
+  col *= 0.88;                                                                    // seen through glass
+  if (post < 0.012) col = vec3(0.02, 0.02, 0.05);
+  col += mix(vec3(0.25, 0.85, 1.0), vec3(0.75, 0.35, 1.0), step(0.0, fx)) * smoothstep(0.003, 0.0, abs(post - 0.012)) * 0.9 * br * step(sill, P.y);
+  float u = (P.x - cx) / (0.5 * ca), arch = 0.95 - 0.13 * u * u;               // the arched top
+  if (P.y > arch) col = vec3(0.025, 0.02, 0.06) + vec3(0.1, 0.05, 0.2) * (P.y - arch) * 4.0;
+  col += vec3(1.0, 0.3, 0.75) * smoothstep(0.004, 0.0, abs(P.y - arch)) * br;
+  col += vec3(0.25, 0.85, 1.0) * smoothstep(0.003, 0.0, abs(P.y - arch - 0.03)) * 0.6 * br;
+  for (int k = 0; k < 9; k++) {                                                   // ceiling lights
+    float lx = cx + (float(k) - 4.0) * 0.2, ly = 0.95 - 0.13 * pow((lx - cx) / (0.5 * ca), 2.0) + 0.015;
+    col += vec3(0.7, 0.9, 1.0) * smoothstep(0.012, 0.0, length((P - vec2(lx, ly)) * vec2(0.5, 2.0))) * 0.8;
+  }
+  // the holographic globe: land from noise, a grid of meridians, a glowing rim, see-through
+  vec2 C = vec2(cx, 0.64); float R = 0.2; vec2 d = (P - C) / R; float r2 = dot(d, d);
+  col += vec3(0.2, 0.55, 1.0) * exp(-max(sqrt(r2) - 1.0, 0.0) * 6.0) * 0.35 * br;
+  if (r2 < 1.0) {
+    float z = sqrt(1.0 - r2), lon = atan(d.x, z) + 0.9, lat = asin(clamp(d.y, -1.0, 1.0));
+    float land = smoothstep(0.5, 0.53, fbm(vec2(lon * 1.6, lat * 2.4) + 4.0));
+    float grid = max(smoothstep(0.03, 0.0, abs(fract(lon * 12.0 / 6.283) - 0.5) - 0.47), smoothstep(0.03, 0.0, abs(fract(lat * 9.0 / 3.1416) - 0.5) - 0.47));
+    vec3 holo = mix(vec3(0.04, 0.12, 0.35), vec3(0.35, 0.85, 1.0), land) + vec3(0.3, 0.6, 1.0) * grid * 0.7;
+    holo += vec3(0.5, 0.8, 1.0) * pow(1.0 - z, 3.0) * 1.2;                      // the rim
+    col = mix(col, holo * br, 0.78);
+  }
+  float ring = length(vec2((P.x - cx) / 0.24, (P.y - (C.y - R - 0.03)) / 0.03));
+  col += vec3(0.3, 0.8, 1.0) * smoothstep(0.12, 0.0, abs(ring - 1.0)) * 0.8 * br;   // its projector
+  // the floor: dark and glossy, mirroring the posts' neon
+  if (P.y < sill) {
+    float k = (sill - P.y) / sill;
+    col = mix(vec3(0.06, 0.03, 0.12), vec3(0.01, 0.01, 0.03), k);
+    col += mix(vec3(0.25, 0.85, 1.0), vec3(0.75, 0.35, 1.0), step(0.0, fx)) * smoothstep(0.02 + k * 0.03, 0.0, abs(post - 0.012)) * (1.0 - k) * 0.35 * br;
+    col += vec3(0.6, 0.25, 1.0) * smoothstep(0.004, 0.0, abs(fract((P.x - cx) * 4.0 / (0.3 + k)) - 0.5) - 0.495) * 0.12;
+    col += vec3(0.3, 0.6, 1.0) * exp(-length(vec2((P.x - cx) * 1.5, P.y - sill)) * 6.0) * 0.25;   // the globe's light
+  }
+  col += vec3(0.9, 0.3, 1.0) * smoothstep(0.004, 0.0, abs(P.y - sill)) * br;
+  // desks on both sides: a lit edge, two screens each, dark because nobody works at them here
+  for (int i = 0; i < 2; i++) {
+    float s = i == 0 ? -1.0 : 1.0, x0 = cx + s * 0.58, top = 0.26;
+    float dk = sdBox(P - vec2(x0, top - 0.06), vec2(0.2, 0.06));
+    if (dk < 0.0) col = vec3(0.03, 0.025, 0.07);
+    col += vec3(0.25, 0.85, 1.0) * smoothstep(0.004, 0.0, abs(P.y - top)) * step(abs(P.x - x0), 0.2) * br;
+    for (int j = 0; j < 2; j++) {
+      vec2 m = vec2(x0 + (float(j) - 0.5) * 0.18, top + 0.07);
+      float sc = sdBox(P - m, vec2(0.07, 0.045));
+      if (sc < 0.0) col = vec3(0.03, 0.05, 0.1);
+      col += vec3(0.3, 0.6, 1.0) * smoothstep(0.003, 0.0, abs(sc)) * 0.6;
+      if (sdBox(P - vec2(m.x, top + 0.012), vec2(0.006, 0.014)) < 0.0) col = vec3(0.04, 0.04, 0.08);
+      col += vec3(0.25, 0.85, 1.0) * smoothstep(0.004, 0.0, abs(sdBox(P - vec2(m.x, top - 0.006), vec2(0.045, 0.004)))) * 0.5;   // a keyboard's edge
+    }
+    vec2 ch = vec2(x0 - s * 0.05, top - 0.07);                                    // a chair in front
+    float back = sdBox(P - ch - vec2(0.0, 0.03), vec2(0.045, 0.06)) - 0.02;
+    if (back < 0.0) col = vec3(0.03, 0.02, 0.06) + vec3(0.06, 0.03, 0.1) * (P.y - ch.y) * 6.0;
+    col += vec3(0.6, 0.35, 1.0) * smoothstep(0.003, 0.0, abs(back)) * 0.7;
+    vec2 pot = vec2(x0 + s * 0.27, top - 0.09);                                   // a plant beside it
+    if (sdBox(P - pot, vec2(0.025 - (pot.y - P.y) * 0.15, 0.03)) < 0.0) col = vec3(0.05, 0.03, 0.09);
+    for (int l = 0; l < 7; l++) {
+      float a = 0.35 + float(l) * 0.4, ln = 0.06 + 0.03 * hash1(float(l) + s);
+      vec2 dir = vec2(cos(a), sin(a)), rel = P - pot - vec2(0.0, 0.03);
+      float al = dot(rel, dir), ac = abs(dot(rel, vec2(-dir.y, dir.x)) - al * al * 1.5 * sign(dir.x));
+      if (al > 0.0 && al < ln && ac < 0.009 * sin(3.1416 * al / ln)) col = mix(vec3(0.05, 0.25, 0.15), vec3(0.4, 0.3, 0.9), al / ln * 0.6);
+    }
+  }
+  // the front desk across the bottom, and pink neon down the far walls
+  float fd = 0.1 + 0.02 * (P.x - cx) * (P.x - cx);
+  if (P.y < fd) col = mix(vec3(0.02, 0.015, 0.05), vec3(0.06, 0.03, 0.12), P.y / fd) + vec3(0.25, 0.4, 0.8) * smoothstep(0.03, 0.0, fd - P.y) * 0.25;
+  col += vec3(0.25, 0.85, 1.0) * smoothstep(0.004, 0.0, abs(P.y - fd)) * br;
+  col += vec3(1.0, 0.3, 0.75) * smoothstep(0.006, 0.0, min(abs(P.x - 0.02), abs(P.x - ca + 0.02))) * step(sill, P.y) * br;
+  return col * (1.0 - 0.35 * pow(length((P - vec2(cx, 0.5)) / vec2(ca, 1.0)) * 1.3, 2.0));
+}
 void main() {
   float ca = uRes.x / uRes.y;
   px = 1.5 / uRes.y;
   vec2 P = vec2(vUv.x * ca, uFlip > 0.5 ? vUv.y : 1.0 - vUv.y);   // a texture's rows run bottom up
   vec3 col = uScene < 0.5 ? dusk(P, ca, uTime) : uScene < 1.5 ? summer(P, ca, uTime)
     : uScene < 2.5 ? neonCity(P, ca, uTime) : uScene < 3.5 ? aurora(P, ca, uTime)
-    : uScene < 4.5 ? ocean(P, ca, uTime) : uScene < 5.5 ? space(P, ca, uTime) : synthwave(P, ca, uTime);
+    : uScene < 4.5 ? ocean(P, ca, uTime) : uScene < 5.5 ? space(P, ca, uTime)
+    : uScene < 6.5 ? synthwave(P, ca, uTime) : hq(P, ca, uTime);
   gl_FragColor = vec4(col, 1.0);
 }`;
 let LIQ = false, CORE = null;   // whether the liquid art is showing; the core's place (CSS px)
@@ -2378,11 +2757,27 @@ function paintState(s) {
       (s.answered_by ? "\nLast answer from: " + s.answered_by : "") : "";
   $("c-mode").className = "chip " + (s.mode === "model" ? "on" : "warn");
   canListen = s.listen; paintMic();
+  if (s.pending) { CARDS = s.pending; if ($("worldbox").classList.contains("show")) { renderInbox(); if (W_MODE === "desk") renderDesk(); } }
   if (s.pending && s.pending.length) queueConfirms(s.pending);
+  if (s.thought) showThought(s.thought);
+}
+// The inner loop's newest thought (docs/INNER-LOOP.md): shown once, in the caption and the log.
+function showThought(t) {
+  if (localStorage.getItem("bau-thought") === t.id) return;
+  localStorage.setItem("bau-thought", t.id);
+  logLine("jarvis", "💭 " + t.say);
+  if (!showing) caption("💭 " + t.say);
 }
 
 // ---------------------------------------------------------------- confirmations
-let confirmQ = [], showing = null, picked = {}, shownAt = 0;
+let confirmQ = [], showing = null, picked = {}, shownAt = 0, CARDS = [];
+// Open one waiting card now, in the same confirm box (the world's inbox and agent panels).
+function focusCard(id) {
+  if (showing && showing.id === id) return;
+  const i = confirmQ.findIndex(x => x.id === id), item = i >= 0 ? confirmQ.splice(i, 1)[0] : CARDS.find(x => x.id === id);
+  if (!item) return;
+  if (showing) { confirmQ.unshift(showing); showing = null; $("confirm").classList.remove("show"); }
+  confirmQ.unshift(item); nextConfirm(); }
 // A confirmation is a deliberate act: Confirm never takes keyboard focus, and nothing counts
 // in the first moment after the box opens (an Enter, Space or "y" already on its way, or a
 // tap meant for something else, must not approve what the owner has not read).
@@ -2392,7 +2787,7 @@ let previewUrl = null;
 function nextConfirm() {
   if (showing || !confirmQ.length) return;
   showing = confirmQ.shift(); $("csum").textContent = showing.summary;
-  $("yes").textContent = /^(setup_step|autopilot_answer|fanvue_review)$/.test(showing.tool) ? "Accept" : "Confirm";
+  $("yes").textContent = /^(setup_step|autopilot_answer|fanvue_review|fan_reply|fanvue_drop|governor_finding|clip_post|clip_batch|agent_approve|work_review|work_hold|upgrade_decide)$/.test(showing.tool) ? "Accept" : "Confirm";
   const form = $("cform"), note = $("cnote"), need = $("cneed"), vid = $("cvid");
   form.textContent = ""; note.textContent = ""; need.textContent = ""; picked = {};
   const fields = (showing.form && showing.form.fields) || [];
@@ -2441,24 +2836,34 @@ function nextConfirm() {
   }
   $("confirm").classList.add("show");
   shownAt = performance.now();
+  if (showing.voice) {             // read out, so the owner hears what he answers
+    if (!note.textContent) note.textContent = "Or hold the mic and say “" + VOICE_YES + "” or “" + VOICE_NO + "”.";
+    if (STATE === "idle") speak(showing.summary + " Hold the mic and say " + VOICE_YES + ", or " + VOICE_NO + ".");
+  }
   // Take focus only when nothing else has it: a card must not grab the chat box mid-sentence.
   const free = !document.activeElement || document.activeElement === document.body;
   if (free) setTimeout(() => (form.querySelector(".opt, .typed") || $("confirm").querySelector(".box")).focus(), 50);
 }
-async function answer(approve) {
+async function answer(approve, via) {
   if (!showing) return;
   if (approve && performance.now() - shownAt < CONFIRM_SETTLE_MS) return;
   const item = showing;
   const choices = { ...picked };
   showing = null; $("confirm").classList.remove("show"); try { $("cvid").pause(); } catch (e) {}
   setState("thinking");
-  try { const r = await settle(await apiJson("/api/confirm", { id: item.id, approve, choices }));
+  try { const r = await settle(await apiJson("/api/confirm", { id: item.id, approve, choices, via: via === "voice" ? "voice" : "click" }));
     if (r.retry) { setState("idle"); caption(r.error); confirmQ.unshift(item); nextConfirm(); return; }
     // A finished action may say what really happened (a mission that ran but PAUSED is not "Done.").
     const msg = !approve ? "Understood. I won't." : r.done ? ((r.result && (r.result.say || r.result.said)) || "Done.") : "That didn't go through: " + fmt((r.result || r).error || "unknown error");
     // A sign-in card (Connect Fanvue) runs the terminal's own sign-in and hands back its link.
     if (approve && r.done && r.result && /^https:\/\//.test(r.result.open || "")) {
-      window.open(r.result.open, "_blank", "noopener"); logLine("sys", "Sign in here: " + r.result.open); }
+      window.open(r.result.open, "_blank", "noopener"); logLine("sys", "Sign in here: " + r.result.open);
+      // The platform sends this browser back to 127.0.0.1:<port>. From the laptop (its tunnel
+      // carries only Jarvis) nothing listens there, so the sign-in would only time out.
+      if (/^http:\/\/127\.0\.0\.1:\d+\/$/.test(r.result.listener || ""))
+        fetch(r.result.listener + "bau-ping", { mode: "no-cors", cache: "no-store" }).catch(() => {
+          const w = "This browser cannot reach the sign-in listener (" + r.result.listener + "). Are you on the laptop? Sign in at the desktop's own browser. Details: bau connect report fanvue";
+          caption(w); logLine("sys", w); speak("This browser cannot finish the sign-in. Do it at the desktop."); }); }
     logLine("sys", (approve ? "Confirmed: " : "Declined: ") + item.tool);
     if (r.result) renderCard({ tool: item.tool, data: r.result });
     loadNodes();
@@ -2480,6 +2885,7 @@ function handle(r, you) {
 }
 async function ask(text) {
   text = (text || "").trim(); if (!text || busy) return;
+  if (LOOK_ASK.test(text)) { logLine("owner", text); openCam(text); return; }
   busy = true; stopSpeaking(); logLine("owner", text); caption("", text); setState("thinking");
   try { handle(await settle(await apiJson("/api/ask", { text })), text); }
   catch (e) { caption(e.message); setState("idle"); }
@@ -2530,7 +2936,7 @@ async function startListening() {
     let finalText = "";
     srec.onresult = (e) => { let s = ""; for (const r of e.results) s += r[0].transcript; finalText = s; caption("", s); };
     srec.onerror = (e) => { caption(e.error === "network" ? "This browser can't do speech recognition here. Type instead, or add an ElevenLabs key." : "Didn't catch that."); };
-    srec.onend = () => { live = false; $("mic").classList.remove("live"); setState("idle"); if (finalText) ask(finalText); };
+    srec.onend = () => { live = false; $("mic").classList.remove("live"); setState("idle"); if (finalText) heard(finalText); };
     srec.start();
   } catch (e) { live = false; $("mic").classList.remove("live"); setState("idle"); }
 }
@@ -2548,9 +2954,23 @@ async function stopListening() {
   if (blob.size < 2000) { setState("idle"); caption("Hold the button while you talk."); return; }
   setState("thinking"); caption("…");
   try { const out = await apiJson("/api/stt", blob, blob.type || "audio/webm");
-    if (out.text) ask(out.text);
+    if (out.text) heard(out.text);
     else { setState("idle"); caption(micMeasured && micSwing < MIC_SILENT ? NO_SOUND : "Didn't catch that."); }
   } catch (e) { setState("idle"); caption(e.message); }
+}
+// Answering a card by voice (the owner's choice, 2026-11-20): only words caught while the
+// mic button is held (never the wake word, so a TV or Jarvis's own voice cannot answer),
+// only while a card is on screen, only these exact phrases, never an explicit picture or a
+// card with choices (the server checks that again). Anything else goes to Jarvis as talk.
+const VOICE_YES = "accept card", VOICE_NO = "not now";
+function heard(text) {
+  const said = text.toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
+  if (showing && (said === VOICE_YES || said === VOICE_NO)) {
+    if (!showing.voice) { const m = "This card needs a click: press Accept or Not now on it.";
+      caption(m); speak(m); return; }
+    answer(said === VOICE_YES, "voice"); return;
+  }
+  ask(text);
 }
 const mic = $("mic");
 mic.addEventListener("pointerdown", (e) => { e.preventDefault(); startListening(); });
@@ -3083,7 +3503,7 @@ $("c-mind").onclick = () => { document.body.classList.toggle("showmind");
 // character stands where its latest real job puts it and walks there through the doors only
 // when that job changes; nothing moves for show, and nothing at all with reduced motion.
 const W_ROOMS = { research: [0, 0, 4, 4], forge: [4, 0, 4, 4], testing: [8, 0, 4, 4], innovation: [12, 0, 4, 4],
-  approvals: [0, 4, 4, 4], hq: [4, 4, 8, 4], repair: [12, 4, 4, 4],
+  repair: [0, 4, 4, 4], hq: [4, 4, 8, 4], approvals: [12, 4, 4, 4],
   studio: [0, 8, 4, 4], finance: [4, 8, 4, 4], market: [8, 8, 4, 4], delivery: [12, 8, 4, 4] };
 const W_TINT = { research: [63, 214, 255], forge: [255, 140, 40], testing: [70, 242, 164], innovation: [169, 139, 255],
   approvals: [255, 179, 64], hq: [120, 160, 255], repair: [255, 77, 94], studio: [255, 110, 200],
@@ -3096,6 +3516,30 @@ const SPOTS = { work: [[0.7, 1.6], [3.4, 1.6], [1.2, 2.9], [2.9, 2.9]],
   other: [[0.9, 1.8], [2.3, 1.8], [3.4, 1.8], [0.9, 3.1], [2.3, 3.1], [3.4, 3.1]] };
 let OPS = null, worldTimer = null, worldAnim = 0, W_HITS = [], W_SEL = null, W_STATIC = null, W_STATIC_KEY = "";
 let W_SHEET = null, W_META = null, W_MOVE = {}, W_LAST = 0, W_VIEW = { z: 1, x: 0, y: 0 }, W_DRAG = null;
+// Follow (the owner's headquarters plan, 2026-12-20: "follow an individual worker during an
+// assignment, return to the overall office view"): the camera stays on one character, where
+// her real job puts her and while she walks there; a drag, a pinch, a scroll or See it all ends it.
+let W_FOLLOW = null;
+const W_FOLLOW_Z = 2.4;
+function wFollowView(v, fx, fy, cw, ch, k) {   // one step of the camera toward a point (k = 1: there)
+  const z = v.z + (Math.max(v.z, W_FOLLOW_Z) - v.z) * k, tx = cw / 2 - z * fx, ty = ch / 2 - z * fy;
+  return { z, x: v.x + (tx - v.x) * k, y: v.y + (ty - v.y) * k }; }
+function wCamButtons() { const f = $("w-follow"); f.hidden = !W_SEL; if (W_SEL) {
+    const on = !!W_FOLLOW && W_FOLLOW === W_SEL.name; f.textContent = on ? "Following " + W_SEL.name : "Follow " + W_SEL.name; f.setAttribute("aria-pressed", String(on)); }
+  $("w-all").hidden = !W_FOLLOW && W_VIEW.z === 1; }
+function wStopFollow() { if (W_FOLLOW) { W_FOLLOW = null; wCamButtons(); } }
+// The floor fills its whole box (the owner, 2026-12-20): the canvas takes the box's own size and
+// shape, and the headquarters (its walls, signs and screens: WORLD_BOX in the 1800x1120 drawing)
+// is scaled to fit it as large as it goes. W_VIEW (your zoom and drag) stays in drawing units.
+const WORLD_W = 1800, WORLD_H = 1120, WORLD_BOX = [100, 60, 1620, 1020];
+let W_FIT = { k: 1, x: 0, y: 0 };
+function wFitBox(cw, ch) { const [bx, by, bw, bh] = WORLD_BOX, k = Math.min(cw / bw, ch / bh);
+  return { k, x: (cw - bw * k) / 2 - bx * k, y: (ch - bh * k) / 2 - by * k }; }
+function wSize(c) { const r = c.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return;
+  const d = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(r.width * d), h = Math.round(r.height * d);
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } W_FIT = wFitBox(w, h); }
+// the middle of the screen in drawing units, where Follow and a room's close-up aim
+function wCenter(c) { return [(c.width / 2 - W_FIT.x) / W_FIT.k, (c.height / 2 - W_FIT.y) / W_FIT.k]; }
 const iso = (x, y, z = 0) => [OX + (x - y) * TW / 2, OY + (x + y) * TH / 2 - z];
 function poly(x, pts, fill, stroke, lw) { x.beginPath(); pts.forEach(([a, b], i) => x[i ? "lineTo" : "moveTo"](a, b)); x.closePath();
   if (fill) { x.fillStyle = fill; x.fill(); } if (stroke) { x.strokeStyle = stroke; x.lineWidth = lw || 1; x.stroke(); } }
@@ -3103,6 +3547,7 @@ function shade(hex, k) { const n = parseInt(hex.slice(1), 16); const c = [n >> 1
   return "#" + c.map(v => v.toString(16).padStart(2, "0")).join(""); }
 function box(x, tx, ty, sw, sd, h, top, z = 0) { // a block on tile (tx, ty): the three faces you see
   const g = (a, b, zz) => iso(a, b, zz), A = g(tx, ty, z + h), B = g(tx + sw, ty, z + h), C = g(tx + sw, ty + sd, z + h), D = g(tx, ty + sd, z + h);
+  if (!z && h > 8) poly(x, [g(tx + 0.06, ty + 0.06, 0), g(tx + sw + 0.12, ty + 0.06, 0), g(tx + sw + 0.12, ty + sd + 0.12, 0), g(tx + 0.06, ty + sd + 0.12, 0)], "rgba(0,0,0,.2)");   // its shadow, light from the back left
   poly(x, [g(tx, ty + sd, z), g(tx + sw, ty + sd, z), C, D], shade(top, 0.62));
   poly(x, [g(tx + sw, ty + sd, z), g(tx + sw, ty, z), B, C], shade(top, 0.8));
   poly(x, [A, B, C, D], top, shade(top, 1.25), 1); return { A, B, C, D }; }
@@ -3130,60 +3575,134 @@ function rack(x, tx, ty, light) { box(x, tx, ty, 0.3, 0.7, 112, light ? "#9fb2bf
 function cabinet(x, tx, ty, light, col) { box(x, tx, ty, 0.6, 0.4, 54, col || (light ? "#b8c4cc" : "#2a3a48")); const p = face(x, tx, ty + 0.4, 0.6, 2, 52, null);
   for (let r = 0; r < 3; r++) { lineOn(x, p, 0.05, 0.33 * r + 0.02, 0.95, 0.33 * r + 0.02, "rgba(0,0,0,.35)", 1.5); lineOn(x, p, 0.42, 0.33 * r + 0.18, 0.58, 0.33 * r + 0.18, "#c9d6df", 2); } }
 // A workstation: desk, chair, and the department's own equipment. The screen is dark until a
-// working agent sits at it (drawn live in wScreens).
-function workstation(x, id, tx, ty, light) {
+// working agent sits at it (drawn live in wScreens). k is the desk's place in its room.
+function workstation(x, id, tx, ty, light, k) {
   const top = light ? "#d8e3ea" : "#2b4458";
   box(x, tx + 0.3, ty + 0.62, 0.36, 0.3, 20, light ? "#5d7383" : "#203447");                       // chair
   box(x, tx + 0.3, ty + 0.62, 0.36, 0.08, 40, light ? "#5d7383" : "#203447", 0);
-  if (id === "studio") { box(x, tx, ty, 1.0, 0.5, 30, light ? "#3d4a58" : "#1a2230");              // a mixing console
-    for (let k = 0; k < 8; k++) { const [a, b] = iso(tx + 0.1 + k * 0.1, ty + 0.25, 31); x.fillStyle = ["#ff6ec8", "#3fd6ff", "#ffcf4d"][k % 3]; x.fillRect(a - 2, b - 3 - (k * 7 % 5), 3, 5); } }
+  if (id === "studio" && k === 1) { box(x, tx, ty, 1.0, 0.5, 30, light ? "#3d4a58" : "#1a2230");   // a mixing console
+    for (let n = 0; n < 8; n++) { const [a, b] = iso(tx + 0.1 + n * 0.1, ty + 0.25, 31); x.fillStyle = ["#ff6ec8", "#3fd6ff", "#ffcf4d"][n % 3]; x.fillRect(a - 2, b - 3 - (n * 7 % 5), 3, 5); } }
   else box(x, tx, ty, 1.0, 0.5, 32, top);
-  const screens = id === "forge" ? [[0.05, 0.45], [0.52, 0.45]] : [[0.18, 0.66]];                  // the Forge has two monitors
+  const screens = id === "forge" ? [[0.05, 0.45], [0.52, 0.45]] : [[0.18, 0.66]];                  // the Forge's coders have two monitors
   for (const [u, w] of screens) { box(x, tx + u + w * 0.4, ty + 0.12, 0.1, 0.08, 8, light ? "#3d5262" : "#0d1b27", 32);
     face(x, tx + u, ty + 0.14, w, 40, 72, light ? "#2c3e4c" : "#0a1520", light ? "#516a7c" : "#2a4458"); }
+  const kb = iso(tx + 0.5, ty + 0.36, 33); x.fillStyle = light ? "#9fb2bf" : "#3a5468"; x.fillRect(kb[0] - 14, kb[1] - 2, 28, 4); // keyboard
   if (id === "research") { box(x, tx + 0.72, ty + 0.1, 0.22, 0.22, 4, "#f2ead8", 32); const [a, b] = iso(tx + 0.83, ty + 0.2, 56); // a lamp and a book
-    x.fillStyle = "#ffe48a"; x.beginPath(); x.arc(a, b, 7, 0, 6.283); x.fill(); }
-  if (id === "testing") box(x, tx + 0.74, ty + 0.12, 0.2, 0.22, 16, "#46f2a4", 32);                // a meter
+    x.fillStyle = "#ffe48a"; x.beginPath(); x.arc(a, b, 7, 0, 6.283); x.fill(); glowAt(x, a, b, [255, 228, 138], 40, 0.25); }
+  if (id === "testing") { box(x, tx + 0.74, ty + 0.12, 0.2, 0.22, 16, "#46f2a4", 32); led(tx + 0.84, ty + 0.12, 46, [70, 242, 164], 1.3); }
   if (id === "finance") { box(x, tx + 0.74, ty + 0.15, 0.2, 0.2, 5, "#e8e0c8", 32); box(x, tx + 0.74, ty + 0.15, 0.2, 0.2, 5, "#d8d0b8", 37); }
-  if (id === "innovation") { const [a, b] = iso(tx + 0.85, ty + 0.25, 50); x.strokeStyle = "rgba(169,139,255,.9)"; x.lineWidth = 2; x.strokeRect(a - 7, b - 7, 14, 14); }
+  if (id === "innovation" && k === 0) { const [a, b] = iso(tx + 0.85, ty + 0.25, 50); x.strokeStyle = "rgba(169,139,255,.9)"; x.lineWidth = 2; x.strokeRect(a - 7, b - 7, 14, 14); }
+  if (id === "innovation" && k === 1) { const [a, b] = iso(tx + 0.84, ty + 0.25, 32); x.strokeStyle = light ? "#5d7383" : "#9fb2bf"; x.lineWidth = 4;   // a test arm holding a part
+    x.beginPath(); x.moveTo(a, b); x.lineTo(a - 4, b - 22); x.lineTo(a + 10, b - 32); x.stroke(); x.fillStyle = "#a98bff"; x.fillRect(a + 7, b - 38, 8, 8); }
+  if (id === "forge") { const [a, b] = iso(tx + 0.9, ty + 0.36, 33); x.fillStyle = light ? "#3d5262" : "#0d1b27"; x.fillRect(a - 8, b - 6, 14, 6); led(tx + 0.9, ty + 0.36, 37, [255, 140, 40], 0.9); }
+  if (id === "market") { const [a, b] = iso(tx + 0.86, ty + 0.25, 34); x.strokeStyle = light ? "#3d4a58" : "#c9d6df"; x.lineWidth = 3;   // an outreach headset
+    x.beginPath(); x.arc(a, b, 7, Math.PI, 0); x.stroke(); x.fillStyle = "#50dcc8"; x.fillRect(a - 9, b - 2, 4, 5); x.fillRect(a + 5, b - 2, 4, 5); }
+  if (id === "studio" && k === 0) { box(x, tx + 0.05, ty + 0.3, 0.4, 0.16, 2, light ? "#3d4a58" : "#111a26", 32);   // a drawing tablet with a stroke on it
+    const [a, b] = iso(tx + 0.25, ty + 0.38, 35); x.strokeStyle = "#ff6ec8"; x.lineWidth = 2; x.beginPath(); x.moveTo(a - 10, b); x.quadraticCurveTo(a, b - 8, a + 10, b); x.stroke(); }
   return screens.map(([u, w]) => [tx + u, ty + 0.14, w]); }
+// Small lights that blink by themselves (status LEDs, floor guides): the room is alive even when
+// no agent is, and none of it says anything about work. Off with reduced motion.
+let W_AMB = [];
+function led(tx, ty, z, col, rate) { W_AMB.push({ p: iso(tx, ty, z), col, rate: rate || 1, ph: (tx * 7.3 + ty * 3.1) % 6.283, r: 2 }); }
+function glowAt(x, a, b, col, r, al) { const g = x.createRadialGradient(a, b, 1, a, b, r); g.addColorStop(0, rgba(col, al)); g.addColorStop(1, rgba(col, 0)); x.fillStyle = g; x.fillRect(a - r, b - r, 2 * r, 2 * r); }
+let W_LABELS = [];   // floor and desk labels, drawn after all the furniture so none is hidden
+function label(x, tx, ty, z, text, col, light) { W_LABELS.push([tx, ty, z, text, col, light]); }
+function drawLabel(x, tx, ty, z, text, col, light) { const [a, b] = iso(tx, ty, z); x.font = "800 13px ui-monospace,Consolas,monospace"; x.textAlign = "center";
+  const w = x.measureText(text).width + 10; x.fillStyle = light ? "rgba(255,255,255,.85)" : "rgba(2,6,11,.7)"; x.fillRect(a - w / 2, b - 12, w, 17); x.fillStyle = rgba(col, 1); x.fillText(text, a, b); }
+// A screen or board on a wall: back wall (along x at ty) or left wall (along y at tx).
+function wallBoard(x, tx, ty, len, z0, z1, kind, tint, light, alongY) {
+  const fill = kind === "white" ? (light ? "#f4f4f4" : "#dfe7ec") : (light ? "#13263a" : "#061220");
+  const p = alongY ? faceY(x, tx, ty, len, z0, z1, fill, rgba(tint, 0.85)) : face(x, tx, ty, len, z0, z1, fill, rgba(tint, 0.85));
+  const col = rgba(tint, 1), soft = rgba(tint, 0.55), q = (u, v, w, h, c) => poly(x, [onFace(p, u, v), onFace(p, u + w, v), onFace(p, u + w, v + h), onFace(p, u, v + h)], c);
+  if (kind === "code") for (let r = 0; r < 7; r++) { const ind = [0, 1, 2, 2, 1, 2, 0][r] * 0.07; lineOn(x, p, 0.06 + ind, 0.86 - r * 0.115, 0.06 + ind + 0.18 + ((r * 37) % 9) / 20, 0.86 - r * 0.115, ["#ff8c28", "#3fd6ff", "#c9d6df", "#46f2a4"][r % 4], 2); }
+  if (kind === "bars") for (let k = 0; k < 8; k++) q(0.07 + k * 0.11, 0.1, 0.07, 0.12 + 0.09 * (1 + (k * 7) % 8), k === 6 ? "#ffcf4d" : col);
+  if (kind === "trend") { x.strokeStyle = col; x.lineWidth = 3; x.beginPath(); [0.08, 0.25, 0.4, 0.55, 0.7, 0.88].forEach((u, k) => x[k ? "lineTo" : "moveTo"](...onFace(p, u, 0.2 + [0, 0.15, 0.1, 0.32, 0.38, 0.7][k]))); x.stroke();
+    q(0.82, 0.62, 0.08, 0.14, "#ffcf4d"); for (let k = 1; k < 4; k++) lineOn(x, p, 0.05, k * 0.25, 0.95, k * 0.25, rgba(tint, 0.2), 1); }
+  if (kind === "pins") { const cards = [[0.08, 0.55], [0.38, 0.62], [0.7, 0.5], [0.2, 0.15], [0.55, 0.18]];
+    x.strokeStyle = "#ff4d5e"; x.lineWidth = 1.5; x.beginPath(); cards.forEach(([u, v], k) => x[k ? "lineTo" : "moveTo"](...onFace(p, u + 0.08, v + 0.15))); x.stroke();
+    cards.forEach(([u, v], k) => { q(u, v, 0.18, 0.28, ["#f2ead8", "#ffe48a", "#cfefff", "#f2ead8", "#ffcf4d"][k]); const [a, b] = onFace(p, u + 0.09, v + 0.26); x.fillStyle = "#ff4d5e"; x.fillRect(a - 2, b - 2, 4, 4); }); }
+  if (kind === "kanban") for (let c = 0; c < 3; c++) { lineOn(x, p, 0.04 + c * 0.32, 0.9, 0.3 + c * 0.32, 0.9, soft, 3);
+    for (let r = 0; r < 3 - c % 2; r++) q(0.06 + c * 0.32, 0.62 - r * 0.25, 0.22, 0.18, ["#ffcf4d", "#3fd6ff", "#46f2a4"][c]); }
+  if (kind === "thumbs") for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) { q(0.06 + c * 0.31, 0.1 + r * 0.45, 0.26, 0.36, ["#ff6ec8", "#a98bff", "#3fd6ff", "#ffcf4d", "#ff8c28", "#46f2a4"][r * 3 + c]);
+    q(0.09 + c * 0.31, 0.14 + r * 0.45, 0.2, 0.12, "rgba(255,255,255,.35)"); }
+  if (kind === "ledger") for (let r = 0; r < 6; r++) { lineOn(x, p, 0.06, 0.86 - r * 0.14, 0.5, 0.86 - r * 0.14, "#c9d6df", 2); lineOn(x, p, 0.62, 0.86 - r * 0.14, 0.62 + 0.08 + ((r * 5) % 4) * 0.06, 0.86 - r * 0.14, r === 5 ? "#ffcf4d" : col, 4); }
+  if (kind === "white") [["#ffcf4d", 0.1, 0.6], ["#ff6ec8", 0.35, 0.65], ["#3fd6ff", 0.6, 0.55], ["#46f2a4", 0.2, 0.25], ["#ffcf4d", 0.55, 0.2]].forEach(([c, u, v]) => q(u, v, 0.14, 0.25, c));
+  if (kind === "peg") for (let k = 0; k < 6; k++) { lineOn(x, p, 0.1 + k * 0.15, 0.25, 0.1 + k * 0.15, 0.75, "#aab7c2", 3); lineOn(x, p, 0.06 + k * 0.15, 0.68, 0.14 + k * 0.15, 0.75, "#aab7c2", 3); }
+  if (kind !== "white" && kind !== "peg") { const [a, b] = onFace(p, 0.5, 0.5); glowAt(x, a, b, tint, 70, light ? 0.06 : 0.12); led(...(alongY ? [tx, ty + len - 0.08] : [tx + len - 0.08, ty]), z1 - 6, tint, 1.7); }
+  return p; }
+function standBoard(x, tx, ty, len, kind, tint, light) { // a board on legs, facing you
+  [0.05, len - 0.1].forEach(u => box(x, tx + u, ty - 0.04, 0.05, 0.05, 30, light ? "#7f8a94" : "#3a4652")); return wallBoard(x, tx, ty, len, 30, 74, kind, tint, light); }
+const HQ_BOARD = [3.1, 2.8], HQ_PAD = [7.0, 0.6];   // the status board along HQ's back wall (clear of its doors), the automaton's pad
+function table(x, tx, ty, w, d, light, col) { [[0.05, 0.05], [w - 0.12, 0.05], [0.05, d - 0.12], [w - 0.12, d - 0.12]].forEach(([a, b]) => box(x, tx + a, ty + b, 0.07, 0.07, 26, light ? "#7f8a94" : "#3a4652"));
+  box(x, tx, ty, w, d, 4, col || (light ? "#c9a27a" : "#5a4636"), 26); }
+function papers(x, tx, ty, z, n) { for (let k = 0; k < n; k++) box(x, tx + k * 0.12, ty + (k % 2) * 0.08, 0.16, 0.12, 2, ["#f2ead8", "#e8e0c8", "#cfefff"][k % 3], z); }
+function lamp(x, tx, ty, light, col) { box(x, tx, ty, 0.12, 0.12, 70, light ? "#7f8a94" : "#3a4652"); const [a, b] = iso(tx + 0.06, ty + 0.06, 78);
+  x.fillStyle = rgba(col, 0.95); x.beginPath(); x.arc(a, b, 9, Math.PI, 0); x.fill(); glowAt(x, a, b + 30, col, 90, light ? 0.1 : 0.2); }
+function crate(x, tx, ty, light) { box(x, tx, ty, 0.36, 0.36, 26, light ? "#c9a27a" : "#6a4d30"); const p = face(x, tx, ty + 0.36, 0.36, 2, 24, null); lineOn(x, p, 0, 0, 1, 1, "rgba(0,0,0,.35)", 2); lineOn(x, p, 0, 1, 1, 0, "rgba(0,0,0,.35)", 2); }
 function roomProps(x, id, rx, ry, light) { // what makes each department itself; back to front
-  const L = (a, b) => [rx + a, ry + b];
-  if (id === "research") { shelf(x, ...L(0.05, 0.25), light); shelf(x, ...L(0.05, 2.95), light); plant(x, ...L(3.6, 3.55), light, true); }
-  if (id === "forge") { rack(x, ...L(0.05, 3.1), light); const p = face(x, rx + 1.4, ry + 0.02, 1.2, 30, 76, light ? "#c9d6df" : "#16232f", rgba(W_TINT.forge, 0.7)); // tool wall
-    for (let k = 0; k < 5; k++) { lineOn(x, p, 0.1 + k * 0.19, 0.2, 0.1 + k * 0.19, 0.8, "#aab7c2", 3); lineOn(x, p, 0.06 + k * 0.19, 0.72, 0.14 + k * 0.19, 0.8, "#aab7c2", 3); }
-    box(x, ...L(3.3, 3.2), 0.5, 0.5, 44, light ? "#c9d6df" : "#3a2a1a"); box(x, ...L(3.38, 3.28), 0.34, 0.34, 6, "#ff8c28", 44); } // a 3D printer
-  if (id === "testing") { cabinet(x, ...L(0.05, 3.2), light, light ? "#c9e8d8" : "#1e3a30"); const p = face(x, rx + 1.4, ry + 0.02, 1.2, 34, 78, "#071a12", rgba(W_TINT.testing, 0.8));
-    for (let k = 0; k < 6; k++) lineOn(x, p, 0.1, 0.12 + k * 0.14, 0.1 + 0.15 * (1 + (k * 5) % 5), 0.12 + k * 0.14, k === 4 ? "#ff4d5e" : "#46f2a4", 3); }
+  const L = (a, b) => [rx + a, ry + b], T = W_TINT[id];
+  if (id === "research") { wallBoard(x, rx + 1.3, ry + 0.02, 1.5, 32, 82, "pins", T, light); shelf(x, ...L(0.05, 0.25), light); shelf(x, ...L(0.05, 1.3), light); shelf(x, ...L(0.05, 2.95), light);
+    table(x, ...L(1.7, 2.0), 0.75, 0.5, light); papers(x, rx + 1.78, ry + 2.08, 30, 3); const [a, b] = iso(rx + 2.25, ry + 2.25, 34); x.fillStyle = "#3fd6ff"; x.fillRect(a - 7, b - 9, 14, 9);   // analysis table, open laptop
+    box(x, ...L(1.8, 3.4), 0.55, 0.38, 34, light ? "#a07850" : "#4a3020"); for (let k = 0; k < 3; k++) { const [c, d] = iso(rx + 1.9 + k * 0.17, ry + 3.78, 22); x.fillStyle = "#e8d8a8"; x.fillRect(c - 4, d - 2, 8, 3); }  // card catalogue
+    plant(x, ...L(3.6, 3.55), light, true); lamp(x, ...L(3.75, 2.2), light, [255, 228, 138]); }
+  if (id === "forge") { wallBoard(x, rx + 0.02, ry + 0.2, 1.6, 34, 82, "code", T, light, true); standBoard(x, rx + 1.75, ry + 3.45, 0.8, "kanban", T, light);
+    rack(x, ...L(0.05, 3.1), light); for (let k = 0; k < 6; k++) led(rx + 0.35, ry + 3.15 + k * 0.1, 40 + (k % 3) * 25, k % 2 ? [255, 140, 40] : [70, 242, 164], 2 + k * 0.3);
+    box(x, ...L(3.3, 3.2), 0.5, 0.5, 44, light ? "#c9d6df" : "#3a2a1a"); box(x, ...L(3.38, 3.28), 0.34, 0.34, 6, "#ff8c28", 44); led(rx + 3.55, ry + 3.2, 40, [255, 140, 40], 0.7);   // a 3D printer
+    crate(x, ...L(0.6, 3.55), light); crate(x, ...L(0.98, 3.6), light); }
+  if (id === "testing") { cabinet(x, ...L(0.05, 3.2), light, light ? "#c9e8d8" : "#1e3a30"); const p = wallBoard(x, rx + 1.4, ry + 0.02, 1.2, 34, 78, "code", T, light);
+    for (let k = 0; k < 6; k++) lineOn(x, p, 0.6, 0.12 + k * 0.14, 0.95, 0.12 + k * 0.14, k === 4 ? "#ff4d5e" : "#46f2a4", 3); wallBoard(x, rx + 0.02, ry + 0.15, 1.6, 34, 80, "trend", T, light, true); }
   if (id === "innovation") { box(x, ...L(3.15, 3.1), 0.55, 0.55, 26, light ? "#c9d6df" : "#1e2a40"); const [a, b] = iso(rx + 3.42, ry + 3.37, 70); // a prototype on a pedestal
     x.strokeStyle = "rgba(169,139,255,.95)"; x.lineWidth = 2; x.strokeRect(a - 16, b - 16, 32, 32); x.strokeRect(a - 8, b - 24, 32, 32);
     [[-16, -16, -8, -24], [16, -16, 24, -24], [-16, 16, -8, 8], [16, 16, 24, 8]].forEach(([p1, q1, p2, q2]) => { x.beginPath(); x.moveTo(a + p1, b + q1); x.lineTo(a + p2, b + q2); x.stroke(); });
-    const p = face(x, rx + 1.4, ry + 0.02, 1.2, 30, 78, light ? "#f4f4f4" : "#e8eef2", rgba(W_TINT.innovation, 0.8)); // a whiteboard with notes
-    [["#ffcf4d", 0.1, 0.6], ["#ff6ec8", 0.35, 0.65], ["#3fd6ff", 0.6, 0.55], ["#46f2a4", 0.2, 0.25], ["#ffcf4d", 0.55, 0.2]].forEach(([c, u, v]) =>
-      poly(x, [onFace(p, u, v), onFace(p, u + 0.14, v), onFace(p, u + 0.14, v + 0.25), onFace(p, u, v + 0.25)], c)); }
-  if (id === "studio") { const [a, b] = iso(rx + 3.4, ry + 3.2, 0); x.strokeStyle = light ? "#3d4a58" : "#8aa0b2"; x.lineWidth = 3; // a camera on a tripod
+    wallBoard(x, rx + 1.4, ry + 0.02, 1.2, 30, 78, "white", T, light); wallBoard(x, rx + 0.02, ry + 0.2, 1.5, 30, 80, "peg", T, light, true);
+    box(x, ...L(0.2, 3.1), 0.8, 0.45, 30, light ? "#c9d6df" : "#22304a"); [0, 1, 2].forEach(k => { const [c, d] = iso(rx + 0.35 + k * 0.25, ry + 3.3, 31);   // flasks on the bench
+      x.fillStyle = ["#46f2a4", "#a98bff", "#3fd6ff"][k]; x.beginPath(); x.moveTo(c - 6, d); x.lineTo(c + 6, d); x.lineTo(c + 2, d - 14); x.lineTo(c - 2, d - 14); x.closePath(); x.fill(); led(rx + 0.35 + k * 0.25, ry + 3.3, 38, [169, 139, 255], 0.6 + k * 0.4); });
+    const [s, t2] = iso(rx + 2.0, ry + 3.4, 0); x.strokeStyle = rgba(T, 0.8); x.lineWidth = 1.5;                                   // the sandbox: a closed glass box
+    poly(x, [iso(rx + 1.7, ry + 3.1, 2), iso(rx + 2.3, ry + 3.1, 2), iso(rx + 2.3, ry + 3.7, 2), iso(rx + 1.7, ry + 3.7, 2)], rgba(T, 0.12), rgba(T, 0.8), 1.5);
+    poly(x, [iso(rx + 1.7, ry + 3.1, 44), iso(rx + 2.3, ry + 3.1, 44), iso(rx + 2.3, ry + 3.7, 44), iso(rx + 1.7, ry + 3.7, 44)], rgba(T, 0.08), rgba(T, 0.8), 1.5);
+    [[1.7, 3.7], [2.3, 3.7], [2.3, 3.1]].forEach(([u, v]) => { const [c, d] = iso(rx + u, ry + v, 2); x.beginPath(); x.moveTo(c, d); x.lineTo(c, d - 42); x.stroke(); });
+    x.fillStyle = rgba(T, 0.9); x.fillRect(s - 5, t2 - 26, 10, 10); led(rx + 2.0, ry + 3.4, 20, T, 1.1); }
+  if (id === "studio") { wallBoard(x, rx + 0.02, ry + 1.2, 1.4, 34, 84, "thumbs", T, light, true);
+    const [a, b] = iso(rx + 3.4, ry + 3.2, 0); x.strokeStyle = light ? "#3d4a58" : "#8aa0b2"; x.lineWidth = 3;     // a camera on a tripod
     [[-14, 0], [14, 0], [0, 10]].forEach(([dx, dy]) => { x.beginPath(); x.moveTo(a, b - 50); x.lineTo(a + dx, b + dy); x.stroke(); });
-    x.fillStyle = "#222"; x.fillRect(a - 14, b - 66, 24, 16); x.fillStyle = "#3fd6ff"; x.fillRect(a + 8, b - 62, 8, 8);
+    x.fillStyle = "#222"; x.fillRect(a - 14, b - 66, 24, 16); x.fillStyle = "#3fd6ff"; x.fillRect(a + 8, b - 62, 8, 8); led(rx + 3.4, ry + 3.2, 60, [255, 77, 94], 0.8);
     const [c, d] = iso(rx + 0.4, ry + 3.4, 0); x.beginPath(); x.moveTo(c, d); x.lineTo(c, d - 70); x.stroke();                  // a ring light
-    x.strokeStyle = light ? "#8aa0b2" : "#3a4a5a"; x.lineWidth = 5; x.beginPath(); x.arc(c, d - 86, 16, 0, 6.283); x.stroke(); }     // lit live, only while someone films
-  if (id === "finance") { cabinet(x, ...L(0.05, 3.2), light); box(x, ...L(3.3, 3.25), 0.5, 0.5, 46, light ? "#7f8a94" : "#3a4048");      // files and a safe
-    const [a, b] = iso(rx + 3.55, ry + 3.75, 24); x.strokeStyle = "#ffcf4d"; x.lineWidth = 3; x.beginPath(); x.arc(a, b, 7, 0, 6.283); x.stroke(); }
+    x.strokeStyle = light ? "#8aa0b2" : "#3a4a5a"; x.lineWidth = 5; x.beginPath(); x.arc(c, d - 86, 16, 0, 6.283); x.stroke();      // lit live, only while someone films
+    const [e, f] = iso(rx + 1.9, ry + 3.5, 0); x.strokeStyle = light ? "#8a6d3b" : "#a5844b"; x.lineWidth = 3;   // an easel with a canvas
+    x.beginPath(); x.moveTo(e - 12, f); x.lineTo(e, f - 76); x.lineTo(e + 12, f); x.stroke(); x.fillStyle = "#f6f0ff"; x.fillRect(e - 20, f - 70, 40, 34);
+    x.fillStyle = "#ff6ec8"; x.fillRect(e - 14, f - 60, 14, 10); x.fillStyle = "#3fd6ff"; x.fillRect(e + 2, f - 52, 12, 10); }
+  if (id === "finance") { wallBoard(x, rx + 0.02, ry + 0.15, 1.7, 34, 84, "ledger", T, light, true); wallBoard(x, rx + 1.22, ry + 0.02, 0.72, 34, 84, "bars", T, light);
+    cabinet(x, ...L(0.05, 3.2), light); cabinet(x, ...L(0.75, 3.35), light); box(x, ...L(3.3, 3.25), 0.5, 0.5, 46, light ? "#7f8a94" : "#3a4048");      // records and a safe
+    const [a, b] = iso(rx + 3.55, ry + 3.75, 24); x.strokeStyle = "#ffcf4d"; x.lineWidth = 3; x.beginPath(); x.arc(a, b, 7, 0, 6.283); x.stroke(); lamp(x, ...L(2.3, 3.6), light, [255, 207, 77]); }
   if (id === "market") { [[0.05, 3.0], [3.2, 3.1]].forEach(([a, b], k) => { box(x, ...L(a, b), 0.6, 0.6, 30, light ? "#c9a27a" : "#5a4636");   // stalls of goods
       [0, 1].forEach(j => box(x, rx + a + 0.08 + j * 0.25, ry + b + 0.15, 0.2, 0.2, 18, ["#ff6ec8", "#3fd6ff", "#ffcf4d", "#46f2a4"][k * 2 + j], 30)); });
-    const p = face(x, rx + 1.3, ry + 0.02, 1.4, 34, 80, "#06171a", rgba(W_TINT.market, 0.8)); for (let k = 0; k < 8; k++) lineOn(x, p, 0.06 + k * 0.11, 0.2, 0.06 + k * 0.11, 0.2 + 0.08 * (1 + (k * 7) % 8), "#50dcc8", 6); }
-  if (id === "approvals") { [[0.3, 0.45], [2.7, 0.45]].forEach(([a, b]) => { box(x, ...L(a, b), 1.1, 0.5, 36, light ? "#e6c78f" : "#4a3a1e"); box(x, rx + a + 0.05, ry + b + 0.05, 1.0, 0.4, 3, "#ffb340", 36); });
-    const [a, b] = iso(rx + 1.0, ry + 0.7, 40); x.fillStyle = "#ffcf4d"; x.beginPath(); x.arc(a, b, 6, Math.PI, 0); x.fill(); plant(x, ...L(3.55, 3.5), light); }
+    wallBoard(x, rx + 1.22, ry + 0.02, 0.72, 34, 84, "bars", T, light); wallBoard(x, rx + 0.02, ry + 0.15, 1.7, 34, 84, "trend", T, light, true);
+    table(x, ...L(1.6, 2.1), 0.8, 0.5, light, light ? "#9fd8d0" : "#1c3a3a"); papers(x, rx + 1.7, ry + 2.18, 30, 4); }
+  if (id === "approvals") { // review: the manager's check and yours, side by side; revisions go back from here
+    [[0.15, 0.45, "MANAGER CHECK"], [3.0, 0.45, "YOUR REVIEW"]].forEach(([a, b, t]) => { box(x, ...L(a, b), 0.95, 0.5, 36, light ? "#e6c78f" : "#4a3a1e"); box(x, rx + a + 0.05, ry + b + 0.05, 0.85, 0.4, 3, "#ffb340", 36);
+      papers(x, rx + a + 0.15, ry + b + 0.1, 39, 2); label(x, rx + a + 0.47, ry + b + 0.75, 0, t, T, light); });
+    const [a, b] = iso(rx + 0.85, ry + 0.7, 40); x.fillStyle = "#ffcf4d"; x.beginPath(); x.arc(a, b, 6, Math.PI, 0); x.fill();
+    box(x, ...L(0.2, 3.2), 0.6, 0.45, 30, light ? "#d7a0a6" : "#4a1f27"); papers(x, rx + 0.28, ry + 3.28, 33, 3); label(x, rx + 0.5, ry + 3.95, 0, "REVISIONS", [255, 77, 94], light);
+    wallBoard(x, rx + 0.02, ry + 1.05, 0.9, 34, 82, "kanban", T, light, true); plant(x, ...L(3.55, 3.5), light); }
   if (id === "repair") { box(x, ...L(0.3, 0.45), 1.3, 0.5, 30, light ? "#d7a0a6" : "#4a1f27"); box(x, ...L(2.6, 0.45), 1.2, 0.5, 30, light ? "#d7a0a6" : "#4a1f27");
-    [0.4, 0.9, 2.8].forEach(o => box(x, rx + o, ry + 0.55, 0.28, 0.25, 12, "#9fb2bf", 30)); box(x, ...L(3.4, 3.4), 0.4, 0.4, 26, "#8a6d3b"); box(x, ...L(3.4, 3.4), 0.4, 0.4, 24, "#a5844b", 26); }
-  if (id === "delivery") { [[0.05, 0.3], [0.05, 2.95]].forEach(([a, b]) => { box(x, ...L(a, b), 0.45, 1.0, 76, light ? "#c9d6df" : "#1d3042");
+    [0.4, 0.9, 2.8].forEach(o => box(x, rx + o, ry + 0.55, 0.28, 0.25, 12, "#9fb2bf", 30)); box(x, ...L(3.4, 3.4), 0.4, 0.4, 26, "#8a6d3b"); box(x, ...L(3.4, 3.4), 0.4, 0.4, 24, "#a5844b", 26);
+    wallBoard(x, rx + 0.02, ry + 1.3, 1.3, 34, 80, "code", T, light, true); }
+  if (id === "delivery") { [[0.05, 0.3], [0.05, 2.95]].forEach(([a, b]) => { box(x, ...L(a, b), 0.45, 1.0, 76, light ? "#c9d6df" : "#1d3042");   // finished work on display
       [0, 1, 2].forEach(k => box(x, rx + a + 0.05, ry + b + 0.06 + k * 0.32, 0.36, 0.26, 22, ["#ffcf4d", "#3fd6ff", "#a98bff"][k], 76)); });
-    box(x, ...L(3.05, 0.4), 0.9, 0.5, 18, light ? "#7f8a94" : "#2a3440"); for (let k = 0; k < 3; k++) { const [a, b] = iso(rx + 3.15 + k * 0.29, ry + 0.65, 19); x.fillStyle = "#9fb2bf"; x.fillRect(a - 3, b - 1, 6, 2); } }   // the conveyor, clear of the door
+    box(x, ...L(3.05, 0.4), 0.9, 0.5, 18, light ? "#7f8a94" : "#2a3440"); for (let k = 0; k < 3; k++) { const [a, b] = iso(rx + 3.15 + k * 0.29, ry + 0.65, 19); x.fillStyle = "#9fb2bf"; x.fillRect(a - 3, b - 1, 6, 2); }   // the conveyor, clear of the door
+    [0, 1, 2].forEach(k => cabinet(x, rx + 1.0 + k * 0.62, ry + 3.5, light, light ? "#b8d4a8" : "#25381e")); label(x, rx + 1.9, ry + 4.0, 0, "ARCHIVE", T, light); }
   if (id === "hq") { [[0.2, 0.5], [0.2, 2.3]].forEach(([a, b]) => { box(x, ...L(a, b), 0.55, 1.2, 18, light ? "#8aa3b2" : "#2a3f52"); box(x, ...L(a, b), 0.18, 1.2, 40, light ? "#9bb4c3" : "#33495e"); });
-    box(x, ...L(1.2, 1.5), 0.6, 0.6, 14, light ? "#c9d6df" : "#22384a"); plant(x, ...L(0.25, 3.6), light, true); plant(x, ...L(7.6, 0.3), light, true); plant(x, ...L(7.6, 3.6), light);
-    [[5.6, 0.5], [6.6, 0.5]].forEach(([a, b]) => cabinet(x, ...L(a, b), light));
-    const p = face(x, rx + 2.6, ry + 0.02, 2.8, 30, 80, "#07101e", rgba(W_TINT.hq, 0.9)); for (let k = 0; k < 3; k++) lineOn(x, p, 0.05 + k * 0.32, 0.5, 0.3 + k * 0.32, 0.5 + 0.2 * Math.sin(k), "#78a0ff", 2); }
-  if (WORK.has(id)) return DESKS.map(([a, b]) => workstation(x, id, rx + a, ry + b, light));
+    box(x, ...L(1.2, 1.5), 0.6, 0.6, 14, light ? "#c9d6df" : "#22384a"); plant(x, ...L(0.25, 3.6), light, true); plant(x, ...L(7.6, 3.6), light);
+    box(x, ...L(1.3, 0.3), 0.6, 0.35, 46, light ? "#c9d6df" : "#22384a"); face(x, rx + 1.35, ry + 0.65, 0.5, 26, 44, "#07101e", rgba(T, 0.9));   // the incoming-assignments kiosk
+    label(x, rx + 1.6, ry + 1.3, 0, "INCOMING", T, light);
+    face(x, rx + HQ_BOARD[0], ry + 0.02, HQ_BOARD[1], 30, 82, "#07101e", rgba(T, 0.9));                                     // the department status board (lit live)
+    box(x, ...L(HQ_PAD[0], HQ_PAD[1]), 0.9, 0.9, 8, light ? "#c9d6df" : "#1a2440"); poly(x, [iso(rx + HQ_PAD[0] + 0.08, ry + HQ_PAD[1] + 0.08, 8), iso(rx + HQ_PAD[0] + 0.82, ry + HQ_PAD[1] + 0.08, 8), iso(rx + HQ_PAD[0] + 0.82, ry + HQ_PAD[1] + 0.82, 8), iso(rx + HQ_PAD[0] + 0.08, ry + HQ_PAD[1] + 0.82, 8)], null, rgba([169, 139, 255], 0.8), 2);   // the automaton's build pad
+    box(x, 6.25, 7.35, 0.8, 0.4, 32, light ? "#c9d6df" : "#22384a"); face(x, 6.3, 7.4, 0.7, 36, 54, "#0a1830", rgba(T, 0.7)); label(x, 6.65, 7.55, 40, "MANAGER", T, light);   // a manager's post
+    box(x, 8.95, 7.35, 0.8, 0.4, 32, light ? "#e6c78f" : "#4a3a1e"); box(x, 9.0, 7.4, 0.7, 0.3, 3, "#ffb340", 32); label(x, 9.35, 7.55, 40, "DECIDE", [255, 179, 64], light);   // approvals and decisions
+    lamp(x, ...L(0.2, 1.85), light, [120, 160, 255]); }
+  if (WORK.has(id)) return deskSpots(id).map(([a, b], k) => workstation(x, id, rx + a, ry + b, light, k));
   return []; }
+function deskSpots(id) { return id === "forge" ? [[0.15, 0.45], [1.55, 0.45], [2.95, 0.45]] : DESKS; }
 function doors() { // a door in the middle of every 4 tiles of each inside wall
   const d = new Set();
   for (const [, [rx, ry, rw, rh]] of Object.entries(W_ROOMS)) {
@@ -3229,6 +3748,7 @@ function drawStatic(c, light) { // everything that never moves, drawn once and k
     const [lx, ly] = iso(rx + rw / 2, ry + rh / 2); const glow = x.createRadialGradient(lx, ly, 10, lx, ly, rw * 60);   // each room's own light pooled on its floor
     glow.addColorStop(0, rgba(tint, light ? 0.12 : 0.16)); glow.addColorStop(1, rgba(tint, 0)); x.fillStyle = glow;
     poly(x, [iso(rx, ry), iso(rx + rw, ry), iso(rx + rw, ry + rh), iso(rx, ry + rh)], glow); }
+  W_AMB = []; W_LABELS = []; walkways(x, light);
   for (const [id, [rx, ry, rw, rh]] of Object.entries(W_ROOMS)) { const tint = W_TINT[id], glass = rgba(tint, light ? 0.14 : 0.1); // walls with door gaps
     for (let i = 0; i < rw; i++) { if (W_DOORS.has(`${rx + i},${ry},v`)) { face(x, rx + i, ry, 1, WALL - 18, WALL, glass); continue; } face(x, rx + i, ry, 1, 0, WALL, glass); }
     for (let j = 0; j < rh; j++) { if (W_DOORS.has(`${rx},${ry + j},h`)) { faceY(x, rx, ry + j, 1, WALL - 18, WALL, glass); continue; } faceY(x, rx, ry + j, 1, 0, WALL, glass); }
@@ -3238,9 +3758,43 @@ function drawStatic(c, light) { // everything that never moves, drawn once and k
     x.beginPath(); x.moveTo(...iso(rx, ry + rh, WALL)); x.lineTo(...iso(rx, ry, WALL)); x.lineTo(...iso(rx + rw, ry, WALL)); x.stroke(); x.restore(); }
   W_STATIONS = {}; const order = Object.entries(W_ROOMS).sort((p, q) => (p[1][0] + p[1][1]) - (q[1][0] + q[1][1]));
   for (const [id, [rx, ry]] of order) W_STATIONS[id] = roomProps(x, id, rx, ry, light);
+  W_LABELS.forEach(l => drawLabel(x, ...l));
   const [hx, hy] = iso(8, 6); x.fillStyle = light ? "#c9d6df" : "#14263a"; x.beginPath(); x.ellipse(hx, hy, 130, 56, 0, 0, 6.283); x.fill();
   x.strokeStyle = rgba([169, 139, 255], 0.7); x.lineWidth = 3; x.stroke(); x.fillStyle = light ? "#b5c6d2" : "#0f1e30"; x.beginPath(); x.ellipse(hx, hy - 8, 102, 44, 0, 0, 6.283); x.fill();
   box(x, 7.55, 7.45, 0.9, 0.25, 30, light ? "#c9d6df" : "#22384a"); face(x, 7.65, 7.5, 0.7, 34, 54, "#0a1830", rgba([120, 160, 255], 0.9)); }   // Jarvis's console
+// The walkways: a lit runner through every doorway, the way the agents really walk (path() goes
+// door to door), with a guide light in each tile.
+function walkways(x, light) {
+  const tiles = new Set(); [2, 6, 10].forEach(y => { for (let k = 0; k < GW; k++) tiles.add(k + "," + y); });
+  [2, 6, 10, 14].forEach(xx => { for (let k = 0; k < GH; k++) tiles.add(xx + "," + k); });
+  for (const t of tiles) { const [tx, ty] = t.split(",").map(Number); if (tx >= 7 && tx <= 8 && ty >= 5 && ty <= 6) continue;   // not under the core
+    const tint = W_TINT[roomAt(tx, ty)] || [120, 160, 255], m = 0.18;
+    poly(x, [iso(tx + m, ty + m), iso(tx + 1 - m, ty + m), iso(tx + 1 - m, ty + 1 - m), iso(tx + m, ty + 1 - m)], light ? "rgba(255,255,255,.45)" : rgba(tint, 0.1), rgba(tint, light ? 0.35 : 0.28), 1);
+    const [a, b] = iso(tx + 0.5, ty + 0.5); x.fillStyle = rgba(tint, 0.5); x.fillRect(a - 2, b - 1, 4, 2);
+    W_AMB.push({ p: [a, b], col: tint, rate: 0.35, ph: (tx + ty) * 0.6, r: 1.5 }); } }
+function wAmbient(x, t) { for (const d of W_AMB) { const k = REDUCED ? 0.75 : 0.45 + 0.55 * Math.abs(Math.sin(t / 1000 * d.rate + d.ph));
+  x.fillStyle = rgba(d.col, k); x.fillRect(d.p[0] - d.r, d.p[1] - d.r, d.r * 2, d.r * 2); } }
+// HQ's live pieces, from /api/world only: one light per department on the status board (lit while
+// an agent works there, amber while one waits for you), the incoming tasks (agents assigned and
+// not started), and the automaton's pad (its real state from the roster; built up only while it runs).
+const HQ_DEPTS = ["research", "forge", "testing", "innovation", "studio", "finance", "market"];
+function wHQLive(x, t, light) { const [rx, ry] = W_ROOMS.hq, z0 = 30, z1 = 82;
+  const p = [iso(rx + HQ_BOARD[0], ry + 0.02, z0), iso(rx + HQ_BOARD[0] + HQ_BOARD[1], ry + 0.02, z0), iso(rx + HQ_BOARD[0] + HQ_BOARD[1], ry + 0.02, z1), iso(rx + HQ_BOARD[0], ry + 0.02, z1)];
+  HQ_DEPTS.forEach((id, k) => { const here = OPS.agents.filter(a => a.room === id), work = here.some(a => a.state === "working");
+    const u = 0.04 + k * 0.137, q = [onFace(p, u, 0.3), onFace(p, u + 0.11, 0.3), onFace(p, u + 0.11, 0.85), onFace(p, u, 0.85)];
+    const al = work ? (REDUCED ? 1 : 0.7 + 0.3 * Math.sin(t / 400 + k)) : 0.18; poly(x, q, rgba(W_TINT[id], al), rgba(W_TINT[id], 0.9), 1);
+    const [a, b] = onFace(p, u + 0.055, 0.14); x.font = "800 10px ui-monospace,Consolas,monospace"; x.textAlign = "center"; x.fillStyle = rgba(W_TINT[id], 1);
+    x.fillText(id.slice(0, 4).toUpperCase(), a, b); });
+  const wait = OPS.agents.filter(a => a.state === "waiting for you").length; if (wait) { const [a, b] = onFace(p, 0.97, 0.9); x.fillStyle = "#ffb340"; x.beginPath(); x.arc(a, b, 6, 0, 6.283); x.fill(); }
+  const n = OPS.agents.filter(a => a.state === "assigned").length, [ka, kb] = iso(rx + 1.6, ry + 0.65, 36);
+  x.font = "800 13px ui-monospace,Consolas,monospace"; x.textAlign = "center"; x.fillStyle = n ? "#46f2a4" : (light ? "#516a7c" : "#3a5468"); x.fillText(String(n), ka, kb);
+  const au = (OPS.roster || []).find(r => r.name === "automaton") || { state: "not known", light: "off" }, [px, py] = iso(rx + HQ_PAD[0] + 0.45, ry + HQ_PAD[1] + 0.45, 8);
+  const col = au.light === "stopped" ? [255, 77, 94] : [169, 139, 255], on = au.light === "working", floors = on ? (REDUCED ? 4 : 1 + Math.floor(t / 700) % 6) : au.light === "stopped" ? 2 : 0;
+  x.strokeStyle = rgba(col, on ? 0.9 : 0.4); x.lineWidth = 2; x.setLineDash(on ? [] : [4, 4]);
+  for (let k = 0; k <= 5; k++) { if (k > floors && k > 0) break; x.beginPath(); x.ellipse(px, py - k * 16, 30 - k * 3, 12 - k, 0, 0, 6.283); x.stroke(); }
+  x.setLineDash([]); if (on && !REDUCED) { x.fillStyle = "#ffe48a"; x.fillRect(px - 2 + 14 * Math.sin(t / 200), py - floors * 16 - 2, 4, 4); }
+  drawLabel(x, rx + HQ_PAD[0] + 0.3, ry + HQ_PAD[1] + 1.15, 0, "AUTOMATON", col, light);
+  drawLabel(x, rx + HQ_PAD[0] + 0.3, ry + HQ_PAD[1] + 1.15, -17, au.state.length > 18 ? au.state.slice(0, 17) + "…" : au.state, col, light); }
 function wScreens(x, t) { // a working agent's own workstation screen, showing its kind of work
   OPS.agents.forEach(a => { if (a.state !== "working" || !WORK.has(a.room)) return;
     const i = OPS.agents.filter(b => b.room === a.room).indexOf(a), st = (W_STATIONS[a.room] || [])[i]; if (!st) return;
@@ -3269,13 +3823,21 @@ function wCore(x, t, ink, under) { const busy = OPS.agents.some(a => a.state ===
     x.save(); x.shadowColor = rgba(col, 1); x.shadowBlur = busy ? 16 : 6; x.strokeStyle = rgba(col, busy ? 0.95 : 0.45); x.lineWidth = 4; x.beginPath(); x.ellipse(hx, yy, 52, 20, 0, 0, 6.283); x.stroke(); x.restore(); }
   x.fillStyle = rgba(col, 0.32); x.strokeStyle = rgba(col, 0.8); x.beginPath(); x.ellipse(hx, cy0 - H, 70, 27, 0, 0, 6.283); x.fill(); x.stroke();
   x.font = "800 22px ui-monospace,Consolas,monospace"; x.textAlign = "center"; x.fillStyle = OPS.hold ? "#ff4d5e" : ink; x.fillText(OPS.hold ? "HOLD" : "HQ CORE", hx, cy0 - H + 8); }
+function wStaticNow() { const light = document.documentElement.dataset.theme === "light", key = light ? "L" : "D";
+  if (W_STATIC_KEY !== key) { W_STATIC = document.createElement("canvas"); W_STATIC.width = WORLD_W; W_STATIC.height = WORLD_H; drawStatic(W_STATIC, light); W_STATIC_KEY = key; }
+  return W_STATIC; }
 function drawWorld(t) {
   const c = $("w-floor"), x = c.getContext("2d"); W_HITS = [];
-  const ink = getComputedStyle(document.documentElement).getPropertyValue("--ink").trim() || "#cfefff", light = document.documentElement.dataset.theme === "light", key = (light ? "L" : "D") + c.width;
-  if (W_STATIC_KEY !== key) { W_STATIC = document.createElement("canvas"); W_STATIC.width = c.width; W_STATIC.height = c.height; drawStatic(W_STATIC, light); W_STATIC_KEY = key; }
-  x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = light ? "#dbe7ef" : "#02060b"; x.fillRect(0, 0, c.width, c.height);
-  x.setTransform(W_VIEW.z, 0, 0, W_VIEW.z, W_VIEW.x, W_VIEW.y);              // your zoom and position
-  x.drawImage(W_STATIC, 0, 0); if (!W_SHEET) return;
+  const ink = getComputedStyle(document.documentElement).getPropertyValue("--ink").trim() || "#cfefff", light = document.documentElement.dataset.theme === "light";
+  wStaticNow(); wSize(c);
+  if (W_FOLLOW) { const m = W_MOVE[W_FOLLOW], [vx, vy] = wCenter(c);
+    if (!m || !OPS.agents.some(a => a.name === W_FOLLOW)) wStopFollow();    // retired or gone: back to free camera
+    else { const [fx, fy] = iso(m.x, m.y, 60); W_VIEW = wFollowView(W_VIEW, fx, fy, 2 * vx, 2 * vy, REDUCED ? 1 : 0.12); } }
+  const F = W_FIT, z = F.k * W_VIEW.z;
+  x.setTransform(z, 0, 0, z, F.x + F.k * W_VIEW.x, F.y + F.k * W_VIEW.y);    // fitted to the screen, then your zoom and position
+  const g = x.createRadialGradient(OX, OY + 400, 80, OX, OY + 400, 1200);    // the night (or day) around the building, edge to edge
+  g.addColorStop(0, light ? "#f4f9fc" : "#0c1a2b"); g.addColorStop(1, light ? "#dbe7ef" : "#02060b"); x.fillStyle = g; x.fillRect(-1e4, -1e4, 2e4, 2e4);
+  x.drawImage(W_STATIC, 0, 0); wAmbient(x, t); wHQLive(x, t, light); if (!W_SHEET) return;
   const dt = Math.min(0.1, (t - (W_LAST || t)) / 1000); W_LAST = t;
   for (const a of OPS.agents) { const m = W_MOVE[a.name]; if (!m || !m.path.length) continue;      // walking: 2.2 tiles a second
     let go = 2.2 * dt; while (go > 0 && m.path.length) { const [px, py] = m.path[0], dx = px - m.x, dy = py - m.y, d = Math.hypot(dx, dy);
@@ -3301,16 +3863,21 @@ function drawWorld(t) {
     W_HITS.push([cx - 50, cy - 140, 100, 180, a]); }
   if (!core) wCore(x, t, ink);
   holos.forEach(([cx, cy, txt]) => holo(x, cx, cy, txt, t, light));
-  const SIGN = { research: [0, 2, WALL + 26], forge: [6, 0, WALL + 26], testing: [10, 0, WALL + 26], innovation: [14, 0, WALL + 26], approvals: [0, 6, WALL + 26],
-    studio: [2, 12, -SLAB / 2 - 10], finance: [6, 12, -SLAB / 2 - 10], market: [10, 12, -SLAB / 2 - 10], delivery: [14, 12, -SLAB / 2 - 10], repair: [16, 6, -SLAB / 2 - 10] };
+  const SIGN = { research: [0, 2, WALL + 26], forge: [6, 0, WALL + 26], testing: [10, 0, WALL + 26], innovation: [14, 0, WALL + 26], repair: [0, 6, WALL + 26],
+    studio: [2, 12, -SLAB / 2 - 10], finance: [6, 12, -SLAB / 2 - 10], market: [10, 12, -SLAB / 2 - 10], delivery: [14, 12, -SLAB / 2 - 10], approvals: [16, 6, -SLAB / 2 - 10] };
+  { const [lx, ly] = iso(16, 8, -SLAB / 2 - 10), text = "DELIVERY & REVIEW CENTER"; x.font = "800 17px ui-monospace,Consolas,monospace"; x.textAlign = "left";   // the review and delivery rooms are one center
+    const w = x.measureText(text).width + 20; x.fillStyle = light ? "rgba(255,255,255,.9)" : "rgba(2,6,11,.82)"; x.fillRect(lx + 14, ly - 18, w, 26); x.strokeStyle = "rgba(255,179,64,.8)"; x.strokeRect(lx + 14, ly - 18, w, 26);
+    x.fillStyle = "#ffcf4d"; x.fillText(text, lx + 24, ly); }
   for (const [id, [sx, sy, sz]] of Object.entries(SIGN)) { const r = OPS.rooms.find(q => q.id === id) || { name: id }, [lx, ly] = iso(sx, sy, sz), n = OPS.counts[id] || 0;
     const text = (r.name + (n ? ` · ${n}` : "")).toUpperCase(); x.font = "800 19px ui-monospace,Consolas,monospace"; x.textAlign = "center"; const w = x.measureText(text).width + 20;
     x.fillStyle = light ? "rgba(255,255,255,.9)" : "rgba(2,6,11,.82)"; x.fillRect(lx - w / 2, ly - 20, w, 28); x.strokeStyle = rgba(W_TINT[id], 0.85); x.lineWidth = 1.5; x.strokeRect(lx - w / 2, ly - 20, w, 28);
     x.fillStyle = rgba(W_TINT[id], 1); x.fillText(text, lx, ly); } }
-function worldLoop(t) { if (!$("worldbox").classList.contains("show")) return; if (OPS) drawWorld(t);
+function worldLoop(t) { if (!$("worldbox").classList.contains("show")) return; if (OPS && W_MODE === "floor") drawWorld(t);
+  else if (OPS && W_MODE === "hq") hqTick(t);
   worldAnim = REDUCED ? 0 : requestAnimationFrame(worldLoop); }
 function worldInfo(a) {
-  const box2 = $("w-info"); box2.textContent = ""; if (!a) return;
+  const box2 = $("w-info"); box2.textContent = ""; $("w-side").classList.toggle("picked", !!a);
+  if (a) $("w-side").classList.add("open"); if (!a) return;
   box2.appendChild(el("h3", null, a.name));
   if (a.portrait) { const im = el("img", "w-portrait"); im.src = "/world/portrait/" + encodeURIComponent(a.look) + ".png"; im.alt = a.name + "'s portrait"; box2.appendChild(im); }
   const dl = el("dl");
@@ -3325,9 +3892,93 @@ function worldInfo(a) {
     if (j.cost_usd) row("Cost", "$" + j.cost_usd); row("Errors", j.errors); row("Files made", j.artifacts); row("Next", j.next_action); }
   else row("Job", "none yet");
   box2.appendChild(dl);
+  // The task's steps, each from its real job and mission (world.lifecycle), never a timer.
+  if (j && j.lifecycle && j.lifecycle.length) {
+    box2.appendChild(el("h4", null, "This task, step by step"));
+    const ol = el("ol", "w-life");
+    const MARK = { done: "✓", now: "▶", waiting: "⏳", stopped: "■", "not needed": "–" };
+    j.lifecycle.forEach(s => { const li = el("li", "w-" + s.state.replace(" ", "-"));
+      li.appendChild(el("b", null, (MARK[s.state] || "·") + " " + s.step));
+      li.appendChild(el("span", null, " " + s.state + ": " + s.detail)); ol.appendChild(li); });
+    box2.appendChild(ol); }
   if (j && /^(PENDING|RUNNING|WAITING_FOR_APPROVAL)$/.test(j.status) && j.mission_id && j.mission_id !== "adhoc") {
     const p = el("p", null, "To stop it, at a terminal: "); p.appendChild(el("code", null, "bau mission cancel " + j.mission_id)); box2.appendChild(p); }
+  if (a.work) workPanel(box2, a);
 }
+// What she does at the workstation, run from her own panel (the owner, 2026-11-21: "click each
+// agent and complete the work and confirm things and review things from that same screen").
+const CARD_LABEL = { setup_step: "Setup", autopilot_answer: "Jarvis asks", fanvue_review: "Picture for Fanvue", fan_reply: "Fan reply",
+  fanvue_drop: "Weekly drop", governor_finding: "Problem found", clip_post: "Campaign clip", clip_batch: "Clip batch", agent_approve: "New worker", work_review: "Delivered work",
+  work_hold: "Held work", upgrade_decide: "Update proposal" };
+const TASK_STATE = { queued: "queued", approved: "approved, runs on the next shift", running: "working on it now",
+  waiting_owner: "held for you", review: "finished, its check did not pass: read it", done: "delivered: read it", failed: "failed" };
+const KINDS = [["research", "Research"], ["draft", "Draft"], ["review", "Review"], ["organise", "Organise"], ["test", "Test"], ["fix", "Fix"]];
+const W_DRAFT = {}, W_SAID = {}, W_KIND = {};          // what she is typing, and the last answer she got, kept across redraws
+function say(el2, name, cls, text) { W_SAID[name] = [cls, text]; el2.className = "w-said " + cls; el2.textContent = text; }
+const typingIn = (box) => box.contains(document.activeElement) && /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement.tagName);
+function cardRow(c) { const r = el("div", "w-card"); r.appendChild(el("b", null, CARD_LABEL[c.tool] || "Confirm"));
+  r.appendChild(el("span", null, (c.summary || "").split("\n").slice(0, 2).join("\n")));
+  const b = el("button", "act", "Open"); b.title = "Read it and answer it"; b.onclick = () => focusCard(c.id); r.appendChild(b); return r; }
+function workPanel(box, a) {
+  if (box.id === "w-info") $("w-side").classList.add("picked");
+  const w = a.work, tasks = w.tasks || [];
+  if (w.worker) { const k = w.worker;
+    box.appendChild(el("h4", null, `${k.name} · health ${k.health} · ${k.mood}` + (k.generation > 1 ? ` · generation ${k.generation}` : "")));
+    const bar = el("div", "w-health " + k.mood), fill = el("i"); fill.style.width = Math.max(0, Math.min(100, k.health)) + "%"; bar.appendChild(fill); box.appendChild(bar); }
+  const ids = new Set(tasks.map(t => t.id));
+  const mine = CARDS.filter(c => c.about && (c.about.agent === a.name || ids.has(c.about.task)));
+  if (mine.length) { box.appendChild(el("h4", null, "Needs you")); mine.forEach(c => box.appendChild(cardRow(c))); }
+  box.appendChild(el("h4", null, "Her work"));
+  if (!tasks.length) box.appendChild(el("p", "none", "Nothing in her inbox."));
+  tasks.forEach(t => { const d = el("div", "w-task " + t.state); d.appendChild(el("b", null, t.objective));
+    d.appendChild(el("small", null, `${t.kind} · ${TASK_STATE[t.state] || t.state}` + (t.reason && t.state === "waiting_owner" ? ` (${t.reason})` : "")));
+    if (t.report) { const det = el("details"); det.appendChild(el("summary", null, "Read what she delivered")); det.appendChild(el("pre", null, t.report)); d.appendChild(det); }
+    box.appendChild(d); });
+  const give = el("div", "w-give"); give.appendChild(el("h4", null, "Give her work"));
+  const ta = el("textarea"); ta.placeholder = "What should she do? For example: research three new ways to promote the creator";
+  ta.setAttribute("aria-label", "Work for " + a.name); ta.value = W_DRAFT[a.name] || ""; ta.oninput = () => { W_DRAFT[a.name] = ta.value; };
+  // The kind of work as big buttons, nothing picked until she is told (the page's rule: no drop-downs).
+  const kind = el("div", "opts w-kinds"); kind.setAttribute("aria-label", "Kind of work"); kind.value = W_KIND[a.name] || "";
+  KINDS.forEach(([v, l]) => { const b = el("button", "opt" + (v === kind.value ? " on" : ""), l); b.type = "button";   // kept across redraws
+    b.onclick = () => { kind.value = W_KIND[a.name] = v; kind.querySelectorAll(".opt").forEach(x => x.classList.toggle("on", x === b)); }; kind.appendChild(b); });
+  const send = el("button", "act", "Give it to her"), run = el("button", "act", "Run a shift now"), said = el("p", "w-said");
+  if (W_SAID[a.name]) say(said, a.name, ...W_SAID[a.name]);
+  send.onclick = async () => { if (!kind.value) { say(said, a.name, "bad", "First choose the kind of work."); return; }
+    say(said, a.name, "", "Giving it to her…");
+    try { const t = await apiJson("/api/workstation/assign", { role: a.name, objective: ta.value, kind: kind.value });
+      if (t.error) { say(said, a.name, "bad", t.error); return; }
+      const ok = t.manager && t.manager.approved; W_DRAFT[a.name] = ""; W_KIND[a.name] = ""; ta.value = "";
+      say(said, a.name, ok ? "good" : "bad", ok ? "The productivity manager approved it: it runs on the next shift (or press Run a shift now)." : "Held for you: " + ((t.manager && t.manager.reason) || "the manager did not approve it"));
+      loadWorld(); } catch (e) { say(said, a.name, "bad", e.message); } };
+  run.onclick = () => runShift(said, a.name);
+  give.append(ta, kind, send, run, said); box.appendChild(give); }
+// A shift runs the oldest approved task, whoever's it is (the productivity manager's order).
+async function runShift(said, name) { const who = name || "_desk";
+  say(said, who, "", "Shift running: the next approved task, oldest first. Watch who walks to her desk…");
+  try { const r = await settle(await apiJson("/api/workstation/shift", { max_tasks: 1 }));
+    if (r.error) { say(said, who, "bad", r.error); return; }
+    const ran = r.ran || [];
+    say(said, who, ran.length && ran.every(x => x.status === "done") ? "good" : ran.length ? "bad" : "",
+      ran.length ? "Shift finished: " + ran.map(x => `${x.role}: ${TASK_STATE[x.status] || x.status}` + (x.status === "failed" && x.result ? ` (${x.result})` : "")).join("; ") : "No approved work was waiting.");
+    loadWorld(); apiJson("/api/state").then(paintState).catch(() => {}); } catch (e) { say(said, who, "bad", e.message); } }
+// The inbox: every card waiting, from every part of the business.
+function renderInbox() { const box = $("w-inbox"), n = CARDS.length; $("w-inbox-n").textContent = n ? String(n) : "";
+  if (W_MODE !== "inbox") return; box.textContent = "";
+  if (!n) { box.appendChild(el("p", "none", "Nothing is waiting for you.")); return; }
+  CARDS.forEach(c => box.appendChild(cardRow(c))); }
+// The workstation, inside the world: each worker, her health and work, and what just happened.
+async function renderDesk() { let v; try { v = await apiJson("/api/workstation"); } catch (e) { $("w-desk").textContent = e.message; return; }
+  const box = $("w-desk"); if (typingIn(box)) return; box.textContent = "";
+  const agents = (OPS && OPS.agents) || [];
+  for (const k of v.workers) { const a = agents.find(x => x.name === k.role) || { name: k.role, work: { worker: k, tasks: [] }, state: k.status };
+    const sec = el("section", "w-panel"); const h = el("h3"); const b = el("button", "act", k.role); b.title = "Open her panel on the floor";
+    b.onclick = () => { showFloor(); W_SEL = agents.find(x => x.name === k.role) || null; worldInfo(W_SEL); loadList(); }; h.appendChild(b); sec.appendChild(h);
+    workPanel(sec, a); box.appendChild(sec); }
+  const log = el("section", "w-panel"); log.appendChild(el("h3", null, "What just happened"));
+  const ul = el("ul"); (v.events || []).slice().reverse().forEach(e => ul.appendChild(el("li", null, `${(e.at || "").slice(11, 16)} ${e.worker ? e.worker + ": " : ""}${e.text}`)));
+  if (!ul.children.length) ul.appendChild(el("li", "none", "Nothing yet.")); log.appendChild(ul); box.appendChild(log);
+  if ((v.graveyard || []).length) { const g = el("section", "w-panel"); g.appendChild(el("h3", null, "Retired"));
+    const gl = el("ul"); v.graveyard.forEach(d => gl.appendChild(el("li", null, `${d.name} (${d.role}, generation ${d.generation}): ${d.cause || ""}`))); g.appendChild(gl); box.appendChild(g); } }
 let W_SEQ = 0, W_GEN = 0;
 async function loadWorld() {
   const seq = ++W_SEQ; let got;
@@ -3348,7 +3999,10 @@ async function loadWorld() {
   [["working", "working"], ["waiting for you", "waiting for you"], ["failed", "stopped"], ["done", "delivered today"], ["idle", "free"]].forEach(([st, label]) => {
     const k = OPS.agents.filter(a => st === "failed" ? a.room === "repair" : a.state === st).length; s.appendChild(el("b", null, String(k))); s.appendChild(document.createTextNode(` ${label} · `)); });
   if (OPS.hold) s.appendChild(el("b", null, "HOLD: " + OPS.hold));
-  if (W_SEL) { W_SEL = OPS.agents.find(a => a.name === W_SEL.name) || null; worldInfo(W_SEL); }
+  if (W_SEL) { W_SEL = OPS.agents.find(a => a.name === W_SEL.name) || null;
+    if (!typingIn($("w-info"))) worldInfo(W_SEL); }                                        // never under the owner's typing
+  apiJson("/api/state").then(paintState).catch(() => {});
+  if (W_MODE === "desk") renderDesk();
   const list = $("w-list"), had = list.contains(document.activeElement) ? document.activeElement.dataset.name : null;
   list.textContent = "";                                                                      // the same characters, for the keyboard
   for (const a of OPS.agents) { const b = el("button", "act"); b.dataset.name = a.name; b.title = `${a.name}: ${a.state}`;
@@ -3356,8 +4010,8 @@ async function loadWorld() {
     b.setAttribute("aria-pressed", String(a === W_SEL)); b.onclick = () => { W_SEL = a; worldInfo(a); if (REDUCED) drawWorld(0); loadList(); }; list.appendChild(b);
     if (a.name === had) b.focus(); }                                                          // keep the keyboard where it was
   const tasks = $("w-tasks"); tasks.textContent = "";
-  if (OPS.tasks.length) { const ul = el("ul"); OPS.tasks.forEach(t => { const li = el("li"); li.appendChild(el("span", "w-dot " + (t.state === "working" ? "working" : "waiting")));
-      li.appendChild(el("b", null, t.agent + ": ")); li.appendChild(document.createTextNode(t.task + (t.state === "working" ? "" : " (waiting for you)"))); ul.appendChild(li); }); tasks.appendChild(ul); }
+  if (OPS.tasks.length) { const ul = el("ul"); OPS.tasks.forEach(t => { const li = el("li"); li.appendChild(el("span", "w-dot " + (t.state === "working" ? "working" : t.state === "assigned" ? "" : "waiting")));
+      li.appendChild(el("b", null, t.agent + ": ")); li.appendChild(document.createTextNode(t.task + (t.state === "working" ? "" : t.state === "assigned" ? " (queued)" : " (waiting for you)"))); ul.appendChild(li); }); tasks.appendChild(ul); }
   else { const p = el("p", "none", "No agent is working right now. Ask Jarvis to start a mission, or at a terminal: "); p.appendChild(el("code", null, "bau mission list"));
     p.appendChild(document.createTextNode(" then ")); p.appendChild(el("code", null, "bau mission run ID")); tasks.appendChild(p); }
   const sys = $("w-sys"), S = OPS.system, ap = S.autopilot, M = S.money; sys.textContent = "";
@@ -3368,31 +4022,156 @@ async function loadWorld() {
    [ap.paused ? "warn" : "on", ap.paused ? "Autopilot: paused by you" : `Autopilot: ${ap.running} running, ${ap.queued} queued` + (ap.waiting_for_you ? `, ${ap.waiting_for_you} waiting for you` : "")],
    [OPS.hold ? "bad" : "on", OPS.hold ? "HOLD: " + OPS.hold : "No HOLD"]].forEach(([k, t]) => {
     const li = el("li"); li.appendChild(el("span", "w-dot " + ({ on: "working", warn: "waiting", bad: "stopped" }[k] || ""))); li.appendChild(document.createTextNode(t)); sys.appendChild(li); });
-  if (REDUCED) drawWorld(0);
+  renderHQ();
+  if (REDUCED && W_MODE === "floor") drawWorld(0);
 }
-function wPoint(e) { const c = $("w-floor"), r = c.getBoundingClientRect();
-  return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; }
-$("w-floor").addEventListener("wheel", (e) => { e.preventDefault(); const [mx, my] = wPoint(e), z0 = W_VIEW.z;   // zoom where you point
+// ---------------------------------------------------------------- the neon headquarters
+// The owner's picture (2026-11-20) is the style, never the data: every line below comes from
+// /api/world. Roles the picture names that BAU does not have say so (world.roster); "All
+// systems healthy" only when the world finds nothing wrong (world.problems).
+let W_MODE = "hq";
+const HQ_ROOMS = ["hq", "research", "forge", "testing", "innovation", "studio", "finance", "market"];
+const HQ_LINE = [...HQ_ROOMS, "approvals", "repair", "delivery"], HQ_ROOM = {}, HQ_WALK_MS = 2400;
+function hqRow(ul, light, name, text) { const li = el("li"); li.appendChild(el("span", "hq-dot " + light));
+  if (name) { li.appendChild(el("b", null, name)); li.appendChild(el("i", null, "– " + text)); } else li.appendChild(el("span", null, text)); ul.appendChild(li); }
+function hqFigure(a, lead) { const b = el("button", "hq-who" + (lead ? " lead" : "")), light = wDot(a) || "free";
+  b.dataset.light = light; b.title = `${a.name}: ${a.state}` + (a.job ? ` (${a.job.objective})` : "");
+  if (a.neon) { const im = el("img"); im.alt = a.name; im.src = `/world/portrait/neon-${encodeURIComponent(a.look)}-${a.pose}.png`; b.appendChild(im); }
+  else if (W_SHEET) { const cv = el("canvas"), [fw, fh] = W_META.frame; cv.width = fw; cv.height = fh;          // her sprite until her portrait is painted
+    const [anim] = W_ANIM[a.state] || ["blocked"]; wSprite(cv.getContext("2d"), a.look || "engineer", anim, 0, fw / 2, fh - 4, false);
+    cv.dataset.look = a.look || "engineer"; cv.dataset.state = a.state; b.appendChild(cv); }
+  b.dataset.name = a.name;
+  const tag = el("span", "hq-tag", a.name); tag.appendChild(el("small", null, a.state)); b.appendChild(tag);
+  b.onclick = () => { showFloor(); W_SEL = a; worldInfo(a); loadList(); if (REDUCED) drawWorld(0); };
+  return b; }
+// The picture's "Tackling Tough Tasks Tuesday" is true one day a week: today's own line instead.
+const HQ_DAYS = ["Systems Check Sunday", "Mission Monday", "Tackling Tough Tasks Tuesday", "Work Hard Wednesday",
+  "Thinking Big Thursday", "Finish Strong Friday", "Side Hustle Saturday"];
+function renderHQ() { if (!OPS) return; const S = OPS.system;
+  $("hq-day").textContent = `“${HQ_DAYS[new Date().getDay()]}” on the BAU BSA Coffee Grind`;
+  const now = $("hq-now"); now.textContent = OPS.now ? `Jarvis: ${OPS.now.task}` + (OPS.now.state === "working" ? "" : " (waiting for you)") : "Jarvis: nothing right now";
+  const ag = $("hq-agents"); ag.textContent = ""; OPS.roster.forEach(r => hqRow(ag, r.light, r.name, r.state));
+  const st = $("hq-status"); st.textContent = "";
+  hqRow(st, S.station || S.headquarters ? "ok" : "", "Desktop", S.station ? "does the work (this laptop is a station)" : S.headquarters ? "headquarters on (this computer)" : "headquarters off (sudo bau hq on)");
+  hqRow(st, S.station || S.stations_paired ? "ok" : "", "Laptop", S.station ? "this computer, a station" : S.stations_paired ? `${S.stations_paired} station${S.stations_paired > 1 ? "s" : ""} paired (connected or not is not seen from here)` : "no station paired yet");
+  if (S.problems.length) S.problems.forEach(p => hqRow(st, /^HOLD/.test(p) ? "bad" : "waiting", null, p)); else hqRow(st, "ok", null, "All systems healthy");
+  const tk = $("hq-tasks"); tk.textContent = ""; const order = { working: 0, waiting: 1, free: 2, stopped: 3, done: 4 };
+  const lit = (a) => wDot(a) || (a.state === "assigned" ? "free" : "");                 // assigned: recorded, not started
+  const jobs = OPS.agents.filter(a => a.job && lit(a)).sort((p, q) => order[lit(p)] - order[lit(q)]);
+  jobs.slice(0, 5).forEach(a => hqRow(tk, lit(a), a.name, `${a.job.objective} (${a.state})`));
+  if (!jobs.length) hqRow(tk, "", null, "No tasks right now");
+  const rm = $("hq-rooms"); if (!rm.children.length) { const src = el("canvas"); src.width = WORLD_W; src.height = WORLD_H; drawStatic(src, false);   // always the night floor
+    for (const id of HQ_ROOMS) { const b = el("button"), cv = el("canvas"), [rx, ry, rw, rh] = W_ROOMS[id]; cv.width = 240; cv.height = 150;
+      const xs = [iso(rx, ry + rh)[0], iso(rx + rw, ry)[0]], top = iso(rx, ry)[1] - WALL - 30, bot = iso(rx + rw, ry + rh)[1] + 10;
+      const sw = xs[1] - xs[0], sh = sw * 150 / 240, sy = Math.max(0, Math.min(top, bot - sh));
+      cv.getContext("2d").drawImage(src, xs[0], sy, sw, sh, 0, 0, 240, 150); b.appendChild(cv); b.appendChild(el("span")); b.dataset.room = id; b.onclick = () => openRoom(id); rm.appendChild(b); } }
+  [...rm.children].forEach(b => { const r = OPS.rooms.find(q => q.id === b.dataset.room) || { name: b.dataset.room, who: "" }, n = OPS.counts[b.dataset.room] || 0;
+    b.lastChild.textContent = r.name + (n ? ` · ${n}` : ""); b.title = `${r.name}: ${r.who}. Click to open it on the floor.`; });
+  const crew = $("hq-crew"), key = OPS.agents.map(a => [a.name, a.room, a.state, a.neon, a.job && a.job.objective].join("|")).join(";") + !!W_SHEET;
+  if (crew.dataset.key === key) return; crew.dataset.key = key;                              // redrawn only when a record changed
+  const seen = W_MODE === "hq" && !REDUCED, before = {};
+  for (const b of crew.children) before[b.dataset.name] = b.getBoundingClientRect().left;
+  crew.textContent = "";
+  // The line stands in department order (the owner, 2026-11-21: motion in the world): when a
+  // real job moves her to another department, her place changes and she walks to it.
+  const line = (a) => { const i = HQ_LINE.indexOf(a.room); return i < 0 ? HQ_LINE.length : i; };
+  const others = OPS.agents.slice(1).sort((p, q) => line(p) - line(q) || (p.name < q.name ? -1 : 1));
+  const left = others.filter((_, i) => i % 2 === 0), right = others.filter((_, i) => i % 2 === 1);
+  left.reverse().forEach(a => crew.appendChild(hqFigure(a))); crew.appendChild(hqFigure(OPS.agents[0], true)); right.forEach(a => crew.appendChild(hqFigure(a)));
+  for (const b of crew.children) { const a = OPS.agents.find(q => q.name === b.dataset.name), was = HQ_ROOM[a.name];
+    HQ_ROOM[a.name] = a.room;
+    if (!seen || before[a.name] === undefined) continue;
+    const dx = before[a.name] - b.getBoundingClientRect().left, walks = was !== undefined && was !== a.room;
+    if (!walks && Math.abs(dx) < 1) continue;
+    if (walks) { b.classList.add("walking"); b.dataset.left = String(dx > 0);
+      const r = OPS.rooms.find(q => q.id === a.room), tag = b.querySelector(".hq-tag small");
+      if (tag) tag.textContent = "→ " + (r ? r.name : a.room);
+      setTimeout(() => { b.classList.remove("walking"); if (tag) tag.textContent = a.state; }, HQ_WALK_MS + 100); }
+    b.style.transition = "none"; b.style.transform = `translateX(${dx}px)`;               // from where she stood...
+    requestAnimationFrame(() => requestAnimationFrame(() => {                              // ...to her new place
+      b.style.transition = `transform ${HQ_WALK_MS}ms ease-in-out`; b.style.transform = ""; })); } }
+// Her sprite in the line plays her state's animation, or her walk while she walks (as on the floor).
+function hqTick(t) { if (!W_SHEET) return;
+  for (const cv of $("hq-crew").querySelectorAll("canvas[data-look]")) {
+    const walking = cv.parentElement.classList.contains("walking");
+    const [anim, ms] = walking ? ["walk_front", 140] : (W_ANIM[cv.dataset.state] || ["blocked", 400]);
+    const k = Math.floor(t / ms), id = anim + k;
+    if (cv.dataset.k === id) continue; cv.dataset.k = id;
+    const x = cv.getContext("2d"), [fw, fh] = W_META.frame; x.clearRect(0, 0, fw, fh);
+    wSprite(x, cv.dataset.look, anim, k, fw / 2, fh - 4, walking && cv.parentElement.dataset.left === "true"); } }
+function showMode(m) { W_MODE = m; $("hqview").hidden = m !== "hq"; $("w-floorview").hidden = m !== "floor";
+  $("w-inboxview").hidden = m !== "inbox"; $("w-deskview").hidden = m !== "desk";
+  [["hq", "w-to-hq"], ["floor", "w-to-floor"], ["inbox", "w-to-inbox"], ["desk", "w-to-desk"]].forEach(([k, id]) => $(id).setAttribute("aria-pressed", String(m === k)));
+  if (m === "floor" && OPS) drawWorld(performance.now());
+  if (m === "inbox") renderInbox(); if (m === "desk") renderDesk(); }
+function showFloor() { showMode("floor"); }
+function openRoom(id) { const c = $("w-floor"), [rx, ry, rw, rh] = W_ROOMS[id], [mx, my] = iso(rx + rw / 2, ry + rh / 2), z = id === "hq" ? 1.8 : 2.4;
+  W_FOLLOW = null; showFloor(); wSize(c); const [vx, vy] = wCenter(c); W_VIEW = { z, x: vx - z * mx, y: vy - z * my }; wCamButtons(); }
+$("w-to-hq").onclick = () => showMode("hq");
+$("w-to-inbox").onclick = () => showMode("inbox");
+$("w-to-desk").onclick = () => showMode("desk");
+$("w-to-mc").onclick = () => { overlay("mcbox", true); showMc("status"); };
+$("w-shift").onclick = () => runShift($("w-shift-said"));
+$("w-to-floor").onclick = () => { W_FOLLOW = null; W_VIEW = { z: 1, x: 0, y: 0 }; wCamButtons(); showFloor(); };
+showMode("hq");
+function wPoint(e) { const c = $("w-floor"), r = c.getBoundingClientRect(), d = c.width / (r.width || 1);   // a touch, in drawing units
+  return [((e.clientX - r.left) * d - W_FIT.x) / W_FIT.k, ((e.clientY - r.top) * d - W_FIT.y) / W_FIT.k]; }
+$("w-panels").onclick = () => $("w-side").classList.toggle("open");
+$("w-side-close").onclick = () => $("w-side").classList.remove("open");
+$("w-floor").addEventListener("wheel", (e) => { e.preventDefault(); wStopFollow(); const [mx, my] = wPoint(e), z0 = W_VIEW.z;   // zoom where you point
   const z = Math.min(3.5, Math.max(1, z0 * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); W_VIEW.x = mx - (mx - W_VIEW.x) * z / z0; W_VIEW.y = my - (my - W_VIEW.y) * z / z0; W_VIEW.z = z;
-  if (z === 1) W_VIEW.x = W_VIEW.y = 0; if (REDUCED && OPS) drawWorld(0); }, { passive: false });
+  if (z === 1) W_VIEW.x = W_VIEW.y = 0; wCamButtons(); if (REDUCED && OPS) drawWorld(0); }, { passive: false });
 $("w-floor").onpointerdown = (e) => { W_DRAG = { p: wPoint(e), v: { ...W_VIEW }, moved: false }; };
 addEventListener("pointermove", (e) => { if (!W_DRAG || W_VIEW.z === 1) return; const [mx, my] = wPoint(e);
-  if (Math.hypot(mx - W_DRAG.p[0], my - W_DRAG.p[1]) > 6) W_DRAG.moved = true; W_VIEW.x = W_DRAG.v.x + mx - W_DRAG.p[0]; W_VIEW.y = W_DRAG.v.y + my - W_DRAG.p[1]; if (REDUCED && OPS) drawWorld(0); });
+  if (Math.hypot(mx - W_DRAG.p[0], my - W_DRAG.p[1]) > 6) { W_DRAG.moved = true; wStopFollow(); } W_VIEW.x = W_DRAG.v.x + mx - W_DRAG.p[0]; W_VIEW.y = W_DRAG.v.y + my - W_DRAG.p[1]; if (REDUCED && OPS) drawWorld(0); });
 addEventListener("pointerup", () => { setTimeout(() => { W_DRAG = null; }, 0); });
-$("w-floor").ondblclick = () => { W_VIEW = { z: 1, x: 0, y: 0 }; if (REDUCED && OPS) drawWorld(0); };
-function loadList() { [...$("w-list").children].forEach(b => b.setAttribute("aria-pressed", String(!!W_SEL && b.dataset.name === W_SEL.name))); }
+addEventListener("resize", () => { if (REDUCED && OPS && $("worldbox").classList.contains("show")) drawWorld(0); });   // a turned phone
+// Two fingers on the floor zoom it where they are (the owner's iPhone, 2026-12-14); the
+// page itself does not zoom.
+let W_PINCH = null;
+function wMid(t) { return wPoint({ clientX: (t[0].clientX + t[1].clientX) / 2, clientY: (t[0].clientY + t[1].clientY) / 2 }); }
+$("w-floor").addEventListener("touchstart", (e) => { if (e.touches.length !== 2) return; e.preventDefault(); W_DRAG = null; wStopFollow();
+  W_PINCH = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), v: { ...W_VIEW }, m: wMid(e.touches) }; }, { passive: false });
+$("w-floor").addEventListener("touchmove", (e) => { if (!W_PINCH || e.touches.length !== 2) return; e.preventDefault();
+  const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), [mx, my] = W_PINCH.m, v = W_PINCH.v;
+  const z = Math.min(3.5, Math.max(1, v.z * d / W_PINCH.d)); W_VIEW = { z, x: mx - (mx - v.x) * z / v.z, y: my - (my - v.y) * z / v.z };
+  if (z === 1) W_VIEW.x = W_VIEW.y = 0; if (REDUCED && OPS) drawWorld(0); }, { passive: false });
+$("w-floor").addEventListener("touchend", () => { W_PINCH = null; wCamButtons(); });
+function wSeeAll() { W_FOLLOW = null; W_VIEW = { z: 1, x: 0, y: 0 }; wCamButtons(); if (REDUCED && OPS) drawWorld(0); }
+$("w-floor").ondblclick = wSeeAll;
+$("w-all").onclick = wSeeAll;
+$("w-follow").onclick = () => { if (!W_SEL) return; W_FOLLOW = W_FOLLOW === W_SEL.name ? null : W_SEL.name; wCamButtons(); if (REDUCED && OPS) drawWorld(0); };
+function loadList() { [...$("w-list").children].forEach(b => b.setAttribute("aria-pressed", String(!!W_SEL && b.dataset.name === W_SEL.name))); wCamButtons(); }
 function wDot(a) { return a.state === "working" ? "working" : a.state === "waiting for you" ? "waiting" : a.room === "repair" ? "stopped" : a.state === "done" ? "done" : ""; }
 $("w-floor").onclick = (e) => { if (W_DRAG && W_DRAG.moved) return; const [px, py] = wPoint(e);
   const mx = (px - W_VIEW.x) / W_VIEW.z, my = (py - W_VIEW.y) / W_VIEW.z;
   const hit = W_HITS.slice().reverse().find(([hx, hy, w, h]) => mx >= hx && mx <= hx + w && my >= hy && my <= hy + h);
   W_SEL = hit ? hit[4] : null; worldInfo(W_SEL); loadList(); if (REDUCED && OPS) drawWorld(0); };
-function closeWorld() { W_GEN++; overlay("worldbox", false); clearInterval(worldTimer); cancelAnimationFrame(worldAnim); }
+function closeWorld() { W_GEN++; overlay("worldbox", false); clearInterval(worldTimer); cancelAnimationFrame(worldAnim);
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
+// Real full screen (the owner, 2026-12-06: "I still don't see AI workstation fullscreen"): the
+// world, its Workstation tab included, covered only the page; now the browser's bars go too.
+// In the tablet app (Android's WebView, "; wv)") the app's own Full screen button does it.
+if (/; wv\)/.test(navigator.userAgent) || !document.documentElement.requestFullscreen) $("w-full").hidden = true;   // iPhone Safari has none: Add to Home Screen instead
+$("w-full").onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else document.documentElement.requestFullscreen().catch(e => {
+    $("w-full").title = "Full screen is not allowed here: " + e.message; });
+};
+document.addEventListener("fullscreenchange", () => {
+  const on = !!document.fullscreenElement;
+  $("w-full").textContent = on ? "Exit full screen" : "Full screen";
+  $("w-full").setAttribute("aria-pressed", String(on));
+});
 $("c-world").onclick = async () => { if ($("worldbox").classList.contains("show")) { closeWorld(); return; }
   const gen = ++W_GEN; overlay("worldbox", true); await loadWorld();
   if (gen !== W_GEN) return;                                                                  // closed while it was loading
   clearInterval(worldTimer); worldTimer = setInterval(loadWorld, 5000);
   cancelAnimationFrame(worldAnim); worldAnim = requestAnimationFrame(worldLoop); };
-$("world-close").onclick = closeWorld;
+$("world-close").onclick = () => GAME ? location.assign("/" + location.search) : closeWorld();
+// Back from sleep or another app (an iPhone stops the page): fetch the world again at once.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && $("worldbox").classList.contains("show")) loadWorld(); });
 $("wake-world").onclick = (e) => { e.stopPropagation(); location.hash = "#world"; wake(); };
 async function worldBadge() { try { const w = await apiJson("/api/world"); const n = w.agents.filter(a => a.state === "working").length;
   $("c-world").textContent = "OPERATIONS WORLD" + (n ? ` · ${n} WORKING` : ""); } catch (e) {} }
@@ -3485,7 +4264,7 @@ addEventListener("wheel", (e) => { if (e.target.closest("aside, .overlay, #confi
   e.preventDefault(); setZoom(ZOOM * (e.deltaY < 0 ? 1.08 : 0.93)); }, { passive: false });
 let pinch = null, swipe = null;
 addEventListener("touchstart", (e) => {
-  if (e.touches.length === 2) { pinch = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), z: ZOOM }; }
+  if (e.touches.length === 2 && !e.target.closest(".overlay")) { pinch = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), z: ZOOM }; }
   else if (e.touches.length === 1 && e.target.closest("#cards")) swipe = { x: e.touches[0].clientX, y: e.touches[0].clientY };
 }, { passive: true });
 addEventListener("touchmove", (e) => { if (pinch && e.touches.length === 2) {
@@ -3515,6 +4294,78 @@ addEventListener("keydown", (e) => {
   if (e.key.length === 1) $("text").focus();
 });
 
+// ---------------------------------------------------------------- camera (the owner's ask 2026-12-06)
+// Look: the owner takes one photo and presses Send; only then does it go to Jarvis (/api/look),
+// who sends it to Claude. Notice me: motion on this computer only, never a photo sent anywhere.
+const LOOK_ASK = /\b(what do you see|what can you see|can you see (me|this)|look at (this|me)|read (this|the) (paper|page|document|receipt|invoice|letter|bill))\b/i;
+let camStream = null, camUsers = new Set(), camBlob = null, camUrl = "";
+async function camOn(who) {
+  if (!camStream) camStream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  camUsers.add(who); return camStream;
+}
+function camOff(who) { camUsers.delete(who);
+  if (!camUsers.size && camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; } }
+function camClear() { if (camUrl) URL.revokeObjectURL(camUrl); camUrl = ""; camBlob = null;
+  $("camimg").hidden = true; $("camvid").hidden = false; $("camsnap").textContent = "Take photo"; $("camsend").disabled = true; }
+async function openCam(question) {
+  camClear(); $("camq").value = question || ""; $("cam").classList.add("show");
+  try { $("camvid").srcObject = await camOn("look"); }
+  catch (e) { closeCam(); caption("I can't open the camera: the browser said no or no camera is free. Allow the camera for this page and try again."); return; }
+  $("camsnap").focus();
+}
+function closeCam() { $("cam").classList.remove("show"); $("camvid").srcObject = null; camClear(); camOff("look"); }
+function snap() {
+  if (camBlob) { camClear(); return; }                 // Retake
+  const v = $("camvid"); if (!v.videoWidth) return;
+  const k = Math.min(1, 1280 / v.videoWidth), c = document.createElement("canvas");
+  c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+  c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+  c.toBlob((b) => { if (!b) return; camBlob = b; camUrl = URL.createObjectURL(b); $("camimg").src = camUrl;
+    $("camimg").hidden = false; $("camvid").hidden = true; $("camsnap").textContent = "Retake"; $("camsend").disabled = false; $("camsend").focus(); },
+    "image/jpeg", 0.85);
+}
+async function sendLook() {
+  if (!camBlob || busy) return;
+  const q = $("camq").value.trim() || "What do you see?", photo = camBlob;
+  closeCam(); busy = true; stopSpeaking(); logLine("owner", "[photo] " + q); caption("", q); setState("thinking");
+  try { handle(await settle(await apiJson("/api/look", photo, "image/jpeg", { "X-Question": encodeURIComponent(q) })), q); }
+  catch (e) { caption(e.message); setState("idle"); }
+  busy = false;
+}
+$("c-cam").onclick = () => $("cam").classList.contains("show") ? closeCam() : openCam("");
+$("camclose").onclick = closeCam; $("camsnap").onclick = snap; $("camsend").onclick = sendLook;
+$("camq").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); camBlob ? sendLook() : snap(); } });
+
+// Notice me: a 64x48 picture every second, compared with the one before. Nobody moving for
+// AWAY_S, then movement = the owner sat down: wake the page (its briefing) or say welcome back.
+const AWAY_S = 180, MOVED = 12;   // seconds of stillness; mean pixel change (0-255) that counts
+let noticeOn = false, noticeTimer = null, prevPx = null, stillSince = performance.now(), away = false;
+try { noticeOn = localStorage.getItem("jarvis-notice") === "1"; } catch (e) {}
+function paintNotice() { $("c-notice").textContent = noticeOn ? "NOTICE ME ON" : "NOTICE ME OFF"; $("c-notice").classList.toggle("on", noticeOn); }
+function noticeTick(v, g) {
+  if (!v.videoWidth) return;
+  g.drawImage(v, 0, 0, 64, 48); const d = g.getImageData(0, 0, 64, 48).data, px = new Uint8Array(64 * 48);
+  let diff = 0;
+  for (let i = 0; i < px.length; i++) { px[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3; if (prevPx) diff += Math.abs(px[i] - prevPx[i]); }
+  const moved = prevPx && diff / px.length > MOVED; prevPx = px; const now = performance.now();
+  if (!moved) { if (now - stillSince > AWAY_S * 1000) away = true; return; }
+  stillSince = now;
+  if (away) { away = false; if (!woke) wake(); else if (!busy && STATE === "idle") { caption("Welcome back."); speak("Welcome back."); } }
+}
+async function noticeStart() {
+  if (noticeTimer) return;
+  let s; try { s = await camOn("notice"); }
+  catch (e) { noticeOn = false; paintNotice(); caption("I can't open the camera to notice you. Allow the camera for this page."); return; }
+  const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.srcObject = s; v.play().catch(() => {});
+  const c = document.createElement("canvas"); c.width = 64; c.height = 48; const g = c.getContext("2d", { willReadFrequently: true });
+  prevPx = null; stillSince = performance.now(); away = false;
+  noticeTimer = setInterval(() => noticeTick(v, g), 1000);
+}
+function noticeStop() { clearInterval(noticeTimer); noticeTimer = null; prevPx = null; camOff("notice"); }
+$("c-notice").onclick = () => { noticeOn = !noticeOn; try { localStorage.setItem("jarvis-notice", noticeOn ? "1" : "0"); } catch (e) {}
+  paintNotice(); if (noticeOn) { caption("I'll watch for you on this computer only. The camera light stays on while this is on."); noticeStart(); } else noticeStop(); };
+paintNotice(); if (noticeOn) noticeStart();
+
 // ---------------------------------------------------------------- wake + briefing
 let woke = false, wokeAt = 0;
 async function wake() {
@@ -3522,13 +4373,15 @@ async function wake() {
   try { speechSynthesis.getVoices(); } catch (e) {}
   const w = $("wake"); w.style.transition = "opacity .6s"; w.style.opacity = "0"; setTimeout(() => w.remove(), 600);
   // The laptop station opens Jarvis on his world (bau station open adds #world).
-  if (location.hash === "#world" && !$("worldbox").classList.contains("show")) $("c-world").click();
+  if ((GAME || location.hash === "#world") && !$("worldbox").classList.contains("show")) $("c-world").click();
   setState("thinking"); caption("");
   try { handle(await settle(await apiJson("/api/briefing"))); }
   catch (e) { caption(e.message); setState("idle"); }
   if (!$("confirm").classList.contains("show")) $("text").focus();   // never steal a card's box
 }
 $("wake").addEventListener("click", wake);
+if (GAME) { document.body.classList.add("game"); $("world-close").textContent = "Jarvis";
+  $("world-close").title = "Open Jarvis (Esc)"; $("wake").style.display = "none"; wake(); }
 $("confirm").addEventListener("click", () => { if (!woke) wake(); }, { capture: true });   // a card answered before waking must not leave the wake screen over everything
 addEventListener("keydown", () => { if (!woke) wake(); }, { capture: true });
 pollActivity();

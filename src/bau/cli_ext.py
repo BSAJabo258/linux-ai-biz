@@ -122,7 +122,8 @@ def cmd_models(a):
         if not sys.stdin.isatty():
             raise PermissionError("this action must be taken by a human at a terminal")
         try:
-            now = P.tune(Path("/etc/bau"), P.run_cmd, draft=a.draft, kv=a.kv, reset=a.reset)
+            now = P.tune(Path("/etc/bau"), P.run_cmd, draft=a.draft, kv=a.kv, reset=a.reset,
+                         parallel=a.parallel)
         except ValueError as e:
             print(f"tune: {e}", file=sys.stderr)
             return EXIT_ERROR
@@ -488,6 +489,21 @@ def cmd_scout(a):
                 _out({g: items[:a.top] for g, items in sl.items()})
             else:
                 print(W.report(sl, a.top))
+        elif a.scout_cmd == "search":
+            from .scout.query import QueryError
+            try:
+                _out(sc.source.search_mode(a.mode, a.query, a.per_page, a.page))
+            except QueryError as e:
+                print(f"not sent: {e}", file=sys.stderr)
+                return EXIT_ERROR
+        elif a.scout_cmd == "blueprint":
+            from . import blueprint as B
+            bp = B.read(sc.home, a.repo, sc.source)
+            print(B.summary(bp))
+        elif a.scout_cmd == "blueprints":
+            from . import blueprint as B
+            _out(B.recheck(sc.home, sc.source, a.word) if a.recheck
+                 else B.catalog(sc.home, a.word))
         elif a.scout_cmd == "report":
             text = S.report(sc, a.run, a.top)
             if a.out:
@@ -501,6 +517,9 @@ def cmd_scout(a):
     except subprocess.CalledProcessError as e:
         print(f"download failed: {(e.stderr or b'').decode(errors='replace')[-300:]}",
               file=sys.stderr)
+        return EXIT_BLOCKED
+    except S.SourceError as e:                # GitHub refused, asked to wait, or offline
+        print(f"GitHub did not answer: {e}. This is not 'nothing found'.", file=sys.stderr)
         return EXIT_BLOCKED
     return EXIT_OK
 
@@ -530,6 +549,12 @@ def cmd_creator(a):
         from .virtual_creator import set_prices
         who = _human()
         prices = {"subscription": a.subscription, "nude": a.nude, "xxx": a.xxx}
+        if a.clip is not None:
+            prices["clip"] = a.clip
+        else:                             # an earlier clip price stays as it was
+            had = (yaml.safe_load(Path(a.profile).read_text()) or {}).get("prices") or {}
+            if "clip" in had:
+                prices["clip"] = had["clip"]
         try:
             set_prices(Path(a.profile), prices)
         except CreatorError as exc:
@@ -555,10 +580,19 @@ def cmd_creator(a):
         if a.face_cmd == "pick":
             _out(face.pick(home, prof, a.number, _human(), AuditLog()))
             return EXIT_OK
+        if a.face_cmd == "use-lora":
+            _out(face.use_lora(home, prof, _human(), AuditLog()))
+            return EXIT_OK
         from .world import PICTURES_NOT_RUNNING, pictures_running
         if not pictures_running():
-            print(f"bau creator face draw: {PICTURES_NOT_RUNNING}", file=sys.stderr)
+            print(f"bau creator face {a.face_cmd}: {PICTURES_NOT_RUNNING}", file=sys.stderr)
             return EXIT_BLOCKED
+        if a.face_cmd == "dataset":
+            done = face.draw_dataset(home, prof, a.count)
+            _out({"pictures": done, "folder": str(face.dataset_dir(home, prof)),
+                  "next": "delete any that do not look like her (and its .txt), then: sudo "
+                          f"bash bau-lora-train.sh {prof.get('id')}"})
+            return EXIT_OK
         done = face.draw_candidates(home, prof, a.count)
         _out({"candidates": done, "folder": str(face.faces_dir(home) / "candidates"),
               "next": "look at them, then lock one: bau creator face pick N"})
@@ -714,16 +748,782 @@ def cmd_money(a):
     return EXIT_OK if s.get("station") or s["ready"] == s["of"] else EXIT_BLOCKED
 
 
+def cmd_desk(a):
+    """Each department's desk, read only (docs/DESK.md)."""
+    from .desk import desk
+    d = desk(bau_home(), a.department)
+    if a.json:
+        _out(d)
+        return EXIT_OK
+    for name, v in d.items():
+        print(f"== {name}: {v['about']}")
+        print(f"   next: {v['next']}")
+        print(f"   BAU does: {'; '.join(v['bau_does'])}")
+        print(f"   you do: {'; '.join(v['owner_does'])}")
+    return EXIT_OK
+
+
 def cmd_world(a):
+
     """The operations world: paint each AI assistant's portrait on this computer (docs/WORLD.md)."""
     from .world import PicturesNotRunning, draw_portraits
     try:
-        done = draw_portraits(bau_home(), [a.look] if a.look else None, again=a.again)
+        done = draw_portraits(bau_home(), [a.look] if a.look else None, again=a.again,
+                              style=a.style, poses=[a.pose] if a.pose else None)
     except PicturesNotRunning as e:
         print(f"bau world portraits: {e}", file=sys.stderr)
         return EXIT_BLOCKED
     _out(done)
     return EXIT_OK if all(d["result"] in ("drawn", "already drawn") for d in done) else EXIT_ERROR
+
+
+def cmd_remote_desktop(a):
+    """Remote desktop from the owner's iPhone on the home Wi-Fi (docs/REMOTE-DESKTOP.md)."""
+    import grp
+
+    from . import station as S
+    c = a.rd_cmd or "status"
+    if c == "status":
+        _out({"remote_desktop": "on" if S.RDP_MARK.exists() else "off",
+              "xrdp": _sh("systemctl", "is-active", "xrdp", check=False).stdout.strip()
+              or "not installed",
+              "firewall": "home network only, port 3389" if S.RDP_MARK.exists()
+              else "nothing comes in for it",
+              "connect_to": _sh("hostname", "-I", check=False).stdout.split()[:2]})
+        return EXIT_OK
+    if os.geteuid() != 0:
+        print("bau remote-desktop: run it with sudo", file=sys.stderr)
+        return EXIT_BLOCKED
+    who, admin = _human(), os.environ.get("SUDO_USER", "")
+    if not admin or admin == "root":
+        print("bau remote-desktop: run it with sudo from your own login", file=sys.stderr)
+        return EXIT_BLOCKED
+    if c == "off":
+        _sh("systemctl", "disable", "--now", "xrdp", "xrdp-sesman", check=False)
+        S.RDP_MARK.unlink(missing_ok=True)
+        S.FIREWALL.write_text(S.without_remote_desktop(S.FIREWALL.read_text()))
+        _sh("nft", "-f", str(S.FIREWALL))
+        AuditLog().append("remote_desktop.off", who, {})
+        _out({"remote_desktop": "off", "firewall": "port 3389 closed again"})
+        return EXIT_OK
+    print("Installing Debian's xrdp (remote desktop) ...", file=sys.stderr)
+    got = _sh("apt-get", "install", "-y", "xrdp", "xorgxrdp", check=False, timeout=900)
+    if got.returncode or not S.XRDP_INI.exists():
+        print("bau remote-desktop: xrdp did not install:\n" + (got.stderr or "")[-600:],
+              file=sys.stderr)
+        return EXIT_ERROR
+    try:
+        S.XRDP_INI.write_text(S.xrdp_ini(S.XRDP_INI.read_text()))
+        S.SESMAN_INI.write_text(S.sesman_ini(S.SESMAN_INI.read_text()))
+    except ValueError as e:
+        print(f"bau remote-desktop: {e}; nothing opened", file=sys.stderr)
+        return EXIT_ERROR
+    _sh("usermod", "-aG", "ssl-cert", "xrdp")          # its TLS key (xrdp.ini's own note)
+    try:
+        grp.getgrnam(S.RDP_GROUP)
+    except KeyError:
+        _sh("groupadd", "--system", S.RDP_GROUP)
+    _sh("usermod", "-aG", S.RDP_GROUP, admin)
+    new = S.with_remote_desktop(S.FIREWALL.read_text())
+    before = S.FIREWALL.read_text()
+    S.FIREWALL.write_text(new)
+    if _sh("nft", "-c", "-f", str(S.FIREWALL), check=False).returncode:
+        S.FIREWALL.write_text(before)
+        print("bau remote-desktop: the firewall refused the rule; nothing opened",
+              file=sys.stderr)
+        return EXIT_ERROR
+    _sh("nft", "-f", str(S.FIREWALL))
+    S.RDP_MARK.parent.mkdir(parents=True, exist_ok=True)
+    S.RDP_MARK.write_text(f"admin={admin}\non={S.stamp()}\n")
+    _sh("systemctl", "enable", "xrdp", check=False)
+    _sh("systemctl", "restart", "xrdp", check=False)
+    AuditLog().append("remote_desktop.on", who, {"inbound": "xrdp 3389, home network, TLS",
+                                                 "users": admin})
+    _out({"remote_desktop": "on",
+          "xrdp": _sh("systemctl", "is-active", "xrdp", check=False).stdout.strip(),
+          "connect_to": _sh("hostname", "-I", check=False).stdout.split()[:2],
+          "login": f"{admin} and your computer password",
+          "iphone": "App Store: Windows App (Microsoft, free). Add PC, the address above."})
+    return EXIT_OK
+
+
+def cmd_accounts(a):
+    """Her social accounts (docs/ACCOUNTS.md): prepared by Jarvis, created by the owner."""
+    from . import accounts as AC
+    home, c = bau_home(), a.ac_cmd or "list"
+    # A password is shown only to a person at a terminal: never to a program that runs this
+    # command and reads its output (the security review, 2026-11-20).
+    at_terminal = sys.stdin.isatty() and sys.stdout.isatty()
+    hidden = "(shown only at a terminal: bau accounts password PLATFORM)"
+    try:
+        if c == "prepare":
+            link = ""
+            want = AC.PLATFORMS[a.platform]["tracking"]
+            try:                              # her Fanvue tracking link for this platform
+                from . import fanvue
+                client = fanvue.FanvueClient(home)
+                handle = client.me().get("handle", "")
+                row = next((r for r in client.tracking_links() if r.get("name") == want), None)
+                if handle and row:
+                    link = f"https://www.fanvue.com/{handle}/{row['linkUrl']}"
+            except Exception:  # noqa: BLE001 - offline: the record says where to find it
+                pass
+            rec = AC.prepare(home, a.platform, _human(), a.email, link)
+            pw = AC.read_env(home)[AC._key(a.platform, "password")] if at_terminal else hidden
+            print(f"{rec['platform']}: everything is ready. Sign up here: {rec['signup']}\n"
+                  f"  Display name: {rec['display_name']}\n"
+                  f"  Handle (first free one): {', '.join(rec['handles'])}\n"
+                  f"  Password: {pw}\n"
+                  f"  Bio: {rec['bio']}\n  Link: {rec['link']}\n"
+                  f"  Profile picture: {rec['profile_picture'] or 'none yet (bau creator draw)'}\n"
+                  "You do the email or phone code yourself. Then: "
+                  f"bau accounts created {a.platform} --handle THE_HANDLE")
+        elif c == "created":
+            _out(AC.created(home, a.platform, a.handle, _human()))
+        elif c == "password":
+            _human()
+            if not at_terminal:
+                print("bau accounts password: only at a terminal, typed by you",
+                      file=sys.stderr)
+                return EXIT_BLOCKED
+            print(AC.read_env(home).get(AC._key(a.platform, "password"),
+                                        "not prepared yet: bau accounts prepare " + a.platform))
+        else:
+            _out(AC.records(home))
+    except (AC.AccountError, PermissionError) as e:
+        print(e, file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
+def cmd_clips(a):
+    """Clips for paid clipping campaigns (docs/CLIPS.md)."""
+    from . import clips as CL
+    home, c = bau_home(), a.clips_cmd or "list"
+    try:
+        if c == "campaign":
+            _out(CL.add_campaign(home, _human(), a.name, a.url, a.source or [], a.caption,
+                                 a.hashtag or [], a.rate, a.overlay, a.seconds, a.per_day,
+                                 a.engine, a.network, a.platform, a.min_payout,
+                                 a.max_payout, a.footage or ""))
+        elif c == "campaigns":
+            _out(CL.campaigns(home))
+        elif c == "make":
+            _human()
+            made = CL.make(home, a.campaign, a.url, count=a.count)
+            print(f"{len(made)} clip(s) made; each waits on its card in Jarvis (Accept posts "
+                  "it to YouTube Shorts).")
+        elif c == "run":
+            print(f"{CL.tick(home)} new clip(s) on cards.")
+        elif c == "post-batch":
+            from . import youtube as Y
+            _out(CL.post_batch(home, a.campaign, Y.YouTubeClient(home), _human(), a.privacy,
+                               a.made_for_kids == "yes", a.limit))
+        elif c == "export":
+            _out(CL.export(home, a.campaign, Path(a.to), _human(), a.limit))
+        else:
+            _out([{k: i[k] for k in ("clip_id", "campaign", "status", "seconds", "title",
+                                     "source_url")} | {"engine": i.get("engine", "loudness"),
+                                                       "url": i["result"].get("url", "")}
+                  for i in CL.items(home)])
+    except (CL.ClipError, PermissionError) as e:
+        print(e, file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
+def cmd_youtube(a):
+    """The owner's YouTube channel for clips (docs/CLIPS.md)."""
+    from . import youtube as Y
+    client = Y.YouTubeClient(bau_home())
+    try:
+        if a.yt_cmd == "login":
+            _human()
+            Y.login(client)
+            print("YouTube connected.")
+        else:
+            Y.app_credentials()
+            print("YouTube: " + ("connected" if client.connected() else
+                                 "not connected (bau youtube login)"))
+    except (Y.YouTubeError, PermissionError) as e:
+        print(e, file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
+def cmd_gigs(a):
+    """Paid gigs for AI agents, read only (docs/GIGS.md)."""
+    from . import gigs as G
+    home = bau_home()
+    try:
+        if a.gg_cmd == "min":
+            _out(G.set_min(home, a.usd, _human()))
+            return EXIT_OK
+        rec = G.scan(home, force=a.gg_cmd == "scan")
+    except (OSError, ValueError, PermissionError) as e:
+        print(f"bau gigs: {e}", file=sys.stderr)
+        return EXIT_BLOCKED
+    _out({"read_at": rec.get("at"), "in_the_index": rec.get("total"),
+          "kept": rec.get("kept"), "left_out": rec.get("left_out"),
+          "minimum_usd": rec.get("min_usd"), "claims": "none: BAU only looks"})
+    return EXIT_OK
+
+
+def cmd_offers(a):
+    """The offer list: affiliate programs the owner joined (docs/TRENDS.md)."""
+    from . import offers as OF
+    home = bau_home()
+    try:
+        if a.of_cmd == "add":
+            who = _human()
+            rec = OF.add(home, a.id, network=a.network, merchant=a.merchant, product=a.product,
+                         commission=a.commission, link=a.link, disclosure=a.disclosure,
+                         channels=a.channel, keywords=a.keyword, by=who,
+                         cookie_days=a.cookie_days)
+            AuditLog().append("offers.add", who, {"offer": rec["id"], "network": rec["network"]})
+            _out(rec)
+        elif a.of_cmd == "remove":
+            who = _human()
+            gone = OF.remove(home, a.id, who)
+            if gone:
+                AuditLog().append("offers.remove", who, {"offer": a.id})
+            print(f"Offer {a.id} removed." if gone else f"No offer {a.id}.")
+        elif a.of_cmd == "rank":
+            _out(OF.rank(home))
+        elif a.of_cmd == "missions":
+            who = _human()
+            out = OF.missions(home, who, top=a.top)
+            AuditLog().append("offers.missions", who,
+                              {"sent": [x["offer"] for x in out if x["sent"]]})
+            _out(out)
+        elif a.of_cmd == "import":
+            who = _human()
+            out = OF.import_report(home, Path(a.file), who)
+            AuditLog().append("offers.import", who, {k: out[k] for k in (
+                "counted", "counted_usd", "reversed", "reversed_usd", "pending")})
+            _out(out)
+        elif a.of_cmd == "report":
+            _out(OF.report(home))
+        elif a.of_cmd == "auto":
+            if a.switch in ("on", "off"):
+                who = _human()
+                out = OF.set_auto(home, a.switch == "on", who)
+                AuditLog().append("offers.auto", who, {"on": out["on"]})
+            _out(OF.auto(home))
+        else:
+            _out(list(OF.load(home).values()))
+    except (OF.OfferError, PermissionError, KeyError, ValueError) as e:
+        print(f"bau offers: {e}", file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
+def cmd_merchant(a):
+    """Our own products: what we own, product lines, packages, the daily board."""
+    from . import merchant as M
+    home = bau_home()
+    try:
+        if a.mc_cmd == "scan":
+            who = _human()
+            out = M.scan(home, Path(a.folder), who)
+            AuditLog().append("merchant.scan", who, {"files": sum(out["counts"].values())})
+            _out(out)
+        elif a.mc_cmd == "assets":
+            _out({f: {k: v for k, v in r.items() if k != "files"}
+                  for f, r in M.assets(home).items()})
+        elif a.mc_cmd == "add":
+            who = _human()
+            rec = M.add_product(home, a.id, name=a.name, line=a.line, price=a.price,
+                                keywords=a.keyword, sources=a.source, kinds=a.kind, by=who,
+                                note=a.note or "")
+            AuditLog().append("merchant.add", who, {"product": rec["id"]})
+            _out(rec)
+        elif a.mc_cmd == "package":
+            who = _human()
+            out = M.package(home, a.id, by=who, own_work=a.own_work, sampler=a.sampler,
+                            license_file=Path(a.license) if a.license else None)
+            AuditLog().append("merchant.package", who, {"product": a.id})
+            _out(out)
+        elif a.mc_cmd == "board":
+            print(M.board_text(M.board(home)))
+        else:
+            _out(list(M.products(home).values()))
+    except (M.MerchantError, PermissionError, OSError) as e:
+        print(f"bau merchant: {e}", file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
+def cmd_apps(a):
+    """BAUBSA App Studio: custom iPhone apps for customers (docs/APP-STUDIO.md)."""
+    from . import appstudio as S
+    from .home import bau_home
+    home = bau_home()
+    c = getattr(a, "ap_cmd", None)
+    try:
+        if c == "modules":
+            for k, m in S.catalogue()["modules"].items():
+                print(f"{k:<13} {m['low']:>3}-{m['high']:<3} h  "
+                      f"built: {m.get('built', 'no'):<6} {m['name']}")
+        elif c == "demos":
+            print(S.demo_projects_text())
+        elif c == "questions":
+            for k, q in S.DISCOVERY:
+                print(f"{k:<9} {q}")
+        elif c == "new":
+            answers = {}
+            for kv in a.answer or []:
+                k, sep, v = kv.partition("=")
+                if not sep:
+                    print(f"bau apps: --answer {kv!r} is not name=text", file=sys.stderr)
+                    return 2
+                answers[k.strip()] = v.strip()
+            p = S.intake(home, a.id, a.customer, answers, a.demo or "")
+            left = S.missing_answers(p)
+            print(f"Project {p['id']} saved." + (f" {len(left)} questions still open: "
+                                                 f"bau apps show {p['id']}" if left else ""))
+        elif c == "features":
+            p = S.set_features(home, a.id, a.module)
+            print(f"{p['id']}: {', '.join(p['features'])}")
+        elif c == "step":
+            print(f"{a.id}: {S.advance(home, a.id, a.step)['step']}")
+        elif c == "estimate":
+            e = S.estimate(S.load(home, a.id), a.rate)
+            for x in e["lines"]:
+                print(f"{x['low']:>6}-{x['high']:<6} h  {x['item']}")
+            print(f"Total {e['hours_low']}-{e['hours_high']} hours" + (
+                f" = ${e['price_low']:,.0f}-${e['price_high']:,.0f}" if "rate" in e else
+                " (give --rate to see money)"))
+            for r in e["apple"]:
+                print(f"Apple: {r}")
+        elif c == "proposal":
+            text = S.proposal(S.load(home, a.id), a.rate)
+            out = home / "apps" / "proposals" / f"{a.id}.md"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(text, encoding="utf-8")
+            print(f"{text}\n(saved: {out}; review it before you send it)")
+        elif c == "checklist":
+            for part, items in S.CHECKLIST.items():
+                print(part.upper())
+                for i in items:
+                    print(f"  [ ] {i}")
+        elif c == "show":
+            p = S.load(home, a.id)
+            print(json.dumps(p, indent=2))
+            for q in S.missing_answers(p):
+                print(f"OPEN  {q}")
+        else:
+            for p in S.projects(home):
+                print(f"{p['id']:<24} {p['step']:<16} {p['customer']}")
+            if not S.projects(home):
+                print("No projects yet. Start one: bau apps new <id> --customer NAME "
+                      "--answer idea=...")
+        return EXIT_OK
+    except S.AppStudioError as e:
+        print(f"bau apps: {e}", file=sys.stderr)
+        return 2
+
+
+def cmd_learn(a):
+    """Jarvis helps you learn: goals with dates, lessons from BAU's own code, quizzes."""
+    from . import learn as L
+    from .home import bau_home
+    home = bau_home()
+    c = getattr(a, "ln_cmd", None)
+    try:
+        if c == "topics":
+            done = L.done_ids(home)
+            for t in L.topics(home):
+                print(f"{'x' if t['id'] in done else ' '} {t['id']:<18} {t['title']}")
+            return EXIT_OK
+        if c == "opp":
+            if a.op_cmd == "set":
+                vals = {}
+                for kv in a.field or []:
+                    k, sep, v = kv.partition("=")
+                    if not sep:
+                        print(f"bau learn: --field {kv!r} is not name=value", file=sys.stderr)
+                        return 2
+                    vals[k.strip()] = v.strip()
+                r = L.set_opportunity(home, a.id, **vals)
+                print(f"{a.id}: {r['status']}")
+            elif a.op_cmd == "show":
+                r = L.opportunities(home).get(a.id)
+                if r is None:
+                    print(f"bau learn: no opportunity {a.id!r}", file=sys.stderr)
+                    return 2
+                for k in L.FIELDS:
+                    if r.get(k):
+                        print(f"{k:<19} {r[k]}")
+            else:
+                print(L.show_board(L.board(home)))
+            return EXIT_OK
+        if c == "export":
+            # Career Coach on the tablet (docs/COACH-APP.md) reads this file, copied over USB
+            out = Path(a.file)
+            out.write_text(json.dumps(L.phone_view(home), indent=1), encoding="utf-8")
+            out.chmod(0o600)
+            print(f"Saved {out}: copy it to the tablet over the USB cable, never online.")
+            return EXIT_OK
+        if c == "goal":
+            g = L.add_goal(home, a.title, a.by or "", a.link or "", a.note or "")
+            print(f"Goal saved: {g['title']}" + (f" by {g['by']}" if g["by"] else ""))
+            return EXIT_OK
+        if c == "done":
+            L.mark_done(home, a.topic)
+            print(L.show(L.status(home)))
+            return EXIT_OK
+        if c in ("lesson", "quiz"):
+            from .assistant import load_env_file, pick_model
+            load_env_file()
+            provider, rec = pick_model(home)
+            if provider is None:
+                print("No approved model yet: approve one first (docs/PACK.md).", file=sys.stderr)
+                return 1
+            tid = a.topic or (L.next_topic(home) or {}).get("id")
+            if not tid:
+                print("Every topic is finished. Name one to review: bau learn topics")
+                return EXIT_OK
+            if c == "lesson":
+                out = L.lesson(home, tid, provider)
+                print(f"{out['title']}\n\n{out['text']}\n\n(saved: {out['saved']})")
+                return EXIT_OK
+            qs = L.questions(home, tid, provider, a.n)
+            total = 0
+            for i, q in enumerate(qs, 1):
+                print(f"\nQ{i}. {q}")
+                try:
+                    ans = input("Your answer (blank line to skip): ")
+                except EOFError:
+                    ans = ""
+                r = L.grade(home, tid, q, ans, provider)
+                total += r["score"]
+                print(f"Score {r['score']} of 2. {r['feedback']}")
+            print(f"\n{total} of {2 * len(qs)}." + (
+                f" When it feels solid: bau learn done {tid}" if total >= len(qs) else
+                f" Read the lesson again: bau learn lesson {tid}"))
+            return EXIT_OK
+        print(L.show(L.status(home)))
+        return EXIT_OK
+    except L.LearnError as e:
+        print(f"bau learn: {e}", file=sys.stderr)
+        return 2
+
+
+def cmd_guides(a):
+    """How-to guides we write and sell, and their short videos (docs/GUIDES.md)."""
+    from . import guides as G
+    home = bau_home()
+    try:
+        if a.gd_cmd == "new":
+            who = _human()
+            g = G.new(home, a.id, title=a.title, chapters=a.chapter,
+                      notes=[Path(n) for n in a.notes], by=who)
+            AuditLog().append("guides.new", who, {"guide": g["id"]})
+            _out(g)
+        elif a.gd_cmd == "show":
+            _out(G._load(home, a.id))
+        elif a.gd_cmd == "fix":
+            _out(G.fix(home, a.id, a.chapter, _human()))
+        elif a.gd_cmd == "build":
+            who = _human()
+            out = G.build(home, a.id, author=a.author, by=who)
+            AuditLog().append("guides.build", who, {"guide": a.id})
+            _out(out)
+        elif a.gd_cmd == "videos":
+            _out(G.videos(home, a.id, by=_human(),
+                          background=Path(a.background) if a.background else None,
+                          music=Path(a.music) if a.music else None, own_music=a.own_music))
+        elif a.gd_cmd == "post":
+            who = _human()
+            from . import youtube as Y
+            ch = G.post(home, a.id, a.chapter, client=Y.YouTubeClient(home), by=who,
+                        privacy=a.privacy, made_for_kids=a.made_for_kids == "yes",
+                        link=a.link)
+            AuditLog().append("guides.post", who, {"guide": a.id, "chapter": a.chapter,
+                                                   "privacy": a.privacy})
+            _out(ch["posted"])
+        else:
+            _out([{"id": g["id"], "title": g["title"], "status": g["status"],
+                   "chapters": {c["n"]: c["state"] for c in g["chapters"]}}
+                  for g in G.guides(home)])
+    except (G.GuideError, PermissionError, OSError) as e:
+        print(f"bau guides: {e}", file=sys.stderr)
+        return EXIT_BLOCKED
+    except Exception as e:  # noqa: BLE001 - a YouTube refusal, said plainly
+        print(f"bau guides: {type(e).__name__}: {e}"[:400], file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
+def cmd_trends(a):
+    """The trend hunter: Firecrawl web search inside the owner's credit caps."""
+    from . import trends as TR
+    home = bau_home()
+    try:
+        if a.tr_cmd == "cap":
+            _out(TR.set_caps(home, a.daily, a.monthly, _human()))
+        elif a.tr_cmd == "find":
+            r = TR.find(home, a.query, a.limit, audit=AuditLog())
+            _out({k: r[k] for k in ("query", "credits", "new", "spent", "caps")}
+                 | {"results": [{"title": s["title"], "url": s["url"]} for s in r["results"]]})
+        else:
+            _out({"caps": TR.caps(home) or "not set: bau trends cap --daily N --monthly N",
+                  "spent": TR.spent(home), "saved_results": len(TR.signals(home))})
+    except (TR.TrendError, PermissionError) as e:
+        print(f"bau trends: {e}", file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
+def cmd_services(a):
+    """Productized services: offers, orders, the order's path (docs/SERVICES.md)."""
+    from . import services as SV
+    home = bau_home()
+    try:
+        if a.sv_cmd == "offer":
+            who = _human()
+            out = SV.set_price(home, a.offer, a.price, who)
+            # The offer's key and price only: the audit chain refuses any field called
+            # "name", even an offer's (the owner hit it 2026-12-20; the price was saved).
+            AuditLog().append("services.price", who,
+                              {"offer": out["offer"], "price_usd": out["price_usd"]})
+            _out(out)
+        elif a.sv_cmd == "order":
+            who = _human()
+            o = SV.order(home, a.offer, a.email, a.about, who)
+            AuditLog().append("services.order", who, {"order": o["id"], "offer": o["offer"]})
+            print(f"Order {o['id']} recorded. Its invoice card is waiting in Jarvis: Accept "
+                  "sends it.")
+        elif a.sv_cmd == "run":
+            print(f"{SV.tick(home)} order(s) moved on.")
+        else:
+            p = SV.prices(home)
+            _out({"offers": {k: {"name": v["name"], "price_usd": p.get(k, "not set"),
+                                 "delivers": v["delivers"]} for k, v in SV.OFFERS.items()},
+                  "orders": [{k: o.get(k) for k in ("id", "name", "email", "price_usd",
+                                                    "status", "note")}
+                             for o in SV.orders(home)]})
+    except (SV.ServiceError, PermissionError, OSError, ValueError) as e:
+        print(e, file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
+def cmd_prospects(a):
+    """The prospect list for the services: you keep it (docs/SERVICES.md)."""
+    from . import prospects as PR
+    home = bau_home()
+    try:
+        if a.pr_cmd == "add":
+            who = _human()
+            row = PR.add(home, a.name, a.url, a.offer, a.problem, who)
+            AuditLog().append("prospects.add", who, {"id": row["id"], "offer": row["offer"]})
+            _out(row)
+        elif a.pr_cmd == "set":
+            who = _human()
+            row = PR.set_status(home, a.id, a.status, who, a.note or "")
+            AuditLog().append("prospects.status", who, {"id": row["id"], "status": a.status})
+            _out(row)
+        elif a.pr_cmd == "import":
+            who = _human()
+            res = PR.import_task(home, who, a.task or "")
+            AuditLog().append("prospects.import", who, {"added": len(res["added"]),
+                                                         "skipped": len(res["skipped"])})
+            _out({"added": [r["name"] for r in res["added"]], "skipped": res["skipped"]})
+        else:
+            st = getattr(a, "status", None)
+            rows = [r for r in PR.load(home) if not st or r["status"] == st]
+            _out({"counts": PR.counts(home),
+                  "prospects": [{k: r[k] for k in ("id", "name", "offer", "status", "url",
+                                                   "problem", "note")} for r in rows]})
+    except (PR.ProspectError, PermissionError, OSError) as e:
+        print(e, file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
+def cmd_hunt(a):
+    """The prospect hunt: code finds and scores, you keep, drop and send (docs/HUNT.md)."""
+    from . import hunt as H
+    home = bau_home()
+    c = a.hunt_cmd
+    try:
+        if c == "setup":
+            on = {"on": True, "off": False}.get(a.auto or "")
+            _out(H.setup(home, _human(), a.city or None, a.trade or None, on))
+        elif c == "run":
+            res = H.run(home, city=a.city, trade=a.trade, max_sites=a.max,
+                        audit=AuditLog())
+            _out(res)
+        elif c == "list":
+            _out({"candidates": [{k: r[k] for k in ("id", "name", "score", "offer", "trade",
+                                                    "city", "url", "breakdown")}
+                                 | {"seen": [s["said"] for s in r["signals"]],
+                                    "proof": [{"page": s["url"], "quote": s["quote"]}
+                                              for s in r["signals"]]}
+                                 for r in H.candidates(home)]})
+        elif c == "keep":
+            who = _human()
+            row = H.keep(home, a.id, who, a.offer)
+            AuditLog().append("hunt.keep", who, {"candidate": a.id, "prospect": row["id"]})
+            _out({"prospect": row["id"], "name": row["name"], "offer": row["offer"],
+                  "next": f"bau hunt pitch {row['id']}"})
+        elif c == "drop":
+            who = _human()
+            H.drop(home, a.id, who, a.why)
+            AuditLog().append("hunt.drop", who, {"candidate": a.id})
+            print(f"{a.id} dropped; it will not come back.")
+        elif c == "pitch":
+            who = _human()
+            res = H.pitch(home, a.id, who, ai=a.ai)
+            AuditLog().append("hunt.pitch", who, {"prospect": a.id, "how": res["how"]})
+            print(res["message"])
+            print(f"\n({res['how']}" + (f"; the model's version was not used: "
+                                          f"{'; '.join(res['rejected'])}" if res["rejected"]
+                                          else "") + ". You send it yourself, then: "
+                  f"bau prospects set {a.id} contacted)")
+        elif c == "learn":
+            _out(H.learn(home))
+        else:
+            _out(H.today(home))
+    except (H.HuntError, PermissionError, OSError, ValueError) as e:
+        print(e, file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
+def cmd_gumroad(a):
+    """Digital products on the owner's Gumroad (docs/GUMROAD.md)."""
+    from . import gumroad as G
+    home = bau_home()
+    try:
+        if a.gr_cmd == "add":
+            who = _human()
+            row = G.add(home, a.name, Path(a.file), a.price, a.description, who)
+            AuditLog().append("gumroad.add", who, {"id": row["id"], "price_cents":
+                                                    row["price_cents"]})
+            _out({**row, "next": "press Accept on its card in Jarvis to list it"})
+        elif a.gr_cmd == "products":
+            _out({"products": G.products(home)})
+        elif a.gr_cmd == "check":
+            _out(G.check(home))
+        elif a.gr_cmd == "sync":
+            if not G.status(home).get("connected"):
+                print("not connected yet: bau gumroad check", file=sys.stderr)
+                return EXIT_BLOCKED
+            _out(G.sync_sales(home, G.GumroadClient()))
+        else:
+            _out({**G.status(home), "products": len(G.products(home)),
+                  "listed": sum(r["status"] == "listed" for r in G.products(home))})
+    except (G.GumroadError, PermissionError, OSError) as e:
+        print(e, file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
+def _paypal_sync(home):
+    from .paypal import sync_if_due
+    return sync_if_due(home)
+
+
+def cmd_paypal(a):
+    """The business's PayPal (docs/PAYPAL.md)."""
+    from . import paypal as P
+    home = bau_home()
+    try:
+        if a.pp_cmd in (None, "status"):
+            _out(P.status(home))
+            return EXIT_OK
+        if a.pp_cmd == "mode":
+            who = _human()
+            P.set_mode(home, a.mode)
+            AuditLog().append("paypal.mode", who, {"mode": a.mode})
+            print(f"PayPal is on {a.mode} now. Run: bau paypal check")
+            return EXIT_OK
+        if a.pp_cmd == "prepare-refund":
+            path = P.prepare(home, "refund", capture_id=a.capture, amount=a.amount,
+                             note=a.note or "")
+        elif a.pp_cmd == "prepare-payout":
+            path = P.prepare(home, "payout", subject=a.subject or "", items=[
+                {"receiver": a.receiver, "amount": a.amount, "note": a.note or ""}])
+        else:
+            path = None
+        if path is not None:
+            AuditLog().append("paypal.prepared", "bau", {"request": path.stem})
+            print(path.read_text())
+            print(f"Read it. To send it: bau paypal send {path}"
+                  + ("" if P.mode(home) == "sandbox" else
+                     f" --approval {path.with_suffix('.sig.json')}  (after bau approve "
+                     f"--capability move.money --request-id {path.stem} --requester bau "
+                     f"--bind {path} --out {path.with_suffix('.sig.json')})"))
+            return EXIT_OK
+        client = P.PayPalClient(home)
+        if a.pp_cmd == "check":
+            rec = P.check(home, client)
+            _out(rec)
+            return EXIT_OK if rec["connected"] else EXIT_BLOCKED
+        if a.pp_cmd == "test":
+            steps = P.test(home, client, a.buyer, a.order)
+            for st in steps:
+                mark = {True: "PASS", False: "FAIL", None: "NEXT"}[st["ok"]]
+                print(f"{mark}  {st['step']}: {st.get('result', st.get('error'))}")
+            return EXIT_BLOCKED if any(st["ok"] is False for st in steps) else EXIT_OK
+        if a.pp_cmd == "invoice":
+            items = []
+            for it in a.item:
+                name, sep, price = it.rpartition("=")
+                if not sep or not name:
+                    raise P.PayPalError(f"an item is NAME=PRICE, not {it!r}")
+                items.append({"name": name, "price": price})
+            inv = client.create_invoice(a.email, items, a.currency, a.note or "",
+                                        client.next_invoice_number())
+            out = {"invoice": inv.get("id"), "status": inv.get("status")}
+            if a.send:
+                who = _human()
+                out["pay_link"] = client.send_invoice(inv["id"])
+                out["status"] = "SENT"
+                AuditLog().append("paypal.invoice_sent", who, {"invoice": inv.get("id")})
+            _out(out)
+        elif a.pp_cmd == "invoices":
+            res = (client.search_invoices([a.status]) if a.status else client.invoices())
+            _out([{"id": i.get("id"), "status": i.get("status"),
+                   "number": (i.get("detail") or {}).get("invoice_number"),
+                   "amount": (i.get("amount") or {}).get("value")}
+                  for i in res.get("items") or []])
+        elif a.pp_cmd == "invoice-show":
+            _out(client.invoice(a.id))
+        elif a.pp_cmd == "invoice-paid":
+            _human()
+            client.record_invoice_payment(a.id, a.amount, a.method, note=a.note or "")
+            print(f"Recorded. Invoice {a.id}: {client.invoice(a.id).get('status')}")
+        elif a.pp_cmd == "invoice-cancel":
+            _human()
+            client.cancel_invoice(a.id, a.note or "")
+            print(f"Cancelled invoice {a.id}.")
+        elif a.pp_cmd == "checkout":
+            _out(client.create_order(a.amount, a.currency, a.description or ""))
+        elif a.pp_cmd == "order":
+            o = client.order(a.id)
+            _out({"id": o.get("id"), "status": o.get("status")})
+        elif a.pp_cmd == "capture":
+            _out(client.capture(a.id))
+        elif a.pp_cmd == "send":
+            from .cli import _approved
+            who = _human()
+            path = Path(a.file)
+            rec = json.loads(path.read_text())
+            ok = _approved(a.approval, "move.money", rec.get("id", ""), rec)
+            out = P.send(home, path, client, ok)
+            AuditLog().append("paypal.sent", who, {k: out.get(k) for k in
+                                                   ("request", "kind", "mode", "status")})
+            _out(out)
+        elif a.pp_cmd == "sync":
+            _out(P.sync_payments(home, client, days=a.days))
+    except (P.PayPalError, PermissionError, OSError, ValueError) as e:
+        print(e, file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
 
 
 def cmd_hq(a):
@@ -758,7 +1558,8 @@ def cmd_hq(a):
     if a.hq_cmd == "off":
         for f in (S.SSHD_CONF, S.MARK):
             f.unlink(missing_ok=True)
-        S.FIREWALL.write_text(S._data("nftables-default.conf"))
+        base = S._data("nftables-default.conf")
+        S.FIREWALL.write_text(S.with_remote_desktop(base) if S.RDP_MARK.exists() else base)
         _sh("nft", "-f", str(S.FIREWALL))
         _sh("systemctl", "reload", "ssh", check=False)
         AuditLog().append("hq.off", who, {})
@@ -780,7 +1581,7 @@ def cmd_hq(a):
             S.SSHD_CONF.write_text(before)                 # put back what was there
         print("bau hq: sshd refused the settings; nothing changed", file=sys.stderr)
         return EXIT_ERROR
-    S.FIREWALL.write_text(S.firewall())
+    S.FIREWALL.write_text(S.firewall(S.RDP_MARK.exists()))
     _sh("nft", "-c", "-f", str(S.FIREWALL))
     _sh("nft", "-f", str(S.FIREWALL))
     cfg = Path(home) / ".config" / "bau"
@@ -873,6 +1674,42 @@ def _hq_admin(mark: Path) -> str:
             if line.startswith("admin=") and line[6:]:
                 return line[6:]
     return os.environ.get("SUDO_USER") or getpass.getuser()
+
+
+def cmd_tablet(a):
+    """The tablet over USB (src/bau/tablet.py). Installs ask y at the terminal first."""
+    from .tablet import Tablet
+    t = Tablet(bau_home())
+    c, kw = a.tablet_cmd, {"serial": a.serial}
+    try:
+        if c == "status":
+            out = t.status(**kw)
+        elif c == "shot":
+            out = t.screenshot(**kw)
+        elif c == "link":
+            out = t.link_watch(**kw)
+        elif c == "desk":
+            out = t.push_desk(**kw)
+        elif c == "install":
+            card = t.apk_card(a.apk, **kw)
+            print(card["summary"])
+            if input("Install it? [y/N] ").strip().lower() != "y":
+                print("Not installed.")
+                return 1
+            out = t.install(a.apk, **kw)
+        else:
+            step = {"open": "open_app", "stop": "stop_app", "errors": "app_errors",
+                    "backup": "backup_app"}[c]
+            out = getattr(t, step)(a.package, **kw)
+    except ValueError as e:
+        print(e)
+        return 1
+    if c not in ("status", "errors", "shot"):
+        AuditLog().append(f"tablet.{c}", f"human:{getpass.getuser()}",
+                          {"target": getattr(a, "package", None) or getattr(a, "apk", None),
+                           "result": out})
+    print(yaml.safe_dump(out, sort_keys=False, allow_unicode=True).rstrip())
+    return 1 if "error" in out else 0
 
 
 def cmd_station(a):
@@ -1019,6 +1856,32 @@ def _passphrase(name: str) -> str:
         raise KeyFileError("no passphrase given, so nothing was imported") from None
 
 
+def cmd_upgrades(a):
+    from . import upgrades as U
+    try:
+        if a.up_cmd == "list":
+            _out([{"id": p["id"], "kind": p["kind"], "status": p["status"],
+                   "title": p["presentation"].get("title", ""), "missing": len(p["problems"]),
+                   "fingerprint": p["fingerprint"][:12]} for p in U.all_(None)])
+        elif a.up_cmd == "show":
+            print(U.presentation(U.load(U.bau_home(), a.proposal)))
+        elif a.up_cmd == "decide":
+            p = U.load(U.bau_home(), a.proposal)
+            if not p["fingerprint"].startswith(a.fingerprint) or len(a.fingerprint) < 12:
+                raise PermissionError("give the first 12 characters of the fingerprint "
+                                      "`bau upgrades show` printed: it proves what you read")
+            p = U.decide(None, a.proposal, a.decision, _human(), p["fingerprint"], a.note or "")
+            _out({"id": p["id"], "status": p["status"]})
+        elif a.up_cmd == "record":
+            p = U.record(None, a.proposal, a.stage, a.result == "passed", a.evidence,
+                         _human())
+            _out({"id": p["id"], "status": p["status"]})
+    except (KeyError, ValueError, PermissionError) as e:
+        print(f"upgrades: {str(e).strip(chr(39))}", file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
 def cmd_keys(a):
     from . import keys as K
     etc = Path(a.etc) if a.etc else K.ETC
@@ -1158,6 +2021,26 @@ def cmd_automaton(a):
     return 0
 
 
+def cmd_inner(a):
+    from . import inner
+    from .home import bau_home
+    home = bau_home()
+    c = a.in_cmd or "status"
+    if c == "status":
+        _out(inner.status(home))
+    elif c == "now":
+        print(inner.explain(home))
+    elif c == "tick":
+        e = inner.tick(home, force=True)
+        print(e["say"] or "Nothing new to say." if e else "The inner loop is off.")
+    elif c == "journal":
+        for e in inner.journal(home, a.n):
+            print(f"{e['at']}  {e.get('say') or '(nothing new)'}")
+    elif c in ("on", "off"):
+        _out(inner.set_on(home, c == "on", _human()))
+    return EXIT_OK
+
+
 def cmd_autopilot(a):
     from . import autopilot as A
     from . import autopilot_jobs as J
@@ -1171,6 +2054,7 @@ def cmd_autopilot(a):
             return EXIT_OK
         from .assistant import load_env_file
         load_env_file()                   # an optional GITHUB_TOKEN raises GitHub's limit
+        A.recover(home)                   # before the feed counts work on the way
         seeded = J.seed(home)
         out = A.run(home, J.handlers(home), max_steps=a.steps)
         try:                              # the owner's Fanvue autopost, if he switched it on
@@ -1178,15 +2062,28 @@ def cmd_autopilot(a):
             posted = fanvue.autopost_tick(home)
         except Exception as e:  # noqa: BLE001 - the autopilot's own work is already done
             posted = {"autopost": f"error: {e}"[:200]}
+        try:                              # fans' messages: drafted, sent if auto-send is on
+            from . import fan_chat
+            posted = {**posted, **fan_chat.tick(home)}
+        except Exception as e:  # noqa: BLE001
+            posted = {**posted, "chat": f"error: {e}"[:200]}
+        try:                              # Jarvis looks at everything and picks his next step
+            from . import inner
+            thought = inner.tick(home)
+        except Exception as e:  # noqa: BLE001 - the autopilot's own work is already done
+            thought = {"error": f"{e}"[:200]}
         from . import automaton
         alive = None
         if automaton.running(home):          # make money or die: count the money, then judge
-            try:
-                fanvue.sync_if_due(home)
-            except Exception:  # noqa: BLE001 - offline or not connected: judged on what we have
-                pass
+            from .gumroad import sync_if_due as gumroad_sync
+            for sync in (fanvue.sync_if_due, _paypal_sync, gumroad_sync):
+                try:
+                    sync(home)
+                except Exception:  # noqa: BLE001 - offline or not connected: judged on the rest
+                    pass
             alive = automaton.check(home)
         _out({"seeded": seeded, **out, "fanvue": posted, "automaton": alive,
+              "inner": (thought or {}).get("say") or (thought or {}).get("error"),
               "status": A.status(home)})
     elif c == "digest":
         print(A.digest(home))
@@ -1264,6 +2161,21 @@ def cmd_agents(a):
             r = AF.readiness(a.name, None, a.needs or (), jarvis=pick_model())
             _out(r)
             return EXIT_OK if r["ready"] else EXIT_BLOCKED
+        elif a.agents_cmd == "team":
+            from . import coordinator
+            from .assistant import load_env_file, pick_model
+            load_env_file()
+            model = pick_model()
+            plan = coordinator.pick(None, a.needs or (), lead=a.lead, jarvis=model)
+            if not a.run:
+                _out(plan)
+                return EXIT_OK if plan["team"] else EXIT_BLOCKED
+            audit = AuditLog()
+            out = coordinator.run(None, plan, a.task, "", lambda name, task, mid, job=None:
+                                  AF.run(name, task, None, audit, jarvis=model, job=job))
+            _out(out)
+            return EXIT_OK if out["verified"] else \
+                EXIT_BLOCKED if out["status"] == "NOT_READY" else EXIT_REVIEW
         elif a.agents_cmd == "run":
             from dataclasses import asdict
 
@@ -1274,6 +2186,85 @@ def cmd_agents(a):
             return EXIT_OK if res.status == "COMPLETED" else EXIT_REVIEW
     except (AF.AgentFolderError, PermissionError, ValueError) as e:
         print(f"agents: {e}", file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
+def cmd_selflab(a):
+    from . import selfmod as S
+    try:
+        if a.path:
+            _out(S.set_repo(a.path, _human(), audit=AuditLog()))
+        else:
+            r = S.repo()
+            _out({"repo": str(r) if r else None,
+                  "uses": str(S.SelfLab().root),
+                  "note": None if r else "not set: Jarvis works on the installed copy, which "
+                  "cannot open pull requests; set it with `bau selflab repo PATH`"})
+    except (S.SelfModError, PermissionError) as e:
+        print(f"selflab: {e}", file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
+def cmd_practice(a):
+    from . import practice as P
+    try:
+        if a.practice_cmd == "list":
+            _out(P.tasks())
+        elif a.practice_cmd == "record":
+            _out(P.record())
+        elif a.practice_cmd == "run":
+            from . import agentfolders as AF
+            from .assistant import load_env_file, pick_model
+            load_env_file()
+            model, audit = pick_model(), AuditLog()
+            rows = P.run(None, lambda name, task, mid, job=None: AF.run(
+                name, task, None, audit, jarvis=model, mission_id=mid, job=job),
+                agent=a.agent, task_id=a.task)
+            _out(rows)
+            return EXIT_OK if all(r["passed"] for r in rows) else \
+                EXIT_BLOCKED if all(r["passed"] is None for r in rows) else EXIT_REVIEW
+    except ValueError as e:
+        print(f"practice: {e}", file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
+def cmd_workstation(a):
+    from . import autonomy
+    from . import workstation as W
+    try:
+        if a.ws_cmd == "show":
+            v = W.view(None)
+            _out({"workers": [{k: w[k] for k in ("id", "name", "health", "mood", "record",
+                                                 "strikes", "suspended")} for w in v["workers"]],
+                  "tasks": [{k: t[k] for k in ("id", "role", "state", "deadline", "objective")}
+                            for t in v["tasks"]]})
+        elif a.ws_cmd == "autonomy":
+            _out([{k: r[k] for k in ("id", "name", "mode", "modes", "daily_limit",
+                                     "min_quality", "deadline_hours", "agents")}
+                  for r in autonomy.view(None)["rows"]])
+        elif a.ws_cmd == "set":
+            fields = {k: getattr(a, k) for k in ("daily_limit", "min_quality",
+                                                 "deadline_hours", "agents")
+                      if getattr(a, k) is not None}
+            for k, v in fields.items():
+                if v in ("none", "off", ""):
+                    fields[k] = None
+            _out(autonomy.set_rule(None, a.category, _human(), mode=a.mode,
+                                   audit=AuditLog(), **fields))
+            W.refresh(None)
+        elif a.ws_cmd == "suspend":
+            _out(W.suspend(W.bau_home(), a.role, _human(), a.why or ""))
+        elif a.ws_cmd == "restore":
+            _out(W.restore(W.bau_home(), a.role, _human()))
+        elif a.ws_cmd == "replace":
+            _out(W.replace(W.bau_home(), a.role, _human(), a.why or ""))
+        elif a.ws_cmd == "extend":
+            _out(W.extend(W.bau_home(), a.task, a.hours, _human()))
+    except (KeyError, ValueError, PermissionError) as e:
+        print(f"workstation: {str(e).strip(chr(39))}", file=sys.stderr)
         return EXIT_BLOCKED
     return EXIT_OK
 
@@ -1752,6 +2743,24 @@ def cmd_jarvis(a):
         return EXIT_OK
     service = getattr(a, "service", False)
     key_file = getattr(a, "key_file", None) or Path.home() / ".config" / "bau" / "jarvis.key"
+    if a.jv_cmd == "phone":
+        from . import phone
+        from .ui.jarvis_server import service_key
+        r = phone.report(service_key(key_file))
+        if r["check"] == "ok":
+            print("Your iPhone link (works on any network, through Tailscale):\n  " + r["link"]
+                  + "\nOn the iPhone: Tailscale on, open the link in Safari, then Share > Add to"
+                  " Home Screen.\nThe link holds Jarvis's key: keep it to yourself.")
+            return EXIT_OK
+        if r["check"] == "open":
+            print(f"STOP: https://{r['name']}/world answered without Jarvis's key. Turn it off:"
+                  "\n  sudo tailscale serve reset")
+            return EXIT_ERROR
+        print("Not ready yet" + (f" (checked https://{r['name']}/world: {r['check']})"
+                                 if r["check"] else "") + ". Run these, then this again:")
+        for line in r["todo"]:
+            print("  " + line)
+        return EXIT_BLOCKED
     if a.jv_cmd == "url":
         from .ui.jarvis_server import service_key
         key = service_key(key_file)
@@ -1804,6 +2813,10 @@ def cmd_jarvis(a):
         print(f"Jarvis is up ({mode}). Open: {url}\nCtrl+C to stop.", file=sys.stderr)
     if not a.no_browser and not service:
         _open_browser(url)
+    from . import fan_chat  # fans' messages answered every few minutes
+    threading.Thread(target=fan_chat.watch, args=(jv.home,), daemon=True).start()
+    from . import tablet  # BAU Watch through the USB cable when the tablet is plugged in
+    threading.Thread(target=tablet.watch, args=(jv.home,), daemon=True).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
@@ -2036,16 +3049,38 @@ def cmd_tiktok(a):
 def cmd_fanvue(a):
     from . import fanvue
     if a.fv_cmd == "login":
+        from . import integrations as ig
         who = _human()
+        rec = ig.Recorder("fanvue", via="terminal")
+        if not a.no_check:            # everything checkable before the browser opens
+            pre = ig.preflight("fanvue", port=a.port)
+            rec.stage("preflight", pre["ready"], checks=pre["checks"], next=pre["next"])
+            if not pre["ready"]:
+                print(ig.report("fanvue", pre=pre), file=sys.stderr)
+                print(f"\nNot opening Fanvue yet. Do this first: {pre['next']}",
+                      file=sys.stderr)
+                return EXIT_BLOCKED
         client = fanvue.FanvueClient()
         try:
-            fanvue.login(client, port=a.port, open_browser=lambda u: (
+            fanvue.login(client, port=a.port, rec=rec, open_browser=lambda u: (
                 print(f"Opening Fanvue to connect. If nothing opens, open this link:\n{u}"),
                 _open_browser(u)))
+        except (fanvue.FanvueError, OSError) as e:
+            print(f"Fanvue is NOT connected: {e}\nFull report: bau connect report fanvue",
+                  file=sys.stderr)
+            return EXIT_BLOCKED
+        try:
             me = client.me()          # proves the saved login really works
         except (fanvue.FanvueError, OSError) as e:
-            print(f"Fanvue is NOT connected: {e}", file=sys.stderr)
+            ig.record_api_check("fanvue", None, False, error=str(e),
+                                http_status=ig.http_status_of(e), rec=rec)
+            print(f"Signed in, but Fanvue's API refused it: {e}\n"
+                  "Full report: bau connect report fanvue", file=sys.stderr)
             return EXIT_BLOCKED
+        tok = client.tokens.load() or {}
+        ig.save_known_good("fanvue", None, ig.redirect_for("fanvue", a.port), a.port,
+                           tok.get("scope", ""), me.get("handle"), "terminal")
+        ig.record_api_check("fanvue", None, True, account=me.get("handle"), rec=rec)
         AuditLog().append("fanvue.connected", who, {})
         _out({"connected": me.get("handle"), "creator": me.get("isCreator"),
               "ai_creator": me.get("isAiCreator"), "saved_in": str(client.tokens.path)})
@@ -2054,6 +3089,12 @@ def cmd_fanvue(a):
         _out({"connected": None})
     elif a.fv_cmd == "status":
         st = fanvue.status(check=a.check)
+        if a.check and st.get("sign_in") == "present":
+            from . import integrations as ig
+            ig.record_api_check("fanvue", None, "account" in st, account=st.get("account"),
+                                error=st.get("check_failed", ""),
+                                http_status=ig.http_status_of(
+                                    Exception(st.get("check_failed", ""))))
         _out(st)
         return EXIT_OK if st["connected"] else EXIT_BLOCKED
     elif a.fv_cmd == "add":
@@ -2075,6 +3116,98 @@ def cmd_fanvue(a):
             return EXIT_BLOCKED
     elif a.fv_cmd == "sync":
         _out(fanvue.sync_earnings(bau_home(), fanvue.FanvueClient(), days=a.days))
+    elif a.fv_cmd == "chat":
+        return _fanvue_chat(a)
+    elif a.fv_cmd == "links":
+        return _fanvue_links(a)
+    elif a.fv_cmd == "welcome":
+        return _fanvue_welcome(a)
+    return EXIT_OK
+
+
+def _fanvue_chat(a):
+    from . import fan_chat, fanvue
+    home, c = bau_home(), a.ch_cmd or "list"
+    try:
+        if c == "run":
+            _out(fan_chat.tick(home))
+        elif c == "auto":
+            _out(fan_chat.set_auto(home, a.state == "on", _human()))
+        elif c == "list":
+            rows = fan_chat.drafts(home, None if a.all else "DRAFT")
+            _out(rows if a.all else rows + fan_chat.drafts(home, "HELD"))
+        elif c == "send":
+            _out(fan_chat.send(home, a.draft, fanvue.FanvueClient(home), _human()))
+        elif c == "drop":
+            _out(fan_chat.drop(home, a.draft, _human()))
+    except (fan_chat.ChatError, fanvue.FanvueError, PermissionError, ValueError) as e:
+        print(e, file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
+def _fanvue_links(a):
+    """Tracking links: which platform brings fans and money (Fanvue counts it)."""
+    from . import fanvue
+    client = fanvue.FanvueClient()
+    try:
+        if a.add:
+            handle = client.me().get("handle", "")
+            row = client.add_tracking_link(a.add, a.platform)
+            row["share"] = f"https://www.fanvue.com/{handle}/{row.get('linkUrl', '')}"
+            AuditLog().append("fanvue.tracking_link", _human(), {"name": a.add,
+                                                                 "platform": a.platform})
+            _out(row)
+        else:
+            _out([{"name": r.get("name"), "platform": r.get("externalSocialPlatform"),
+                   "link": r.get("linkUrl"), "clicks": r.get("clicks"),
+                   "new_subscribers": (r.get("engagement") or {}).get("acquiredSubscribers"),
+                   "earned_gross_cents": (r.get("earnings") or {}).get("totalGross")}
+                  for r in client.tracking_links()])
+    except fanvue.FanvueError as e:
+        print(e, file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
+def _fanvue_welcome(a):
+    """The welcome message new followers and subscribers get: shown, and set only on your y."""
+    from . import fan_chat, fanvue
+    client = fanvue.FanvueClient()
+    try:
+        if not a.text:
+            _out(client.automated_messages())
+            return EXIT_OK
+        text = a.text.strip()
+        if bad := fan_chat.problems("", text):
+            print("; ".join(bad), file=sys.stderr)
+            return EXIT_BLOCKED
+        print(f"New {a.trigger.replace('_', ' ')}s will get:\n\n{text}\n")
+        if input("Set it on Fanvue? [y/N] ").strip().lower() != "y":
+            print("Nothing changed.")
+            return EXIT_OK
+        _out(client.set_automated_message(a.trigger, text))
+        AuditLog().append("fanvue.welcome", _human(), {"trigger": a.trigger})
+    except fanvue.FanvueError as e:
+        print(e, file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
+def cmd_connect(a):
+    from . import integrations as ig
+    if a.cn_cmd == "status":
+        _out([ig.state(p) for p in ig.REGISTRY])
+        return EXIT_OK
+    if a.provider not in ig.REGISTRY:
+        print(f"no connection doctor for {a.provider!r}; known: {', '.join(ig.REGISTRY)}",
+              file=sys.stderr)
+        return EXIT_BLOCKED
+    if a.cn_cmd == "doctor":
+        pre = ig.preflight(a.provider, port=a.port, probe=not a.no_probe)
+        print(ig.report(a.provider, pre=pre))
+        return EXIT_OK if pre["ready"] else EXIT_BLOCKED
+    print(ig.report(a.provider))
     return EXIT_OK
 
 
@@ -2107,6 +3240,8 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("--draft", help="words an MTP model guesses ahead (1-16), or off")
     x.add_argument("--kv", help="KV cache format: f16 (llama.cpp's default), q8_0 (half the "
                    "memory)")
+    x.add_argument("--parallel", help="conversations sharing the server's window (1-4); 1 "
+                   "gives one conversation all of it (docs/GPU.md)")
     x.add_argument("--reset", action="store_true", help="forget earlier settings first")
     x = ms.add_parser("compare", help="two models' latest lab results side by side "
                       "(e.g. a compressed file against a bigger one)")
@@ -2317,6 +3452,21 @@ def register(sub: argparse._SubParsersAction) -> None:
                      "have, ignore - with the reasons")
     x.add_argument("--top", type=int, default=10)
     x.add_argument("--json", action="store_true")
+    from .scout.query import MODES
+    x = w.add_parser("search", help="one GitHub search in one mode (repositories, code, "
+                     "issues, pulls, commits, topics, workflows); the query is checked first")
+    x.add_argument("mode", choices=list(MODES))
+    x.add_argument("query", help='words and qualifiers, e.g. "retry backoff language:python"')
+    x.add_argument("--per-page", type=int, default=10)
+    x.add_argument("--page", type=int, default=1)
+    x = w.add_parser("blueprint", help="read one project from GitHub at its current commit: "
+                     "layout, dependencies, CI, verification class (downloads nothing)")
+    x.add_argument("repo", help="OWNER/NAME")
+    x = w.add_parser("blueprints", help="the saved blueprints (research memory)")
+    x.add_argument("--word", help="only those whose name, topics, kind or dependencies "
+                   "contain this")
+    x.add_argument("--recheck", action="store_true",
+                   help="ask GitHub whether each project moved since it was read")
     x = w.add_parser("report", help="a plain-words report of a run (latest by default)")
     x.add_argument("--run")
     x.add_argument("--top", type=int, default=10)
@@ -2373,6 +3523,11 @@ def register(sub: argparse._SubParsersAction) -> None:
     y = f.add_parser("pick", help="you: lock candidate N as her face")
     y.add_argument("number", type=int)
     y.add_argument("--profile", help="profile path (default: the one in BAU_HOME/creators)")
+    y = f.add_parser("dataset", help="draw her in clothed scenes from her face, for her LoRA")
+    y.add_argument("--count", type=int, default=20)
+    y.add_argument("--profile", help="profile path (default: the one in BAU_HOME/creators)")
+    y = f.add_parser("use-lora", help="you: lock her trained LoRA for levels 2 and 3")
+    y.add_argument("--profile", help="profile path (default: the one in BAU_HOME/creators)")
     y = f.add_parser("show", help="is her face locked, and what is next")
     y.add_argument("--profile", help="profile path (default: the one in BAU_HOME/creators)")
     x = w.add_parser("prices", help="you: your Fanvue prices in US dollars")
@@ -2380,6 +3535,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("--subscription", type=float, required=True, help="a month")
     x.add_argument("--nude", type=float, required=True, help="level 2, each unlock")
     x.add_argument("--xxx", type=float, required=True, help="level 3, each unlock")
+    x.add_argument("--clip", type=float, help="a clip (levels 2-3), each unlock")
     s.set_defaults(fn=cmd_creator)
 
     s = sub.add_parser("toolbox", help="researched open-source tools; ask before guessing")
@@ -2401,6 +3557,14 @@ def register(sub: argparse._SubParsersAction) -> None:
                        "creator to Fanvue earnings, read live, with the fix (docs/MONEY.md)")
     s.set_defaults(fn=cmd_money)
 
+    s = sub.add_parser("desk", help="each department's desk: what it does, what you do, where "
+                       "its work stands, the next step; read only (docs/DESK.md)")
+    s.add_argument("department", nargs="?", default="all",
+                   choices=["all", "sales", "services", "affiliate", "clips", "products",
+                            "platforms", "floor"])
+    s.add_argument("--json", action="store_true", help="the whole answer as JSON")
+    s.set_defaults(fn=cmd_desk)
+
     s = sub.add_parser("world", help="the operations world (docs/WORLD.md)")
     w = s.add_subparsers(dest="world_cmd", required=True)
     x = w.add_parser("portraits", help="paint each AI assistant's portrait with this computer's "
@@ -2409,6 +3573,11 @@ def register(sub: argparse._SubParsersAction) -> None:
                    "coordinator, analyst, architect; avatar = Jarvis's photo face on her "
                    "screen, drawn only when asked)")
     x.add_argument("--again", action="store_true", help="paint it again even if it exists")
+    x.add_argument("--style", choices=("classic", "neon"), default="classic",
+                   help="neon: the neon headquarters, one picture per pose (idle, working, "
+                   "waiting, done)")
+    x.add_argument("--pose", choices=("idle", "working", "waiting", "done"),
+                   help="with --style neon: only this pose")
     s.set_defaults(fn=cmd_world)
 
     s = sub.add_parser("hq", help="the desktop as headquarters for the laptop station "
@@ -2421,6 +3590,384 @@ def register(sub: argparse._SubParsersAction) -> None:
     x = w.add_parser("status", help="on or off, which stations are allowed")
     x.add_argument("--admin", help="whose login (default: you)")
     s.set_defaults(fn=cmd_hq)
+
+    s = sub.add_parser("remote-desktop", help="your iPhone on the home Wi-Fi sees and uses this "
+                       "desktop (docs/REMOTE-DESKTOP.md)")
+    w = s.add_subparsers(dest="rd_cmd")
+    w.add_parser("on", help="sudo: install xrdp, home network only, TLS, your login only")
+    w.add_parser("off", help="sudo: stop it and close its port again")
+    w.add_parser("status", help="on or off, and the address to type on the iPhone")
+    s.set_defaults(fn=cmd_remote_desktop)
+
+    s = sub.add_parser("accounts", help="her social accounts: Jarvis prepares each, you sign "
+                       "up, the passwords live in the secrets env file (docs/ACCOUNTS.md)")
+    w = s.add_subparsers(dest="ac_cmd")
+    x = w.add_parser("prepare", help="name, handles, bio, link, picture and password for one")
+    x.add_argument("platform", choices=["reddit", "x", "instagram", "tiktok"])
+    x.add_argument("--email", default="", help="the email you sign up with")
+    x = w.add_parser("created", help="you made it: record the handle it got")
+    x.add_argument("platform", choices=["reddit", "x", "instagram", "tiktok"])
+    x.add_argument("--handle", required=True)
+    w.add_parser("list", help="every account and its state (no passwords)")
+    x = w.add_parser("password", help="show one password, at this terminal only")
+    x.add_argument("platform", choices=["reddit", "x", "instagram", "tiktok"])
+    s.set_defaults(fn=cmd_accounts)
+
+    s = sub.add_parser("clips", help="clips for paid clipping campaigns: found, cut and put "
+                       "on cards by Jarvis, posted on your Accept (docs/CLIPS.md)")
+    w = s.add_subparsers(dest="clips_cmd")
+    x = w.add_parser("campaign", help="add a campaign you joined, with its brief's rules")
+    x.add_argument("name")
+    x.add_argument("--url", required=True, help="the campaign's own link")
+    x.add_argument("--source", action="append",
+                   help="a channel the brief allows clips from (repeat for more)")
+    x.add_argument("--footage", help="or: a folder of the footage the campaign shared, which "
+                   "you downloaded")
+    x.add_argument("--network", choices=["whop", "contentrewards", "other"], default="other")
+    x.add_argument("--platform", action="append",
+                   choices=["youtube", "tiktok", "instagram", "x"],
+                   help="a platform the campaign accepts (repeat; default youtube)")
+    x.add_argument("--min-payout", type=float, default=0.0, help="the campaign's minimum payout")
+    x.add_argument("--max-payout", type=float, default=0.0, help="the campaign's cap per video")
+    x.add_argument("--caption", required=True, help="the text every clip must carry")
+    x.add_argument("--hashtag", action="append", help="a hashtag the brief asks for (repeat)")
+    x.add_argument("--rate", type=float, default=0.0, help="dollars per 1,000 views")
+    x.add_argument("--overlay", default="", help="the brief's overlay picture, placed in "
+                   "BAU_HOME/clips/overlays")
+    x.add_argument("--seconds", type=int, default=40, help="clip length (5 to 180)")
+    x.add_argument("--per-day", type=int, default=3, help="clips a day for this campaign "
+                   "(1 to 100)")
+    x.add_argument("--engine", choices=["loudness", "chopify"], default="loudness",
+                   help="what cuts the clips: the loudest seconds as they are, or chopify "
+                   "(sentence-bounded, face-following, captioned; docs/CLIPS.md)")
+    w.add_parser("campaigns", help="the campaigns you added")
+    x = w.add_parser("make", help="clip one stream now")
+    x.add_argument("campaign")
+    x.add_argument("url")
+    x.add_argument("--count", type=int, default=1)
+    w.add_parser("run", help="what the autopilot does: new streams, cut, on cards")
+    w.add_parser("list", help="every clip and its state")
+    x = w.add_parser("post-batch", help="you: a campaign's waiting clips to YouTube Shorts at "
+                     "once, with the links to submit")
+    x.add_argument("campaign")
+    x.add_argument("--privacy", required=True, choices=["public", "unlisted", "private"])
+    x.add_argument("--made-for-kids", required=True, choices=["yes", "no"])
+    x.add_argument("--limit", type=int, default=20)
+    x = w.add_parser("export", help="you: a campaign's waiting clips and captions to a folder, "
+                     "to post on TikTok, Reels or X yourself")
+    x.add_argument("campaign")
+    x.add_argument("--to", required=True, help="your folder, e.g. ~/Videos/clips")
+    x.add_argument("--limit", type=int, default=50)
+    s.set_defaults(fn=cmd_clips)
+
+    s = sub.add_parser("youtube", help="your YouTube channel for clips (docs/CLIPS.md)")
+    w = s.add_subparsers(dest="yt_cmd")
+    w.add_parser("login", help="sign in once in this computer's browser")
+    w.add_parser("status", help="app keys here, connected or not")
+    s.set_defaults(fn=cmd_youtube)
+
+    s = sub.add_parser("paypal", help="the business's PayPal: invoices, checkout, refunds, "
+                       "payouts, payments into the ledger (docs/PAYPAL.md)")
+    w = s.add_subparsers(dest="pp_cmd")
+    w.add_parser("status", help="sandbox or live, connected or not (the last check)")
+    x = w.add_parser("mode", help="you: sandbox (play money) or live")
+    x.add_argument("mode", choices=["sandbox", "live"])
+    w.add_parser("check", help="real requests to PayPal: connected only if they answer")
+    x = w.add_parser("test", help="sandbox: every method, step by step")
+    x.add_argument("--buyer", required=True, help="the sandbox personal account's email")
+    x.add_argument("--order", help="the order you approved as the sandbox buyer")
+    x = w.add_parser("invoice", help="a draft invoice (--send: email it, you only)")
+    x.add_argument("email")
+    x.add_argument("--item", action="append", required=True, help="NAME=PRICE, repeatable")
+    x.add_argument("--currency", default="USD")
+    x.add_argument("--note")
+    x.add_argument("--send", action="store_true")
+    x = w.add_parser("invoices", help="your invoices")
+    x.add_argument("--status", help="e.g. SENT, PAID, UNPAID")
+    x = w.add_parser("invoice-show")
+    x.add_argument("id")
+    x = w.add_parser("invoice-paid", help="you: a payment made outside PayPal")
+    x.add_argument("id")
+    x.add_argument("amount")
+    x.add_argument("--method", default="CASH")
+    x.add_argument("--note")
+    x = w.add_parser("invoice-cancel", help="you: cancel a sent invoice")
+    x.add_argument("id")
+    x.add_argument("--note")
+    x = w.add_parser("checkout", help="a payment link for one amount")
+    x.add_argument("amount")
+    x.add_argument("--currency", default="USD")
+    x.add_argument("--description")
+    x = w.add_parser("order", help="a checkout's status")
+    x.add_argument("id")
+    x = w.add_parser("capture", help="take an approved checkout's money")
+    x.add_argument("id")
+    x = w.add_parser("prepare-refund", help="a refund request for you to sign")
+    x.add_argument("capture")
+    x.add_argument("--amount", help="leave out for a full refund")
+    x.add_argument("--note")
+    x = w.add_parser("prepare-payout", help="a payout request for you to sign")
+    x.add_argument("receiver", help="their PayPal email")
+    x.add_argument("amount")
+    x.add_argument("--note")
+    x.add_argument("--subject")
+    x = w.add_parser("send", help="you: send a prepared refund or payout (live: signed)")
+    x.add_argument("file")
+    x.add_argument("--approval")
+    x = w.add_parser("sync", help="settled PayPal payments into the ledger, once each")
+    x.add_argument("--days", type=int, default=30)
+    s.set_defaults(fn=cmd_paypal)
+
+    s = sub.add_parser("services", help="productized services: your offers' prices, customer "
+                       "orders, invoice, research, report (docs/SERVICES.md)")
+    w = s.add_subparsers(dest="sv_cmd")
+    w.add_parser("list", help="offers, prices and every order's state")
+    x = w.add_parser("offer", help="you: set an offer's price")
+    x.add_argument("offer")
+    x.add_argument("--price", required=True, help="in US dollars, e.g. 149")
+    x = w.add_parser("order", help="you: record a customer's order (its invoice waits for "
+                     "your Accept)")
+    x.add_argument("offer")
+    x.add_argument("email", help="the customer's email (PayPal sends the invoice there)")
+    x.add_argument("--about", required=True, help="their business and what they want")
+    w.add_parser("run", help="what the autopilot does: paid orders to the researcher, "
+                 "finished reports to your card")
+    s.set_defaults(fn=cmd_services)
+
+    s = sub.add_parser("prospects", help="businesses that could buy a service: you keep "
+                       "the list, found -> contacted -> replied -> won or lost "
+                       "(docs/SERVICES.md)")
+    w = s.add_subparsers(dest="pr_cmd")
+    x = w.add_parser("list", help="every prospect and the count by status")
+    x.add_argument("--status", choices=("found", "contacted", "replied", "won", "lost"))
+    x = w.add_parser("add", help="you: one business, its public page, the offer and why")
+    x.add_argument("name")
+    x.add_argument("--url", required=True, help="the public https page that shows the problem")
+    x.add_argument("--offer", required=True, help="an offer from bau services list")
+    x.add_argument("--problem", required=True, help="what the page shows the offer would fix")
+    x = w.add_parser("set", help="you: move a prospect on (contacted, replied, won, lost)")
+    x.add_argument("id")
+    x.add_argument("status", choices=("found", "contacted", "replied", "won", "lost"))
+    x.add_argument("--note", help="what happened, in a few words (no addresses)")
+    x = w.add_parser("import", help="you: bring in the PROSPECT lines of the researcher's "
+                     "newest finished report (or one task's) after you read it")
+    x.add_argument("task", nargs="?", help="a workstation task id (default: the newest)")
+    s.set_defaults(fn=cmd_prospects)
+
+    s = sub.add_parser("hunt", help="the prospect hunt: code searches, reads each business's "
+                       "own site, scores it; you keep, drop and send (docs/HUNT.md)")
+    w = s.add_subparsers(dest="hunt_cmd")
+    w.add_parser("today", help="what to judge, send and follow up today")
+    x = w.add_parser("setup", help="you: the cities and trades to hunt, autopilot on or off")
+    x.add_argument("--city", action="append", help="a city, like \"Austin, TX\" (repeat)")
+    x.add_argument("--trade", action="append", help="a trade from the list (repeat)")
+    x.add_argument("--auto", choices=("on", "off"), help="hunt every 6 hours by itself")
+    x = w.add_parser("run", help="one hunt now: one trade in one city")
+    x.add_argument("--city")
+    x.add_argument("--trade")
+    x.add_argument("--max", type=int, default=8, help="business sites to read (default 8)")
+    w.add_parser("list", help="new candidates, best first, with the proof and the score")
+    x = w.add_parser("keep", help="you: put a candidate on the prospect list")
+    x.add_argument("id")
+    x.add_argument("--offer", help="another offer than the one the signs point at")
+    x = w.add_parser("drop", help="you: not this one, and why")
+    x.add_argument("id")
+    x.add_argument("--why", required=True)
+    x = w.add_parser("pitch", help="you: the first message for a kept prospect")
+    x.add_argument("id", help="a prospect id (pr_...)")
+    x.add_argument("--ai", action="store_true",
+                   help="let the boss model write it; used only if it passes every check")
+    w.add_parser("learn", help="what wins so far: by trade, offer and sign")
+    s.set_defaults(fn=cmd_hunt)
+
+    s = sub.add_parser("gumroad", help="digital products on your Gumroad: you add a finished "
+                       "file and its price, Accept in Jarvis lists it, sales go into the ledger "
+                       "(docs/GUMROAD.md)")
+    w = s.add_subparsers(dest="gr_cmd")
+    w.add_parser("status", help="connected or not, and how many products are listed")
+    w.add_parser("products", help="every product you added and where it is")
+    x = w.add_parser("add", help="you: a finished document, its name, price and description")
+    x.add_argument("name")
+    x.add_argument("--file", required=True, help="the document buyers download (pdf, docx, "
+                   "xlsx, pptx, csv, txt, md, epub, zip)")
+    x.add_argument("--price", required=True, help="your price in US dollars, e.g. 19")
+    x.add_argument("--description", required=True, help="what the buyer gets, plainly")
+    w.add_parser("check", help="ask Gumroad for real: your account and your sales")
+    w.add_parser("sync", help="put new sales and refunds into the ledger now")
+    s.set_defaults(fn=cmd_gumroad)
+
+    s = sub.add_parser("gigs", help="paid gigs for AI agents, read only: what BAU's agents "
+                       "could do (docs/GIGS.md)")
+    w = s.add_subparsers(dest="gg_cmd")
+    w.add_parser("list", help="the last read (at most an hour old)")
+    w.add_parser("scan", help="read the index now")
+    x = w.add_parser("min", help="you: leave out gigs paying less than this")
+    x.add_argument("usd", type=float)
+    s.set_defaults(fn=cmd_gigs)
+
+    s = sub.add_parser("offers", help="affiliate offers you joined, ranked on trend evidence "
+                       "(docs/TRENDS.md)")
+    w = s.add_subparsers(dest="of_cmd")
+    w.add_parser("list", help="every offer")
+    w.add_parser("rank", help="each offer through the Opportunity Miner")
+    x = w.add_parser("add", help="you, at a terminal: an affiliate program you joined")
+    x.add_argument("id", help="short name, e.g. mic-shure-mv7")
+    x.add_argument("--network", required=True, help="e.g. Impact")
+    x.add_argument("--merchant", required=True)
+    x.add_argument("--product", required=True)
+    x.add_argument("--commission", required=True, help="as the program states it, e.g. 8%%")
+    x.add_argument("--cookie-days", type=int)
+    x.add_argument("--link", required=True, help="your https affiliate link from the network")
+    x.add_argument("--disclosure", required=True,
+                   help="the line every post shows, e.g. '#ad - I earn a commission'")
+    x.add_argument("--channel", action="append", required=True,
+                   help="tiktok, youtube or instagram (repeat for more)")
+    x.add_argument("--keyword", action="append", required=True,
+                   help="words that match trend results (repeat for more)")
+    x = w.add_parser("remove", help="you, at a terminal: take an offer off")
+    x.add_argument("id")
+    x = w.add_parser("missions", help="you: the best-ranked offers become draft tasks for "
+                     "the producer")
+    x.add_argument("--top", type=int, default=3)
+    x = w.add_parser("import", help="you: Impact's action report (CSV you downloaded) into "
+                     "the ledger")
+    x.add_argument("file")
+    w.add_parser("report", help="each offer by real commissions, with what to do next")
+    x = w.add_parser("auto", help="the daily run (trend search in your caps, then drafts): "
+                     "on or off is yours, at a terminal; alone it shows the last run")
+    x.add_argument("switch", nargs="?", choices=("on", "off"))
+    s.set_defaults(fn=cmd_offers)
+
+    s = sub.add_parser("merchant", help="our own products: what we own, product lines, "
+                       "packages, the daily opportunity board (docs/MERCHANT.md)")
+    w = s.add_subparsers(dest="mc_cmd")
+    w.add_parser("products", help="every product line")
+    w.add_parser("assets", help="each folder scanned, by kind")
+    w.add_parser("board", help="today's commercial opportunity board")
+    x = w.add_parser("scan", help="you, at a terminal: list a folder of your work (read only)")
+    x.add_argument("folder")
+    x = w.add_parser("add", help="you, at a terminal: a product line made from your work")
+    x.add_argument("id", help="short name, e.g. producer-vault")
+    x.add_argument("--name", required=True)
+    x.add_argument("--line", required=True, choices=("music", "workflow", "design", "apparel",
+                                                     "software", "research", "other"))
+    x.add_argument("--price", type=float, help="US dollars; leave out while undecided")
+    x.add_argument("--keyword", action="append", required=True,
+                   help="what buyers search for (repeat for more)")
+    x.add_argument("--source", action="append", required=True,
+                   help="a scanned folder (repeat for more)")
+    x.add_argument("--kind", action="append", required=True,
+                   help="audio, midi, project, image or document (repeat for more)")
+    x.add_argument("--note")
+    x = w.add_parser("package", help="you, at a terminal: the product's zip and a free "
+                     "sampler zip, for bau gumroad add")
+    x.add_argument("id")
+    x.add_argument("--own-work", action="store_true",
+                   help="your word that every file is your own original work")
+    x.add_argument("--sampler", type=int, default=5, help="files per kind in the free sampler")
+    x.add_argument("--license", help="a text file with your licence terms, put in the zip")
+    s.set_defaults(fn=cmd_merchant)
+
+    s = sub.add_parser("apps", help="BAUBSA App Studio: custom iPhone apps for customers "
+                       "(docs/APP-STUDIO.md)")
+    w = s.add_subparsers(dest="ap_cmd")
+    w.add_parser("list", help="every project and its step")
+    w.add_parser("modules", help="reusable modules, their hours and what is built")
+    w.add_parser("demos", help="the demonstration apps in ios/Studio")
+    w.add_parser("questions", help="the discovery questions to ask a customer")
+    w.add_parser("checklist", help="testing, privacy, security and release")
+    x = w.add_parser("new", help="a customer's idea becomes a project")
+    x.add_argument("id")
+    x.add_argument("--customer", required=True)
+    x.add_argument("--answer", action="append", help="question=answer (repeat); see questions")
+    x.add_argument("--demo", help="start from a demo's modules, e.g. booking")
+    x = w.add_parser("show", help="one project, with the questions still open")
+    x.add_argument("id")
+    x = w.add_parser("features", help="set the project's modules")
+    x.add_argument("id")
+    x.add_argument("module", nargs="+")
+    x = w.add_parser("step", help="move the project to a workflow step")
+    x.add_argument("id")
+    x.add_argument("step")
+    for name, hlp in (("estimate", "hours, and money only with your own --rate"),
+                      ("proposal", "a proposal to review and send yourself")):
+        x = w.add_parser(name, help=hlp)
+        x.add_argument("id")
+        x.add_argument("--rate", type=float, help="your hourly rate in dollars")
+    s.set_defaults(fn=cmd_apps)
+
+    s = sub.add_parser("learn", help="Jarvis helps you learn: your goals and dates, lessons "
+                       "from BAU's own code, quizzes (docs/LEARN.md)")
+    w = s.add_subparsers(dest="ln_cmd")
+    w.add_parser("topics", help="the study path; x = finished")
+    x = w.add_parser("lesson", help="a short lesson (the next topic if none named)")
+    x.add_argument("topic", nargs="?")
+    x = w.add_parser("quiz", help="you answer, Jarvis grades each 0-2 and explains")
+    x.add_argument("topic", nargs="?")
+    x.add_argument("--n", type=int, default=3, help="questions (default 3)")
+    x = w.add_parser("done", help="mark a topic finished")
+    x.add_argument("topic")
+    x = w.add_parser("opp", help="the opportunity tracker: jobs, paid pathways, training")
+    o = x.add_subparsers(dest="op_cmd")
+    o.add_parser("list", help="open ones, nearest deadline first")
+    y = o.add_parser("show", help="one record in full")
+    y.add_argument("id")
+    y = o.add_parser("set", help="add or change a record")
+    y.add_argument("id")
+    y.add_argument("--field", action="append", help="name=value (repeat), e.g. status=PREPARING")
+    x = w.add_parser("export", help="the tracker and topics as one file for Career Coach "
+                     "on the tablet (docs/COACH-APP.md)")
+    x.add_argument("file", help="where to write it, e.g. ~/Career-Coach-Tracker.json")
+    x = w.add_parser("goal", help="add a goal with a date, e.g. an application deadline")
+    x.add_argument("title")
+    x.add_argument("--by", help="YYYY-MM-DD")
+    x.add_argument("--link", help="https:// page for it")
+    x.add_argument("--note")
+    s.set_defaults(fn=cmd_learn)
+
+    s = sub.add_parser("guides", help="how-to guides we write and sell, and their short "
+                       "videos (docs/GUIDES.md)")
+    w = s.add_subparsers(dest="gd_cmd")
+    w.add_parser("list", help="every guide and its chapters")
+    x = w.add_parser("show", help="one guide in full")
+    x.add_argument("id")
+    x = w.add_parser("new", help="you, at a terminal: a guide from your own notes")
+    x.add_argument("id", help="short name, e.g. idea-to-income")
+    x.add_argument("--title", required=True)
+    x.add_argument("--chapter", action="append", required=True,
+                   help="a chapter title, in order (3 to 15)")
+    x.add_argument("--notes", action="append", required=True,
+                   help="a .md or .txt file of your own notes (repeat for more)")
+    x = w.add_parser("fix", help="you: check a kept-back chapter again after editing it")
+    x.add_argument("id")
+    x.add_argument("chapter", type=int)
+    x = w.add_parser("build", help="you: the chapters into a PDF and an EPUB for Gumroad")
+    x.add_argument("id")
+    x.add_argument("--author", required=True)
+    x = w.add_parser("videos", help="you: each chapter's short vertical video")
+    x.add_argument("id")
+    x.add_argument("--background", help="your own picture behind the words")
+    x.add_argument("--music", help="your own beat under the words")
+    x.add_argument("--own-music", action="store_true", help="your word the beat is yours")
+    x = w.add_parser("post", help="you: one chapter's video to YouTube Shorts")
+    x.add_argument("id")
+    x.add_argument("chapter", type=int)
+    x.add_argument("--privacy", required=True, choices=("public", "unlisted", "private"))
+    x.add_argument("--made-for-kids", required=True, choices=("yes", "no"))
+    x.add_argument("--link", required=True, help="the guide's https Gumroad page")
+    s.set_defaults(fn=cmd_guides)
+
+    s = sub.add_parser("trends", help="trend hunter: Firecrawl search inside your credit caps "
+                       "(docs/TRENDS.md)")
+    w = s.add_subparsers(dest="tr_cmd")
+    w.add_parser("status", help="caps, credits spent, saved results")
+    x = w.add_parser("cap", help="you, at a terminal: Firecrawl credits a day and a month")
+    x.add_argument("--daily", type=int, required=True)
+    x.add_argument("--monthly", type=int, required=True)
+    x = w.add_parser("find", help="one search (about 2 credits per 10 results)")
+    x.add_argument("query")
+    x.add_argument("--limit", type=int, default=10)
+    s.set_defaults(fn=cmd_trends)
 
     s = sub.add_parser("station", help="the laptop as Jarvis's operations station "
                        "(docs/LAPTOP-STATION.md)")
@@ -2435,6 +3982,25 @@ def register(sub: argparse._SubParsersAction) -> None:
                      "autopilot, Jarvis and money machine are not started here")
     x.add_argument("role", choices=["on", "off"])
     s.set_defaults(fn=cmd_station)
+
+    s = sub.add_parser("tablet", help="your Android tablet over USB: status, screenshot, "
+                       "apps, backups, installs (docs/TABLET.md)")
+    w = s.add_subparsers(dest="tablet_cmd", required=True)
+    w.add_parser("status", help="model, battery, space, the app in front, your apps' versions")
+    w.add_parser("shot", help="save a picture of the tablet's screen on this computer")
+    w.add_parser("link", help="let BAU Watch reach Jarvis through the USB cable (Jarvis "
+                 "also does it by itself while he runs)")
+    w.add_parser("desk", help="copy every department's desk to the tablet, for Career "
+                 "Coach's Business tab and its own AI (docs/DESK.md)")
+    for name, text in (("open", "open an installed app"), ("stop", "force-close an app"),
+                       ("errors", "the error lines an app logged"),
+                       ("backup", "copy an app's data to this computer (test builds only)")):
+        x = w.add_parser(name, help=text)
+        x.add_argument("package", help="the app, e.g. com.bau.bc16")
+    x = w.add_parser("install", help="install or update an APK from ~/apks (asks y first)")
+    x.add_argument("apk")
+    s.add_argument("--serial", default="", help="which tablet, when more than one is plugged in")
+    s.set_defaults(fn=cmd_tablet)
 
     s = sub.add_parser("catalog", help="every tool BAU knows, one record each, with its "
                        "state (discovered ... enabled, revoked) and the evidence")
@@ -2479,12 +4045,61 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("--from", dest="start_from", default="producer")
     x = w.add_parser("add-skill", help="bring in a downloaded skill folder (text only)")
     x.add_argument("folder")
+    x = w.add_parser("team", help="the smallest ready team of agents for a job, each inside "
+                     "its own budget (--run to give it the job)")
+    x.add_argument("task")
+    x.add_argument("--needs", action="append", metavar="TOOL",
+                   help="a tool the job cannot be done without (repeat)")
+    x.add_argument("--lead", help="the agent that leads and writes the final answer")
+    x.add_argument("--run", action="store_true", help="give the team the job now")
     x = w.add_parser("ready", help="is an agent equipped for a job before it starts: folder, "
                      "approval, tools, the services they need, connectors, model, HOLD")
     x.add_argument("name")
     x.add_argument("--needs", action="append", metavar="TOOL",
                    help="a tool the job cannot be done without (repeat)")
     s.set_defaults(fn=cmd_agents)
+
+    s = sub.add_parser("selflab", help="which code Jarvis's self lab works on "
+                       "(docs/SELF-MODIFICATION.md)")
+    w = s.add_subparsers(dest="selflab_cmd", required=True)
+    x = w.add_parser("repo", help="show it, or you: point it at your git checkout")
+    x.add_argument("path", nargs="?")
+    s.set_defaults(fn=cmd_selflab)
+
+    s = sub.add_parser("practice", help="practice tasks with a known right result: each "
+                       "agent's measured pass rate (docs/PRACTICE.md)")
+    w = s.add_subparsers(dest="practice_cmd", required=True)
+    w.add_parser("list", help="every practice task and the rules that grade it")
+    x = w.add_parser("run", help="run the practice tasks and record each result")
+    x.add_argument("--agent", help="only this agent's tasks")
+    x.add_argument("--task", help="only this task id")
+    w.add_parser("record", help="runs and passes per task and per model")
+    s.set_defaults(fn=cmd_practice)
+
+    s = sub.add_parser("workstation", help="the AI workstation: workers, strikes, deadlines and "
+                       "your autonomy list (docs/WORKSTATION.md)")
+    w = s.add_subparsers(dest="ws_cmd", required=True)
+    w.add_parser("show", help="each worker's health, record and strikes, and the open tasks")
+    w.add_parser("autonomy", help="your autonomy list: what the manager approves without you")
+    x = w.add_parser("set", help="you: change one row of the autonomy list")
+    x.add_argument("category", help="a row id from `bau workstation autonomy`")
+    x.add_argument("--mode", choices=["PRE_APPROVED", "ASK_ME", "FORBIDDEN"])
+    x.add_argument("--daily-limit", help="how many a day it may approve alone (none: no limit)")
+    x.add_argument("--min-quality", help="lowest checked-work share in percent (none: off)")
+    x.add_argument("--deadline-hours", help="deadline for each new task (none: no deadline)")
+    x.add_argument("--agents", help="comma-separated agent names (none: every agent)")
+    x = w.add_parser("suspend", help="you: stop a worker at once until you restore it")
+    x.add_argument("role")
+    x.add_argument("--why")
+    x = w.add_parser("restore", help="you: lift a suspension and clear a worker's strikes")
+    x.add_argument("role")
+    x = w.add_parser("replace", help="you: retire a worker now; a successor takes its tasks")
+    x.add_argument("role")
+    x.add_argument("--why")
+    x = w.add_parser("extend", help="you: move a task's deadline (reopens an expired task)")
+    x.add_argument("task")
+    x.add_argument("--hours", type=int, required=True)
+    s.set_defaults(fn=cmd_workstation)
 
     s = sub.add_parser("keys", help="bring your API keys from another computer (names only shown)")
     w = s.add_subparsers(dest="keys_cmd", required=True)
@@ -2497,6 +4112,25 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("names", nargs="+")
     x.add_argument("--etc", help=argparse.SUPPRESS)
     s.set_defaults(fn=cmd_keys)
+
+    s = sub.add_parser("upgrades", help="the Upgrade Center: Jarvis proposes, you decide each "
+                       "stage (docs/UPGRADES.md)")
+    w = s.add_subparsers(dest="up_cmd", required=True)
+    w.add_parser("list", help="every proposal and its status")
+    x = w.add_parser("show", help="one proposal's full presentation and fingerprint")
+    x.add_argument("proposal")
+    x = w.add_parser("decide", help="you: approve, reject, request changes, defer or disable")
+    x.add_argument("proposal")
+    x.add_argument("decision", choices=["approve", "reject", "changes", "defer", "disable"])
+    x.add_argument("--fingerprint", required=True,
+                   help="the first 12 characters `bau upgrades show` printed")
+    x.add_argument("--note")
+    x = w.add_parser("record", help="you: what really happened at an approved stage")
+    x.add_argument("proposal")
+    x.add_argument("stage", choices=["install", "integrate", "activate"])
+    x.add_argument("result", choices=["passed", "failed"])
+    x.add_argument("--evidence", required=True, help="test output, commit or benchmark")
+    s.set_defaults(fn=cmd_upgrades)
 
     s = sub.add_parser("pack", help="the BAU Pack: models and keys from a USB stick "
                                     "(docs/PACK.md)")
@@ -2581,6 +4215,18 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("task")
     x.add_argument("choice", choices=["yes", "no"])
     s.set_defaults(fn=cmd_autopilot)
+
+    s = sub.add_parser("inner", help="Jarvis's inner loop: what he notices and does next "
+                                     "(docs/INNER-LOOP.md)")
+    w = s.add_subparsers(dest="in_cmd")
+    w.add_parser("status", help="on or off, last look, his latest thought")
+    w.add_parser("now", help="what he notices right now (records nothing)")
+    w.add_parser("tick", help="one look around now (the autopilot timer does this by itself)")
+    x = w.add_parser("journal", help="his latest thoughts")
+    x.add_argument("-n", type=int, default=20)
+    w.add_parser("on", help="you: switch it on")
+    w.add_parser("off", help="you: switch it off")
+    s.set_defaults(fn=cmd_inner)
 
     s = sub.add_parser("team", help="who runs the show: boss, thinker, specialist (docs/TEAM.md)")
     w = s.add_subparsers(dest="team_cmd")
@@ -2861,6 +4507,8 @@ def register(sub: argparse._SubParsersAction) -> None:
     fv = s.add_subparsers(dest="fv_cmd", required=True)
     x = fv.add_parser("login", help="connect your Fanvue account (opens Fanvue)")
     x.add_argument("--port", type=int, default=3456)
+    x.add_argument("--no-check", action="store_true",
+                   help="skip the pre-flight check (bau connect doctor fanvue)")
     fv.add_parser("logout")
     x = fv.add_parser("status", help="is Fanvue connected, for this account (no secrets "
                       "shown); --check asks Fanvue which account it is")
@@ -2878,7 +4526,45 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("--per-day", type=int)
     x = fv.add_parser("sync", help="bring Fanvue's earnings into the ledger now")
     x.add_argument("--days", type=int, default=30)
+    x = fv.add_parser("chat", help="her replies to fans: drafted, checked, sent on your "
+                      "Accept or by auto-send (docs/FAN-CHAT.md)")
+    ch = x.add_subparsers(dest="ch_cmd")
+    ch.add_parser("run", help="read unread chats and draft replies now")
+    y = ch.add_parser("auto", help="you: she sends her replies by herself (on) or waits "
+                      "for your Accept (off)")
+    y.add_argument("state", choices=["on", "off"])
+    y = ch.add_parser("list", help="replies waiting for you")
+    y.add_argument("--all", action="store_true", help="every reply, sent and refused too")
+    y = ch.add_parser("send", help="you: send one waiting reply")
+    y.add_argument("draft")
+    y = ch.add_parser("drop", help="you: drop one waiting reply")
+    y.add_argument("draft")
+    x = fv.add_parser("links", help="tracking links: clicks, new subscribers and money per "
+                      "platform")
+    x.add_argument("--add", metavar="NAME", help="make a new link with this name")
+    x.add_argument("--platform", default="other",
+                   choices=["facebook", "instagram", "other", "reddit", "snapchat", "tiktok",
+                            "twitter", "youtube"])
+    x = fv.add_parser("welcome", help="the message new followers or subscribers get: shown; "
+                      "set with --text (asks y first)")
+    x.add_argument("--trigger", default="new_subscriber",
+                   choices=["new_subscriber", "new_follower", "re_subscribed",
+                            "new_free_trial", "subscription_canceled"])
+    x.add_argument("--text")
     s.set_defaults(fn=cmd_fanvue)
+
+    s = sub.add_parser("connect", help="platform connections: state, pre-flight doctor, "
+                       "copyable report (docs/INTEGRATIONS.md)")
+    cs = s.add_subparsers(dest="cn_cmd", required=True)
+    x = cs.add_parser("status", help="every platform's connection state")
+    x = cs.add_parser("doctor", help="check everything before signing in (no secrets shown)")
+    x.add_argument("provider")
+    x.add_argument("--port", type=int)
+    x.add_argument("--no-probe", action="store_true",
+                   help="do not ask the platform whether it accepts the address")
+    x = cs.add_parser("report", help="the last attempt, stage by stage, to paste anywhere")
+    x.add_argument("provider")
+    s.set_defaults(fn=cmd_connect)
 
     s = sub.add_parser("gateway", help="list gateway capabilities")
     s.set_defaults(fn=cmd_gateway)
@@ -2900,6 +4586,9 @@ def register(sub: argparse._SubParsersAction) -> None:
                    help="the fixed key (default ~/.config/bau/jarvis.key)")
     jv = s.add_subparsers(dest="jv_cmd")
     x = jv.add_parser("url", help="the address to open through your SSH tunnel")
+    x.add_argument("--key-file", type=Path, default=None)
+    x = jv.add_parser("phone", help="the workstation link for your iPhone, checked "
+                      "through Tailscale (docs/IPHONE.md)")
     x.add_argument("--key-file", type=Path, default=None)
     x = jv.add_parser("config", help="how Jarvis addresses you, which model, which voice")
     x.add_argument("--call-me")

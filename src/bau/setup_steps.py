@@ -53,6 +53,15 @@ STEPS = (
     Step("pictures", "Set up pictures on this computer",
          "ComfyUI and the picture model (about 10 GB download, once). A terminal opens; type "
          "your password."),
+    Step("pictures_cpu", "Set up pictures on the processor",
+         "This computer has no NVIDIA card, so pictures are drawn by the processor: about 6 "
+         "minutes each, the picture program starting for each picture and closing after it, "
+         "so the chat model keeps its memory. It builds the free program and downloads the "
+         "picture model and the age check (about 9 GB, once, checked file by file). Every "
+         "picture still gets the age check. A terminal opens; type your password."),
+    Step("pictures_start", "Start the picture maker",
+         "Pictures are set up on this computer but not running, so nothing new can be drawn "
+         "or posted. This starts it (no download). A terminal opens; type your password."),
     Step("room", "Make room for Jarvis",
          "The system part of the disk is nearly full, while /home has room to spare. This "
          "moves the big folders (local models, the picture maker, the CUDA engine) into "
@@ -68,16 +77,24 @@ STEPS = (
          "The autopilot: every 30 minutes Jarvis scans GitHub, inspects what he finds and "
          "votes on what to add, and asks you only about money, posting and legal. A "
          "terminal opens; type your password."),
+    Step("creator", "Create her profile",
+         "Every Fanvue step waits for your creator's profile, and there is none on this "
+         "computer yet. Accept puts the starter one in place: Aria Vale, a fictional adult "
+         "(25) with AI disclosure on. Change her details any time in the file it names."),
     Step("fanvue_app", "Make your Fanvue app (once)",
          "The money starts on Fanvue, and Jarvis can't reach it yet. On fanvue.com, open the "
          "Developer Area and create an app; on its Authentication tab add the redirect "
          "http://127.0.0.1:3456/callback and turn on read:self, read:media, write:media, "
-         "write:creator, write:post and read:insights. Then press Accept: a terminal asks for "
-         "the app's Client ID and Client Secret (not shown as you paste), then Fanvue opens: "
+         "write:creator, write:post, read:insights, read:chat, write:chat, read:fan, "
+         "read:creator, read:tracking_links and write:tracking_links. Then press Accept: a "
+         "terminal asks for the app's Client ID and Client Secret (not shown as you paste), "
+         "then Fanvue opens: "
          "sign in and press Allow."),
     Step("fanvue", "Connect Fanvue",
-         "So Jarvis can put Aria's pictures on Fanvue (each one only after your Accept) and "
-         "count what she earns. Fanvue opens in the browser: sign in and press Allow."),
+         "So Jarvis can put Aria's pictures on Fanvue, count what she earns, and let her "
+         "answer fans in chat. Your app's keys are already on this computer: nothing to type. "
+         "Fanvue opens in the browser: press Allow (sign in first if it asks). If you were "
+         "connected before fan chat, this card comes back once for the chat permissions."),
     Step("autopost", "Let Jarvis post to Fanvue on his own",
          "Your switch: every 30 minutes the autopilot posts the next queued Fanvue post, up "
          "to your number a day, to the audience you pick. Every check (age, AI label, no "
@@ -101,6 +118,13 @@ STEPS = (
          "download, once, checked file by file). It joins the picture maker on this computer; "
          "every picture still gets the age check and waits for your Accept. A terminal "
          "opens; type your password."),
+    Step("video", "Set up short clips for paid levels 2 and 3",
+         "Wan 2.2, a free video model, turns her approved pictures into short clips of her "
+         "alone (about 18 GB download, once, checked file by file). Every frame gets the age "
+         "check. A terminal opens; type your password."),
+    Step("clip_price", "Set your clip price",
+         "What a fan pays to unlock one of her clips. Filled in from Fanvue's own advice "
+         "(source under the box). Change it, then Accept; no clip posts before that."),
     Step("prices", "Set your Fanvue prices",
          "Filled in from Fanvue's own advice (source under each box). Change any price, "
          "then Accept; nothing is set before that."),
@@ -128,6 +152,9 @@ def pictures_installed(root: Path = Path("/")) -> bool:
             .is_file())
 
 
+CPU_PICTURES_MIN_RAM = 15 * 1024**3   # a "16 GB" laptop reports a little under 16 GiB
+
+
 def _probe(what: str) -> object:
     """Facts about this computer, read-only."""
     if what == "nvidia":
@@ -138,6 +165,17 @@ def _probe(what: str) -> object:
             ["nvidia-smi"], capture_output=True, check=False).returncode == 0
     if what == "pictures":
         return _answers("http://127.0.0.1:8188/system_stats") or pictures_installed()
+    if what == "pictures_running":
+        return _answers("http://127.0.0.1:8188/system_stats")
+    if what == "pictures_installed":
+        return pictures_installed()
+    if what == "small_memory":
+        from .machine import _memory
+        total = _memory(Path("/"))["total"]
+        return total is not None and total < CPU_PICTURES_MIN_RAM
+    if what == "pictures_cpu":
+        from .media import sdcpp
+        return sdcpp.ready()
     if what == "search":
         return _answers("http://127.0.0.1:8888/")
     if what == "autopilot":
@@ -158,21 +196,91 @@ def _probe(what: str) -> object:
     if what == "explicit":
         from .media import comfy
         return comfy.chroma_ready()
+    if what == "video":
+        from .media import comfy
+        return comfy.wan_ready()
     if what == "update":
         from . import update
         return update.mode() or "off"
     raise ValueError(what)
 
 
-def _terminal(title: str, command: str) -> bool:
-    """A terminal window on the owner's screen running the command; False without one."""
+def _screen(run: Callable[..., object] = subprocess.run) -> dict[str, str] | None:
+    """Where a window can open. Jarvis as a service has no DISPLAY of its own (the owner's
+    laptop, 2026-12-03: every password card said "no screen", again and again), but the
+    owner may be signed in at this computer's own screen as the same account. Only that: an
+    active, local (not remote) X11 session of this very user, read from loginctl."""
+    if os.environ.get("DISPLAY"):
+        return {}
+    import getpass
+    me = getpass.getuser()
+    try:
+        out = run(["loginctl", "list-sessions", "--no-legend"], capture_output=True,
+                  text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in out.splitlines():
+        sid = line.split()[0] if line.split() else ""
+        try:
+            got = run(["loginctl", "show-session", sid, "-p", "Name", "-p", "Type", "-p",
+                       "Active", "-p", "Remote", "-p", "Display"], capture_output=True,
+                      text=True, timeout=10).stdout
+        except (OSError, subprocess.SubprocessError):
+            continue
+        f = dict(x.split("=", 1) for x in got.splitlines() if "=" in x)
+        if (f.get("Name") == me and f.get("Type") == "x11" and f.get("Active") == "yes"
+                and f.get("Remote") == "no" and f.get("Display", "").startswith(":")):
+            env = {"DISPLAY": f["Display"]}
+            auth = Path.home() / ".Xauthority"
+            if auth.is_file():
+                env["XAUTHORITY"] = str(auth)
+            return env
+    return None
+
+
+def _no_new_privs() -> bool:
+    """Is this process barred from gaining privileges (systemd's NoNewPrivileges=)?"""
+    try:
+        return any(line.split()[1:] == ["1"] for line in
+                   Path("/proc/self/status").read_text().splitlines()
+                   if line.startswith("NoNewPrivs:"))
+    except OSError:
+        return False
+
+
+def _terminal(title: str, command: str, start: Callable[..., object] = subprocess.Popen,
+              barred: Callable[[], bool] = _no_new_privs,
+              call: Callable[..., object] = subprocess.run) -> bool:
+    """A terminal window on the owner's screen running the command; False without one.
+
+    Jarvis as a service runs with NoNewPrivileges=yes, and a window he starts inherits it:
+    sudo in it refused to run (the owner's desktop, 2026-12-06: "The 'no new privileges' flag
+    is set, which prevents sudo from running as root"). So there the owner's own user
+    manager starts the window (systemd-run --user), as if he had opened it himself."""
     term = shutil.which("xfce4-terminal")
-    if not term or not os.environ.get("DISPLAY"):
+    screen = _screen()
+    if not term or screen is None:
         return False
     wrapped = (f"{command}; echo; read -r -p 'Done. Press Enter to close this window. ' _")
-    subprocess.Popen([term, "--title", title, "-x", "bash", "-c", wrapped],
-                     start_new_session=True, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL)
+    argv = [term, "--title", title, "-x", "bash", "-c", wrapped]
+    env = {**os.environ, **screen}
+    if barred():
+        run = shutil.which("systemd-run")
+        if not run:
+            return False                  # sudo cannot work in our own child: say the command
+        env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+        keep = {k: v for k, v in env.items()
+                if k in ("DISPLAY", "XAUTHORITY", "PATH") or k.startswith("BAU_")}
+        try:                              # returns once the window's unit has started
+            r = call([run, "--user", "--quiet", "--collect",
+                      *[f"--setenv={k}={v}" for k, v in sorted(keep.items())], "--", *argv],
+                     env=env, capture_output=True, text=True, timeout=30,
+                     stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return getattr(r, "returncode", 1) == 0
+    start(argv, start_new_session=True, stdout=subprocess.DEVNULL,
+          stderr=subprocess.DEVNULL, env=env)
     return True
 
 
@@ -197,6 +305,19 @@ def _done(step: str, home: Path, probe: Probe) -> bool | None:
         return None if not probe("nvidia") else bool(probe("driver"))
     if step == "pictures":
         return None if not (probe("nvidia") and probe("driver")) else bool(probe("pictures"))
+    if step == "pictures_cpu":            # no NVIDIA card: the processor engine (sdcpp.py)
+        # Not offered under 16 GB: on the owner's 8 GB laptop its build and model conversion
+        # froze the computer (7 tries left in /var/tmp, 2026-12-19); pictures go to the
+        # rented graphics card instead (picstation, docs/PICTURES.md).
+        if probe("nvidia") or probe("pictures") or probe("small_memory"):
+            return None
+        return bool(probe("pictures_cpu"))
+    if step == "pictures_start":          # installed, but not answering (money.py's link)
+        if not (probe("nvidia") and probe("driver")) or not probe("pictures_installed"):
+            return None
+        return bool(probe("pictures_running"))
+    if step == "creator":                 # without it every Fanvue card stays hidden
+        return _profile(home) is not None
     if step == "room":                    # shown only while "/" is nearly full
         return None if not probe("room") else False
     if step == "search":
@@ -228,7 +349,12 @@ def _done(step: str, home: Path, probe: Probe) -> bool | None:
             fanvue.app_credentials()
         except fanvue.FanvueError:
             return None
-        return fanvue.TokenStore(home).store.state() == "present"
+        if fanvue.TokenStore(home).store.state() != "present":
+            return False
+        # A sign-in from before fan chat lacks its permissions: the card asks once more
+        # (the owner, 2026-11-20: the keys are saved, so it must be one Accept and Allow).
+        granted = set(str((fanvue.TokenStore(home).load() or {}).get("scope", "")).split())
+        return all(x in granted for x in fanvue.CHAT_SCOPES)
     if step == "autopost":                # once Fanvue is connected, until he chooses
         from . import fanvue
         if fanvue.TokenStore(home).store.state() != "present":
@@ -241,6 +367,17 @@ def _done(step: str, home: Path, probe: Probe) -> bool | None:
         if not limits or _done("pictures", home, probe) is not True:
             return None
         return bool(probe("explicit"))
+    if step == "video":                   # after the explicit pictures
+        if _done("explicit", home, probe) is not True:
+            return None
+        return bool(probe("video"))
+    if step == "clip_price":              # once clips can be made, until he sets it
+        import yaml
+        prof = _profile(home)
+        prices = prof and (yaml.safe_load(prof.read_text()) or {}).get("prices")
+        if not prices or _done("video", home, probe) is not True:
+            return None
+        return "clip" in prices
     if step in ("boundaries", "prices"):
         import yaml
         prof = _profile(home)
@@ -289,10 +426,16 @@ def _command(step: str, home: Path) -> str:
         return "sudo bau-gpu-setup"
     if step == "pictures":
         return f"sudo bash {q(str(script('bau-pictures-setup.sh')))}"
+    if step == "pictures_cpu":
+        return f"sudo bash {q(str(script('bau-pictures-cpu-setup.sh')))}"
+    if step == "pictures_start":
+        return "sudo systemctl start bau-pictures.service"
     if step == "room":
         return f"sudo bash {q(str(script('bau-make-room.sh')))}"
     if step == "explicit":
         return f"sudo bash {q(str(script('bau-explicit-setup.sh')))}"
+    if step == "video":
+        return f"sudo bash {q(str(script('bau-video-setup.sh')))}"
     if step == "search":
         return f"sudo bash {q(str(script('bau-search-setup.sh')))}"
     if step == "updates":
@@ -329,6 +472,8 @@ SUGGESTED = {
                     "ending in .99. " + PPV_GUIDE),
     "xxx": (14.99, "Fanvue: price by what's inside; the most explicit level gets the top "
                    "of the $10 to $15 floor. " + PPV_GUIDE),
+    "clip": (14.99, "Fanvue: $10 to $15 is a sensible floor for the cheapest PPV, ending in "
+                    ".99; Fanvue gives no separate advice for video. " + PPV_GUIDE),
     "per_day": (1, "Fanvue: post daily, or at least every other day. " + SUB_GUIDE),
     "audience": ("subscribers", "Keeps subscriber posts behind the subscription. Fanvue "
                                 "gives no advice on this one: change it if you want free "
@@ -352,10 +497,15 @@ def form(step: str) -> dict[str, object] | None:
     if step == "prices":
         from .virtual_creator import PRICE_LIMITS
         names = {"subscription": "Monthly subscription", "nude": "Level 2 (nude) unlock",
-                 "xxx": "Level 3 (xxx) unlock"}
+                 "xxx": "Level 3 (xxx) unlock", "clip": "Clip unlock"}
         return {"fields": [_fill({"name": k, "type": "number", "min": lo, "max": hi,
                                   "label": f"{names[k]} in dollars (${lo:.2f} to ${hi:.2f})"})
                            for k, (lo, hi) in PRICE_LIMITS.items()]}
+    if step == "clip_price":
+        from .virtual_creator import PRICE_LIMITS
+        lo, hi = PRICE_LIMITS["clip"]
+        return {"fields": [_fill({"name": "clip", "type": "number", "min": lo, "max": hi,
+                                  "label": f"Clip unlock in dollars (${lo:.2f} to ${hi:.2f})"})]}
     if step == "autopost":
         from .fanvue import AUDIENCES, MAX_PER_DAY
         return {"fields": [
@@ -420,6 +570,7 @@ def connect_in_jarvis(platform: str, home: Path, owner: str,
     import threading
 
     from .audit import AuditLog
+    pre: dict[str, object] | None = None
     if login is None:
         if platform != "fanvue":
             raise ValueError(f"no in-Jarvis sign-in for {platform!r} yet")
@@ -430,8 +581,29 @@ def connect_in_jarvis(platform: str, home: Path, owner: str,
         except fanvue.FanvueError as e:
             return {"error": str(e)}
 
+        from . import integrations as ig
+        pre = ig.preflight("fanvue", home)        # before the browser: the 2026-11 failure
+        rec = ig.Recorder("fanvue", home, via="jarvis")
+        rec.stage("preflight", pre["ready"], checks=pre["checks"], next=pre["next"])
+        if not pre["ready"]:
+            return {"error": f"Not opening Fanvue yet. Do this first: {pre['next']}. "
+                             "Details: bau connect doctor fanvue"}
+
         def login(open_browser: Callable[[str], None]) -> object:
-            return fanvue.login(client, open_browser=open_browser)
+            tok = fanvue.login(client, port=pre["port"], open_browser=open_browser,
+                               rec=rec)
+            try:                                  # consent is not proof: ask Fanvue
+                me = client.me()
+            except (fanvue.FanvueError, OSError) as e:
+                ig.record_api_check("fanvue", home, False, error=str(e),
+                                    http_status=ig.http_status_of(e), rec=rec)
+                raise
+            # the procedure first: once API_VERIFIED shows, what worked is already saved
+            ig.save_known_good("fanvue", home, pre["redirect"], pre["port"],
+                               tok.get("scope", ""), me.get("handle"), "jarvis")
+            ig.record_api_check("fanvue", home, True, account=me.get("handle"), rec=rec)
+            return tok
+    port = pre["port"] if pre else {"fanvue": 3456, "tiktok": 3455}.get(platform, 0)
     links: queue.Queue[object] = queue.Queue()
     audit = AuditLog(home / "audit" / "chain.jsonl")
 
@@ -449,7 +621,7 @@ def connect_in_jarvis(platform: str, home: Path, owner: str,
         return {"error": f"{platform} did not give a sign-in link in time; try again"}
     if isinstance(got, Exception):
         return {"error": str(got)}
-    return {"started": True, "open": got,
+    return {"started": True, "open": got, "listener": f"http://127.0.0.1:{port}/",
             "said": (f"{platform.capitalize()} opened in a new tab: sign in and press Allow. "
                      "Do it in this computer's own browser - the answer comes back here. "
                      f"Check with: bau {platform} status")}
@@ -497,7 +669,7 @@ def run(step: str, home: Path, probe: Probe | None = None,
             return {"error": f"fill in every box: {e}" if isinstance(e, KeyError) else str(e)}
         return {"done": True, "said": f"The automaton is running: {s['die_after_days']} days "
                                       "to earn something. Tier: " + s["tier"] + "."}
-    if step in ("prices", "boundaries"):
+    if step in ("prices", "boundaries", "clip_price"):
         from . import virtual_creator as V
         prof, values = _profile(home), values or {}
         if prof is None:
@@ -505,16 +677,32 @@ def run(step: str, home: Path, probe: Probe | None = None,
         try:
             if step == "prices":
                 V.set_prices(prof, {k: float(values[k]) for k in V.PRICE_LIMITS})
+            elif step == "clip_price":         # his other prices stay as he set them
+                import yaml
+                have = (yaml.safe_load(prof.read_text()) or {}).get("prices") or {}
+                V.set_prices(prof, {**have, "clip": float(values["clip"])})
             else:
                 V.set_explicit_boundaries(prof, str(values.get("limits", "")).splitlines())
         except (KeyError, ValueError, TypeError, V.CreatorError) as e:
             return {"error": str(e)}
         return {"done": True, "said": "Saved in your creator profile."}
+    if step == "creator":                 # what `bau creator init` does, from the card
+        starter = shipped_data() / "virtual_creator_profile.example.yaml"
+        import yaml
+        dst = home / "creators" / (yaml.safe_load(starter.read_text())["id"] + ".yaml")
+        if _profile(home) is not None or dst.exists():
+            return {"done": True, "said": "Her profile is already here."}
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(starter, dst)
+        return {"done": True, "said": f"Her profile is in place: {dst}. The Fanvue steps "
+                                      "come next."}
     if step == "fanvue":                  # the terminal's own sign-in, run from the card
         return connect_in_jarvis("fanvue", home, owner)
     cmd = _command(step, home)
     if not (terminal or _terminal)(f"BAU setup: {BY_ID[step].title}", cmd):
-        return {"error": ("No screen here to open a terminal on. Do this at the desktop, "
-                          f"in a terminal: {cmd}")}
-    return {"started": True, "said": "A terminal window opened. Follow it there; this card "
-                                     "goes away once the step is done."}
+        return {"error": ("No screen here to open a terminal on (nobody is signed in at this "
+                          "computer's own screen). Sign in there, or type this in a terminal "
+                          f"on it: {cmd}")}
+    return {"started": True, "said": "A terminal window opened on this computer's screen. "
+                                     "Follow it there; this card goes away once the step is "
+                                     "done."}

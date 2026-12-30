@@ -14,7 +14,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import secrets
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -193,13 +193,74 @@ AGENT_FOR = {"research": "researcher"}
 NEEDS = {"research": ("search.web",)}
 
 
+def check_result(res: Any, objective: str) -> dict[str, Any]:
+    """The one check every agent result goes through (missions and the workstation alike).
+    Verified only when it completed with an answer and every fact in that answer (links,
+    quotes, amounts, numbers) appears in what its tools returned."""
+    from .supervisor import facts, unchecked
+    loose = unchecked(res.final_text, [objective, *res.evidence])
+    # At least one fact the tools backed: on the real model (2026-11-10) an answer of only
+    # questions back to the owner had nothing false in it, and counted as done.
+    # Backed by what the TOOLS returned: on the real model a quoted mission title counted
+    # as found, because the task's own words were in the pool (2026-11-10).
+    def norm(t: str) -> str:
+        return "".join(t.split()).rstrip(".,;:").lower()
+    found, asked = norm(" ".join(res.evidence)), norm(objective)
+    backed = [f for f in facts(res.final_text) if norm(f) in found and norm(f) not in asked]
+    answered = bool((res.final_text or "").strip())
+    verified = res.status == "COMPLETED" and answered and bool(backed) and not loose
+    return {"verified": verified, "unbacked_facts": loose[:10],
+            "why_not_verified": None if verified else (
+                f"the agent ended {res.status}" if res.status != "COMPLETED" else
+                "no answer" if not answered else
+                f"{len(loose)} fact(s) no tool result backs: {', '.join(loose[:5])}"
+                if loose else "no fact in the answer is backed by what the tools found "
+                "(it may be asking you questions: answer them, or plan the mission again "
+                "more precisely)")}
+
+
+def run_checked(home: Path, name: str, objective: str, mission_id: str,
+                run_one: Any, brief: str = "", known: list[str] | tuple[str, ...] = ()
+                ) -> dict[str, Any]:
+    """One agent run through the executive controller (one job, HOLD and the owner's cancel
+    honoured), then the check, recorded on the job: COMPLETED says the agent finished,
+    ``verification`` says whether the result passed. Used by missions and the workstation.
+    A team member (coordinator.py) also gets ``brief`` (its part and its teammates' reports)
+    after the objective; the check still reads the objective alone, and ``known`` is what
+    the teammates' own tools returned, so a fact they found counts as backed."""
+    from .adapters.agent_folder import AgentFolderAdapter
+    from .executive import ExecutiveController, TaskContract
+    from .governor import hold_reason
+    from .jobs import JobStore
+    store = JobStore(home)
+    ctl = ExecutiveController(store, hold=lambda: hold_reason(home))
+    ctl.register(AgentFolderAdapter(store, run_one))
+    task = f"{objective}\n\n{brief}" if brief else objective
+    job_id = ctl.create_task(TaskContract(mission_id, task, agent=name))
+    out = ctl.dispatch(job_id, "agent_folder")
+    res = out.evidence.get("run")
+    if res is None:                 # the agent itself crashed: the job says why
+        raise RuntimeError("; ".join(out.errors) or "the agent did not run")
+    check = check_result(replace(res, evidence=[*known, *res.evidence]) if known else res,
+                         objective)
+    tools = [c.get("capability") for c in res.tool_calls if c.get("ok")]
+    job = store.load(job_id)
+    job.tools = sorted({t for t in tools if t})
+    if job.status == "COMPLETED":
+        job.verification = "VERIFIED" if check["verified"] else "FAILED"
+        job.next_action = ("delivered and checked" if check["verified"] else
+                           "the owner reviews it: " + check["why_not_verified"])
+    store.checkpoint(job)
+    return {"agent": name, "job_id": job_id, "status": res.status,
+            "report": (res.final_text or "")[:4000], "cost_usd": res.cost_usd,
+            "tools_used": tools, **check}
+
+
 def agent_executor(home: Path, audit: Any, jarvis: Any = None, factory: Any = None,
                    run_agent: Any = None) -> Any:
     """The executor for a mission an agent can do: the agent folder works the objective (every
-    tool through the gateway). Verified only when it completed with an answer and every fact in
-    that answer (links, quotes, amounts, numbers) appears in what its tools returned; anything
-    else ends PAUSED for the owner's review, never COMPLETED on the agent's word."""
-    from .supervisor import facts, unchecked
+    tool through the gateway). Verified only when it passes ``check_result``; anything else
+    ends PAUSED for the owner's review, never COMPLETED on the agent's word."""
 
     def run_one(name: str, objective: str, mission_id: str, job: Any) -> Any:
         if run_agent is not None:
@@ -212,55 +273,17 @@ def agent_executor(home: Path, audit: Any, jarvis: Any = None, factory: Any = No
         name = AGENT_FOR.get(m.mission_type)
         if name is None:
             raise PermissionError(f"no agent carries out {m.mission_type} missions yet")
-        from . import agentfolders as AF
+        from . import coordinator
         if run_agent is None:           # the test hook stands in for a real agent folder
-            ready = AF.readiness(name, home, NEEDS.get(m.mission_type, ()), jarvis=jarvis,
-                                 factory=factory)
-            if not ready["ready"]:
-                gaps = [c for c in ready["checks"] if not c["ok"]]
-                return {"agent": name, "status": "NOT_READY", "verified": False,
-                        "readiness": gaps, "cost_usd": 0.0,
-                        "why_not_verified": "the agent is not ready, nothing ran: " + "; ".join(
-                            f"{c['problem']} ({c['fix']})" if c["fix"] else c["problem"]
-                            for c in gaps)}
+            # The coordinator (docs/TEAM.md): the mission's agent leads, and only the tools it
+            # lacks bring in helpers; a lead that is not ready is never replaced.
+            plan = coordinator.pick(home, NEEDS.get(m.mission_type, ()), lead=name,
+                                    jarvis=jarvis, factory=factory)
+        else:
+            plan = {"team": [name], "lead": name, "covers": {}, "why": "", "readiness": []}
         # Through the executive controller (Phase 1, docs/JARVIS_IMPLEMENTATION_MAP.md): one
-        # job per mission run, kept in the jobs folder, honouring HOLD and the owner's cancel.
-        from .adapters.agent_folder import AgentFolderAdapter
-        from .executive import ExecutiveController, TaskContract
-        from .governor import hold_reason
-        from .jobs import JobStore
-        store = JobStore(home)
-        ctl = ExecutiveController(store, hold=lambda: hold_reason(home))
-        ctl.register(AgentFolderAdapter(store, run_one))
-        job_id = ctl.create_task(TaskContract(m.mission_id, m.objective, agent=name))
-        out = ctl.dispatch(job_id, "agent_folder")
-        res = out.evidence.get("run")
-        if res is None:                 # the agent itself crashed: the job says why
-            raise RuntimeError("; ".join(out.errors) or "the agent did not run")
-        loose = unchecked(res.final_text, [m.objective, *res.evidence])
-        # At least one fact the tools backed: on the real model (2026-11-10) an answer of only
-        # questions back to the owner had nothing false in it, and counted as done.
-        # Backed by what the TOOLS returned: on the real model a quoted mission title counted
-        # as found, because the task's own words were in the pool (2026-11-10).
-        def norm(t: str) -> str:
-            return "".join(t.split()).rstrip(".,;:").lower()
-        found, asked = norm(" ".join(res.evidence)), norm(m.objective)
-        backed = [f for f in facts(res.final_text)
-                  if norm(f) in found and norm(f) not in asked]
-        answered = bool((res.final_text or "").strip())
-        verified = res.status == "COMPLETED" and answered and bool(backed) and not loose
-        return {"agent": name, "job_id": job_id, "status": res.status,
-                "report": (res.final_text or "")[:4000],
-                "unbacked_facts": loose[:10], "verified": verified,
-                "cost_usd": res.cost_usd,
-                "tools_used": [c.get("capability") for c in res.tool_calls if c.get("ok")],
-                "why_not_verified": None if verified else (
-                    f"the agent ended {res.status}" if res.status != "COMPLETED" else
-                    "no answer" if not answered else
-                    f"{len(loose)} fact(s) no tool result backs: {', '.join(loose[:5])}"
-                    if loose else "no fact in the answer is backed by what the tools found "
-                    "(it may be asking you questions: answer them, or plan the mission again "
-                    "more precisely)")}
+        # job per agent run, kept in the jobs folder, honouring HOLD and the owner's cancel.
+        return coordinator.run(home, plan, m.objective, m.mission_id, run_one)
     return execute
 
 

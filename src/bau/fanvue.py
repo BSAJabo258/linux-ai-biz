@@ -67,7 +67,11 @@ AUTH_URL = "https://auth.fanvue.com/oauth2/auth"
 TOKEN_URL = "https://auth.fanvue.com/oauth2/token"
 VERSION = "2025-06-26"
 SCOPES = ("openid offline_access offline read:self read:media write:media write:creator "
-          "write:post read:insights")
+          "write:post read:insights read:chat write:chat read:fan read:creator "
+          "read:tracking_links write:tracking_links")
+# Added 2026-11-20 for fan chat (src/bau/fan_chat.py); a sign-in from before lacks them.
+CHAT_SCOPES = ("read:chat", "write:chat", "read:fan", "read:creator", "read:tracking_links",
+               "write:tracking_links")
 PORT = 3456
 AUDIENCES = {"subscribers": "Subscribers only",
              "followers-and-subscribers": "Followers and subscribers"}
@@ -76,6 +80,7 @@ LEVELS = {0: "teaser (free, sfw)", 1: "subscriber (no nudity)", 2: "nude unlock"
           3: "xxx unlock"}
 MIN_PRICE_CENTS = 300                    # POST /v1/posts price: USD cents, >= 300, needs media
 IMAGE_TYPES = {".png", ".jpg", ".jpeg"}
+VIDEO_TYPES = {".mp4"}                  # her clips (media/comfy.animate), levels 2 and 3 only
 
 
 class FanvueError(RuntimeError):
@@ -188,12 +193,13 @@ class FanvueClient:
                                 "refresh_token": tok["refresh_token"]})["access_token"]
 
     # -------------------------------------------------------- API
-    def call(self, method: str, path: str, payload: dict[str, Any] | None = None
-             ) -> dict[str, Any]:
+    def call(self, method: str, path: str, payload: dict[str, Any] | None = None,
+             headers: dict[str, str] | None = None) -> dict[str, Any]:
         for attempt in range(3):
             code, raw = self.http.request(method, API + path, {
                 "Authorization": f"Bearer {self.access_token()}",
-                "X-Fanvue-API-Version": VERSION, "Content-Type": "application/json"},
+                "X-Fanvue-API-Version": VERSION, "Content-Type": "application/json",
+                **(headers or {})},
                 json.dumps(payload).encode() if payload is not None else None)
             if code == 429 and attempt < 2:          # honour Fanvue's limit, then try again
                 self.sleep(2 * (attempt + 1))
@@ -209,10 +215,11 @@ class FanvueClient:
         return self.call("GET", "/v1/users/me")
 
     def upload_image(self, path: Path, poll: int = 30) -> str:
-        """The picture's mediaUuid once Fanvue says it is ready."""
+        """The picture's (or clip's: mediaType video) mediaUuid once Fanvue says it is ready."""
         body = path.read_bytes()
+        kind = "video" if path.suffix.lower() in VIDEO_TYPES else "image"
         s = self.call("POST", "/v1/media/uploads", {"name": path.stem, "filename": path.name,
-                                                    "mediaType": "image",
+                                                    "mediaType": kind,
                                                     "sizeBytes": len(body)})
         part = int(s["partSize"])
         total = int(s.get("totalParts") or math.ceil(len(body) / part))
@@ -243,6 +250,62 @@ class FanvueClient:
         if price is not None:                     # an unlock: USD cents, >= 300, needs media
             body["price"] = int(price)
         return self.call("POST", "/v1/posts", body)
+
+    # -------------------------------------------------------- chat (fan_chat.py)
+    def chats(self, unread: bool = True, size: int = 20) -> list[dict[str, Any]]:
+        q = {"size": size, **({"filter": "unread"} if unread else {})}
+        return self.call("GET", "/v1/chats?" + urllib.parse.urlencode(q)).get("data") or []
+
+    def messages(self, fan: str, limit: int = 12) -> list[dict[str, Any]]:
+        """The latest messages, newest first (Fanvue's order)."""
+        page = self.call("GET", f"/v1/chats/{fan}/messages?limit={int(limit)}")
+        return page.get("data") or page.get("messages") or []
+
+    def send_message(self, fan: str, text: str, media: list[str] | None = None,
+                     price: int | None = None) -> dict[str, Any]:
+        body: dict[str, Any] = {"text": text}
+        if media:
+            body["mediaUuids"] = media
+        if price is not None:                     # locked: USD cents, >= 300, needs media
+            body["price"] = int(price)
+        return self.call("POST", f"/v1/chats/{fan}/message", body)
+
+    def mass_message(self, smart_list: str, text: str, media: list[str], preview: str | None,
+                     price: int, key: str) -> dict[str, Any]:
+        """One locked message to a whole smart list (drops.py). The key makes a retry safe:
+        Fanvue replays the first send instead of sending twice."""
+        body: dict[str, Any] = {"includedLists": {"smartListIds": [smart_list]},
+                                "text": text, "mediaUuids": media, "price": int(price)}
+        if preview:
+            body["mediaPreviewUuid"] = preview
+        return self.call("POST", "/v1/chats/mass-messages", body, {"Idempotency-Key": key})
+
+    def mark_read(self, fan: str) -> None:
+        self.call("PATCH", f"/v1/chats/{fan}", {"isRead": True})
+
+    def fan_insights(self, fan: str) -> dict[str, Any]:
+        return self.call("GET", f"/v1/insights/fans/{fan}")
+
+    def tracking_links(self) -> list[dict[str, Any]]:
+        rows, cursor = [], None
+        while True:
+            q = {"limit": 50, **({"cursor": cursor} if cursor else {})}
+            page = self.call("GET", "/v1/tracking-links?" + urllib.parse.urlencode(q))
+            rows += page.get("data") or []
+            cursor = page.get("nextCursor")
+            if not cursor:
+                return rows
+
+    def add_tracking_link(self, name: str, platform: str) -> dict[str, Any]:
+        return self.call("POST", "/v1/tracking-links",
+                         {"name": name, "externalSocialPlatform": platform})
+
+    def automated_messages(self) -> list[dict[str, Any]]:
+        return self.call("GET", "/v1/chats/automated-messages").get("data") or []
+
+    def set_automated_message(self, trigger: str, text: str) -> dict[str, Any]:
+        return self.call("PUT", f"/v1/chats/automated-messages/{trigger}",
+                         {"text": text, "price": 0})
 
     def earnings(self, start: str, end: str) -> list[dict[str, Any]]:
         rows, cursor = [], None
@@ -284,8 +347,20 @@ def status(home: Path | None = None, client: FanvueClient | None = None,
     sign_in = tokens.store.state()
     out: dict[str, Any] = {"app_keys": keys, "sign_in": sign_in, "store": str(tokens.path),
                            "connected": sign_in == "present"}
-    if sign_in == "present":
+    if check and sign_in == "present":
+        try:
+            me = (client or FanvueClient(home)).me()
+            out["account"] = me.get("handle")
+        except (FanvueError, OSError) as e:
+            out["connected"] = False
+            out["check_failed"] = str(e)[:300]
+    if sign_in == "present":          # after the check: it may just have renewed the access
         tok = tokens.load() or {}
+        granted = set(str(tok.get("scope", "")).split())
+        missing = [x for x in CHAT_SCOPES if x not in granted]
+        if missing:                   # signed in before fan chat: chat needs a new sign-in
+            out["missing_scopes"] = missing
+            out["fix"] = "sign in again for fan chat: bau fanvue login"
         left = float(tok.get("access_expires_at", 0)) - time.time()
         out["access"] = (f"valid for {int(left // 60)} more minutes" if left > 0 else
                          "expired: renewed on its next use" if tok.get("refresh_token") else
@@ -295,13 +370,6 @@ def status(home: Path | None = None, client: FanvueClient | None = None,
     else:
         out["fix"] = ("sudo bau keys set FANVUE_CLIENT_ID FANVUE_CLIENT_SECRET, then "
                       "bau fanvue login") if keys == "missing" else "bau fanvue login"
-    if check and sign_in == "present":
-        try:
-            me = (client or FanvueClient(home)).me()
-            out["account"] = me.get("handle")
-        except (FanvueError, OSError) as e:
-            out["connected"] = False
-            out["check_failed"] = str(e)[:300]
     return out
 
 
@@ -312,7 +380,7 @@ def redirect_hint(redirect: str) -> str:
 
 
 def login(client: FanvueClient, port: int = PORT, open_browser: Any = None,
-          timeout: int = 300) -> dict[str, Any]:
+          timeout: int = 300, rec: Any = None) -> dict[str, Any]:
     """A callback server on 127.0.0.1. Register http://127.0.0.1:<port>/callback as a
     redirect URI on the Fanvue app's Authentication tab. The browser says "connected" only
     once the token is saved on this computer (oauth_callback). The address is printed before
@@ -320,9 +388,16 @@ def login(client: FanvueClient, port: int = PORT, open_browser: Any = None,
     redirect = f"http://127.0.0.1:{port}/callback"
     verifier, challenge = pkce_pair()
     state = secrets.token_hex(32)
+    from .integrations import Recorder
+    rec = rec or Recorder("fanvue", client.tokens.path.parent.parent)
+    stage = rec.stage
 
     def finish(got: dict[str, str]) -> dict[str, Any]:
-        if not secrets.compare_digest(got.get("state", ""), state):
+        state_ok = secrets.compare_digest(got.get("state", ""), state)
+        stage("callback", state_ok and "code" in got, state_valid=state_ok,
+              code_received="code" in got, provider_error=got.get("error"),
+              provider_error_description=got.get("error_description"))
+        if not state_ok:
             raise FanvueError("state mismatch - login aborted")
         if "code" not in got:
             raise FanvueError("Fanvue refused: "
@@ -330,23 +405,39 @@ def login(client: FanvueClient, port: int = PORT, open_browser: Any = None,
                               + redirect_hint(redirect))
         try:
             tok = client.exchange(got["code"], redirect, verifier)
+        except FanvueError as e:      # the callback was fine: the token exchange failed
+            stage("token_exchange", False, error=str(e)[:300], redirect=redirect,
+                  next="invalid_grant = code used/expired or PKCE mismatch: sign in again; "
+                       "invalid_client = check FANVUE_CLIENT_SECRET")
+            raise
         except OSError as e:          # the token could not be written in BAU_HOME/secrets
+            stage("stored", False, error=str(e)[:300])
             raise FanvueError(f"Fanvue answered, but the login could not be saved in "
                               f"{client.tokens.path}: {e}") from e
+        stage("token_exchange", True, granted_scopes=tok.get("scope", ""))
         if client.tokens.load() is None:
+            stage("stored", False, error="not saved")
             raise FanvueError(f"the login was not saved in {client.tokens.path}")
+        stage("stored", True, store=str(client.tokens.path))
         return tok
 
     url = client.authorize_url(redirect, state, challenge)
     print(f"Fanvue sends you back to {redirect}\nRegister exactly that address on your "
           "Fanvue app's Authentication tab and press Save.")
+    stage("authorize_url", True, redirect=redirect, port=port, scopes=SCOPES)
     try:
         return oauth_callback("Fanvue", port, "/callback", url,
                               open_browser or (lambda u: print(f"Open this link to connect "
                                                                f"Fanvue:\n{u}")),
                               timeout, finish)
     except TikTokError as e:          # the shared helper's timeout
+        stage("callback", False, error=str(e), redirect=redirect,
+              next=redirect_hint(redirect) + " Or the browser was not on this computer.")
         raise FanvueError(f"{e}\n{redirect_hint(redirect)}") from None
+    except OSError as e:              # the listener could not start
+        stage("listener", False, error=str(e)[:200], port=port,
+              next=f"port {port} busy: ss -ltnp 'sport = :{port}'")
+        raise
 
 
 # ------------------------------------------------------------------ the queue
@@ -412,7 +503,9 @@ class Queue:
         if MINOR_REFERENCE.search(caption):
             problems.append("the caption refers to minors or youth-coded words")
         p = self.home / "artifacts" / "media" / Path(picture).name
-        if Path(picture).name != picture or p.suffix.lower() not in IMAGE_TYPES \
+        if p.suffix.lower() in VIDEO_TYPES and level < 2:
+            problems.append("clips are for levels 2 and 3 only")
+        if Path(picture).name != picture or p.suffix.lower() not in IMAGE_TYPES | VIDEO_TYPES \
                 or not p.is_file():
             problems.append("the picture must be a file in artifacts/media (bau creator draw)")
             return problems

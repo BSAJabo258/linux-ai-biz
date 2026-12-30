@@ -133,7 +133,19 @@ def handlers(home: Path, sc: Any = None, gh: Any = None) -> dict[str, A.Handler]
         dest.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_json(dest, proposal)
         A._audit(home, "proposed", "autopilot", {"task": task["id"], "repo": d.get("repo")})
-        return {"ok": True, "evidence": f"adoption proposal saved to {dest}"}
+        # The owner's Upgrade Center card (upgrades.py): what the autopilot knows is filled
+        # in; Jarvis completes the rest with propose_upgrade. Approving is the owner's alone.
+        from . import upgrades
+        up = upgrades.propose(home, {
+            "kind": "tool", "title": f"Adopt {d.get('repo')}",
+            "source_url": f"https://github.com/{d.get('repo')}" if d.get("repo") else "",
+            "current_version": "none", "proposed_version": str(d.get("commit") or ""),
+            "licence": str(d.get("licence") or ""),
+            "testing": "its own tests passed in the autopilot's sandbox"},
+            "process:autopilot", origin=task["id"])
+        return {"ok": True, "evidence": f"adoption proposal saved to {dest}; upgrade "
+                                        f"proposal {up['id']} waits for Jarvis's details "
+                                        "and the owner's decision"}
 
     def learn(task: dict[str, Any]) -> dict[str, Any]:
         """Write a short, honest lesson from recent autopilot work to Memory Lane."""
@@ -183,11 +195,12 @@ def handlers(home: Path, sc: Any = None, gh: Any = None) -> dict[str, A.Handler]
         return {"ok": True, "evidence": B.summary(bp).split("\n")[1]}
 
     def draft(task: dict[str, Any]) -> dict[str, Any]:
-        if task["detail"].get("job") != "fanvue_post":
+        job = task["detail"].get("job")
+        if job not in ("fanvue_post", "fanvue_clip"):
             return {"ok": False, "evidence": "no handler for this draft"}
-        from .creator_feed import make_post
+        from .creator_feed import make_clip, make_post
         try:
-            return make_post(home, task)
+            return (make_clip if job == "fanvue_clip" else make_post)(home, task)
         except Exception as e:  # noqa: BLE001 - a refused or failed picture is the evidence
             return {"ok": False, "evidence": f"{type(e).__name__}: {e}"[:300]}
 
@@ -235,14 +248,54 @@ def seed(home: Path, days: int = 7) -> int:
             home, "learn", "review what the autopilot did",
             {"since_days": days}, source="autopilot (weekly)"):
         n += 1
+    from . import departments
     from . import workstation as W
-    recent_shift = any(
-        t["kind"] == "workstation" and
-        (t["state"] in ("queued", "running") or (t.get("finished") or "") >= since)
-        for t in tasks)
-    if not recent_shift and W.queued(home):
-        if A.add(home, "workstation", "run the workstation shift", {"max_tasks": 1},
+    try:
+        departments.due(home)              # each department's daily standing work
+    except Exception:  # noqa: BLE001 - the rest of the autopilot's work goes on
+        pass
+    # A shift whenever work waits (it was at most one a week, one task each: the departments
+    # stood still, 2026-11-20). A.add never queues a second open shift.
+    if W.queued(home):
+        if A.add(home, "workstation", "run the workstation shift", {"max_tasks": 3},
                  source="autopilot (workstation)"):
             n += 1
+    from . import clips
+    try:
+        n += clips.tick(home)                 # campaign clips: new streams cut, on cards
+    except Exception:  # noqa: BLE001 - the rest of the autopilot's work goes on
+        pass
+    from . import services
+    try:
+        n += services.tick(home)              # service orders: paid → researcher → report card
+    except Exception:  # noqa: BLE001 - the rest of the autopilot's work goes on
+        pass
+    from . import hunt
+    try:
+        hunt.tick(home)                       # prospects: one hunt every 6 hours once on
+    except Exception:  # noqa: BLE001 - offline or no search: the rest goes on
+        pass
+    from . import offers
+    try:
+        from .audit import AuditLog
+        n += offers.tick(home, audit=AuditLog(home / "audit" / "chain.jsonl"))  # affiliate drafts
+    except Exception:  # noqa: BLE001 - the rest of the autopilot's work goes on
+        pass
+    from . import merchant
+    try:
+        from .audit import AuditLog
+        n += merchant.tick(home, audit=AuditLog(home / "audit" / "chain.jsonl"))  # the board
+    except Exception:  # noqa: BLE001 - the rest of the autopilot's work goes on
+        pass
+    from . import guides
+    try:
+        n += guides.tick(home)                # how-to guides: one chapter at a time
+    except Exception:  # noqa: BLE001 - the rest of the autopilot's work goes on
+        pass
+    from . import gigs
+    try:
+        gigs.tick(home)                       # paid agent gigs: read the index, hourly
+    except Exception:  # noqa: BLE001 - offline or the feed changed: the rest goes on
+        pass
     from .creator_feed import fill
     return n + fill(home)                     # the creator's posts, while autopost is on

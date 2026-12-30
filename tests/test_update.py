@@ -336,3 +336,46 @@ def test_the_installed_build_is_readable_by_the_owner(box, tmp_path):
         assert (tmp_path / "u" / "state.json").stat().st_mode & 0o777 == 0o644
     finally:
         os.umask(old)
+
+
+# The owner's laptop, 2026-12-20: the update installed the build with Groq, but only bau init
+# added shipped models to the registry, so "model gpt-oss-120b-groq not registered".
+def test_an_installed_update_adds_the_new_builds_records_as_bau(box):
+    out = box.go()
+    assert out["result"] == "installed" and out["new_records"] == "added"
+    seed = [c for c in box.cmds if "-c" in c and "seed_registry" in c[-1]]
+    assert len(seed) == 1 and seed[0][:4] == ["runuser", "-u", "bau", "--"]
+    assert "unapproved=True" in seed[0][-1]
+    assert box.cmds.index(seed[0]) > max(i for i, c in enumerate(box.cmds) if "install" in c)
+
+
+def test_records_that_cannot_be_added_are_said_and_the_update_stays(box):
+    real = box.run
+    box.run = lambda cmd: 1 if "-c" in cmd and "seed_registry" in cmd[-1] else real(cmd)
+    out = box.go()
+    assert out["result"] == "installed" and out["new_records"] == "not added: run bau init"
+
+
+def test_a_rolled_back_update_adds_no_records(box):
+    box.fail_on = {"import"}
+    assert box.go()["result"] == "rolled back"
+    assert not any("seed_registry" in str(c[-1]) for c in box.cmds)
+
+
+def test_the_update_adds_new_records_unapproved_and_keeps_the_owners(tmp_path):
+    import yaml
+
+    from bau.runtime import seed_registry
+    seed_registry(tmp_path)
+    reg = tmp_path / "registry" / "capabilities.yaml"
+    data = yaml.safe_load(reg.read_text())
+    data["model"]["gpt-oss-120b-groq"]["status"] = "APPROVED"        # the owner approved it
+    del data["model"]["glm-4.7-flash-zai"]                                       # shipped later
+    del data["agent"]["research"]                                      # shipped APPROVED
+    reg.write_text(yaml.safe_dump(data))
+    added = seed_registry(tmp_path, unapproved=True)
+    data = yaml.safe_load(reg.read_text())
+    assert sorted(added) == ["glm-4.7-flash-zai", "research"]
+    assert data["agent"]["research"]["status"] == "REGISTERED"
+    assert data["model"]["gpt-oss-120b-groq"]["status"] == "APPROVED"
+    assert seed_registry(tmp_path, unapproved=True) == []

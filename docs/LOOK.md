@@ -91,6 +91,24 @@ the processor instead of the graphics chip (that would run it hot), it never sta
 it falls behind (under 12 pictures a second), it first draws smaller, then stops and
 shows the still picture.
 
+## The neon headquarters (2026-11-20)
+
+An eighth live scene, from your picture "BAUBSA JARVIS - Virtual Operations World": a city
+skyline through tall windows, a holographic globe on its projector, desks with their screens
+off and a glossy floor, in purple, cyan, pink and gold neon. It has no words in it, so it never
+shows a status that is not true. Only its neon breathes slowly: the globe does not turn and
+the windows do not blink. It is not in the rotation; choose it, and keep it on screen:
+
+```bash
+bau look set hq          # use it
+bau look flow hq         # stay on it (no melting into the other scenes)
+bau look set dusk        # back to the default
+bau look flow default    # and the default rotation
+```
+
+It is also the backdrop of the operations world's HQ view. The desktop's slideshow (the stick)
+does not have it.
+
 ## Choose the art
 
 ```bash
@@ -102,6 +120,7 @@ bau look set aurora      # northern lights over a mirror lake
 bau look set ocean       # golden hour at sea, with a lighthouse
 bau look set space       # a ringed planet in a nebula
 bau look set synthwave   # the 80s neon sunset
+bau look set hq          # the neon headquarters (your picture of 2026-11-20, without its words)
 bau look set moon        # the moonlit inkblot one
 bau look set light       # the white BAU one
 bau look set watercolor  # the watercolour BAU one
@@ -165,3 +184,27 @@ bau world portraits --look avatar             # --again to draw a new one
 
 The header chip then cycles **PHOTO → ANIME → GLASS CORE**. A photo cannot blink or move its
 lips: she breathes, and her glow follows the real voice level while she speaks.
+
+Without that photo, she now wears her neon headquarters portrait (`bau world portraits --style
+neon --look jarvis`), else her desk portrait (`bau world portraits --look jarvis`), instead of
+the anime drawing (your ask, 2026-11-20). Both are already painted on your desktop.
+
+## Her apparition and the four-dimensional geometry (2026-11-20, later)
+
+She is an apparition now, not a framed picture: her portrait is drawn as light only (the dark
+parts vanish into the screen), her edges dissolve, faint scan lines run over her and she
+shimmers. Around and through her, a **Hopf fibration**: circles that live in four dimensions,
+each linked through every other, 3 on the inner torus, 6 on the middle and 9 on the outer. Two
+rotations at once in four dimensions (the two circulations) turn them inward and outward, up
+and down, while they flow in front of her and behind her. No straight lines: the doubling path
+and the 3-6-9 triangle are arcs bowing to the centre, and the axis is two strands winding up
+and down.
+
+## The 3-6-9 vortex (2026-11-20)
+
+Round her, a torus of light: it rises through the middle and falls round the outside (the two
+circulations, above and below) while the whole field turns, and its near half passes in front
+of her. Around it, the nine-point circle with the doubling path 1-2-4-8-7-5 flowing, the 3-6-9
+triangle pulsing, and three rings with 3, 6 and 9 lobes that move with her real voice. It is
+driven only by real things: her state's colour, her voice, and how many agents are working
+right now (more agents, faster and brighter). Nothing in it is random activity.

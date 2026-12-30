@@ -81,11 +81,58 @@ USE = {
 }
 
 
+STALE_DAYS = 365
+CLASSES = {
+    "A": "VERIFIED IMPLEMENTATION: Scout's sandbox ran its tests and they passed, at this commit",
+    "B": "PARTIALLY VERIFIED: source code, tests and CI files are there and it is maintained, "
+         "but nothing was run here",
+    "C": "ARCHITECTURAL REFERENCE: mostly documents or prompts, no program to run",
+    "D": "EXPERIMENTAL: archived, untouched for a year, or missing tests or CI",
+}
+CODE_EXT = (".py", ".js", ".ts", ".tsx", ".go", ".rs", ".java", ".kt", ".swift", ".c", ".cc",
+            ".cpp", ".h", ".rb", ".php", ".cs", ".sh", ".lua", ".dart", ".scala")
+
+
+def verification(home: Path, bp: dict[str, Any], now: dt.datetime | None = None) -> dict[str, Any]:
+    """A-D from evidence only. A needs Scout's own passed sandbox test at the same commit:
+    a README, a CI badge or workflow files are never enough."""
+    now = now or dt.datetime.now(dt.UTC)
+    ev = bp["evidence"]
+    try:
+        cands = json.loads((home / "scout" / "candidates.json").read_text())
+    except (OSError, ValueError):
+        cands = {}
+    c = cands.get(bp["repo"].lower()) or {}
+    tested = ((c.get("validation") or {}).get("status") == "passed"
+              and (c.get("inspected") or {}).get("commit") == bp.get("commit"))
+    try:
+        age = (now - dt.datetime.fromisoformat(str(bp["pushed"]).replace("Z", "+00:00"))).days
+    except (TypeError, ValueError):
+        age = None
+    stale = age is None or age > STALE_DAYS
+    if tested:
+        cls = "A"
+    elif ev["source_files"] == 0 or ev["docs_share"] >= 0.8:
+        cls = "C"
+    elif bp["archived"] or stale or not bp["tests"] or not bp["ci_workflows"]:
+        cls = "D"
+    else:
+        cls = "B"
+    missing = [x for x, ok in (("sandbox test at this commit", tested),
+                               ("tests", bp["tests"]), ("CI workflows", bool(bp["ci_workflows"])),
+                               (f"a push in the last {STALE_DAYS} days", not stale),
+                               ("not archived", not bp["archived"])) if not ok]
+    return {"class": cls, "meaning": CLASSES[cls], "days_since_push": age,
+            "sandbox_passed_at_commit": tested, "missing": missing}
+
+
 def read(home: Path, full_name: str, gh: Any) -> dict[str, Any]:
     if not NAME.match(full_name) or ".." in full_name:
         raise ValueError("give the repository as OWNER/NAME")
     meta = gh.repo(full_name)
-    t = gh.tree(full_name, meta.get("default_branch") or "main")
+    branch = meta.get("default_branch") or "main"
+    commit = gh.head(full_name, branch)          # the exact commit, so a reading can be redone
+    t = gh.tree(full_name, commit)
     blobs = [i for i in t.get("tree", []) if i.get("type") == "blob"]
     paths = [i["path"] for i in blobs]
     deps: list[str] = []
@@ -124,13 +171,66 @@ def read(home: Path, full_name: str, gh: Any) -> dict[str, Any]:
         "needs": needs,
         "build_our_own": [f"{x['dir']}/: {x['files']} files" for x in layout[:5]],
         "readme_for_models": untrusted(f"github:{full_name}:README", readme)[0],
+        "branch": branch, "commit": commit,
+        "ci_workflows": sorted(p for p in paths if re.match(
+            r"\.github/workflows/[^/]+\.ya?ml$", p))[:20],
     }
+    src = [p for p in paths if p.lower().endswith(CODE_EXT)]
+    docs = [p for p in paths if p.lower().endswith((".md", ".mdx", ".rst", ".txt"))]
+    bp["evidence"] = {"source_files": len(src), "doc_files": len(docs),
+                      "docs_share": round(len(docs) / len(paths), 2) if paths else 0.0,
+                      "manifests": [m for m in MANIFESTS if m in paths]}
+    bp["verification"] = verification(home, bp)
     out = home / "scout" / "blueprints" / f"{full_name.replace('/', '__')}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(bp, indent=1))
     AuditLog(home / "audit" / "chain.jsonl").append(
-        "scout.blueprint", "autopilot", {"repo": bp["repo"], "kind": kind, "files": len(paths)})
+        "scout.blueprint", "autopilot", {"repo": bp["repo"], "kind": kind, "files": len(paths),
+                                         "commit": commit,
+                                         "class": bp["verification"]["class"]})
     return bp
+
+
+def catalog(home: Path, word: str | None = None) -> list[dict[str, Any]]:
+    """Every saved blueprint, newest reading first; ``word`` filters on name, what it says it
+    does, topics, kind and dependencies."""
+    rows = []
+    for f in sorted((home / "scout" / "blueprints").glob("*.json")):
+        try:
+            bp = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        hay = " ".join([bp.get("repo", ""), bp.get("what", ""), bp.get("kind", ""),
+                        *bp.get("topics", []), *bp.get("dependencies", [])]).lower()
+        if word and word.lower() not in hay:
+            continue
+        v = bp.get("verification") or {}
+        rows.append({"repo": bp.get("repo"), "class": v.get("class", "?"),
+                     "kind": bp.get("kind"), "licence": bp.get("licence"),
+                     "commit": (bp.get("commit") or "")[:12] or None,
+                     "read_at": bp.get("read_at"), "stale": bp.get("stale", False),
+                     "what": bp.get("what", "")[:120]})
+    return sorted(rows, key=lambda r: r["read_at"] or "", reverse=True)
+
+
+def recheck(home: Path, gh: Any, word: str | None = None) -> list[dict[str, Any]]:
+    """Ask GitHub where each blueprint's branch is now; one whose commit moved is marked stale
+    (read it again with ``bau scout blueprint``). One request per blueprint."""
+    out = []
+    for row in catalog(home, word):
+        f = home / "scout" / "blueprints" / f"{row['repo'].replace('/', '__')}.json"
+        bp = json.loads(f.read_text())
+        if not bp.get("commit"):
+            out.append({"repo": row["repo"], "stale": True, "why": "read before commits were "
+                        "pinned"})
+            bp["stale"] = True
+        else:
+            now = gh.head(bp["repo"], bp.get("branch") or "main")
+            bp["stale"] = now != bp["commit"]
+            out.append({"repo": row["repo"], "stale": bp["stale"],
+                        "was": bp["commit"][:12], "now": now[:12]})
+        f.write_text(json.dumps(bp, indent=1))
+    return out
 
 
 def summary(bp: dict[str, Any]) -> str:
@@ -146,6 +246,12 @@ def summary(bp: dict[str, Any]) -> str:
         lines.append("Needs: " + "; ".join(bp["needs"]))
     lines.append(("Has tests" if bp["tests"] else "No tests found")
                  + (" and docs." if bp["docs"] else ", no docs."))
+    v = bp.get("verification")
+    if v:
+        lines.append(f"Verification {v['class']}: {v['meaning']}"
+                     + (f" (missing: {', '.join(v['missing'])})" if v["missing"] else "") + ".")
+    if bp.get("commit"):
+        lines.append(f"Read at commit {bp['commit'][:12]} on {bp['branch']}.")
     if bp["archived"]:
         lines.append("Archived by its owner: no longer maintained.")
     return "\n".join(x for x in lines if x)

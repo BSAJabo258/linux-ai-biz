@@ -1,0 +1,4 @@
+version: 1
+bundleID: bau.jarvis
+product: Jarvis
+infoPath: Resources/Info.plist

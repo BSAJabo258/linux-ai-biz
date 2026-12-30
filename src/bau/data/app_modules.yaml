@@ -1,0 +1,25 @@
+# Reusable iPhone app modules (`bau apps`, docs/APP-STUDIO.md). Hours are BAUBSA's own
+# working estimates for adding the module to a new app built on the Studio starter; they are a
+# starting point for a quote, not a price. "apple" lists the Apple rules the module brings in
+# (docs/research/IOS-REQUIREMENTS.md). "built" says what already exists in ios/Studio.
+modules:
+  records:        {name: "Customer and record database (on the phone)", low: 6, high: 12, built: "yes"}
+  offline:        {name: "Works offline, saved on the phone", low: 2, high: 6, built: "yes"}
+  reminders:      {name: "Notifications and reminders", low: 4, high: 8, built: "yes"}
+  calendar:       {name: "Calendars and scheduling", low: 8, high: 16, built: partly, note: "dates and reminders yes; a calendar grid and Apple Calendar sync no"}
+  reports:        {name: "Reports and totals, export CSV", low: 4, high: 10, built: "yes"}
+  camera:         {name: "Camera and photo capture", low: 4, high: 8, built: "yes"}
+  profile:        {name: "Profiles and settings", low: 3, high: 6, built: "yes"}
+  voice:          {name: "Voice input (speech to text)", low: 6, high: 12, built: "no", apple: [microphone and speech permission text]}
+  ai_assistant:   {name: "AI assistant (a model the customer picks)", low: 8, high: 20, built: "yes", apple: [privacy label for data sent to the model company]}
+  documents:      {name: "Document management and secure file storage", low: 10, high: 20, built: "no"}
+  accounts:       {name: "Authentication and user accounts (needs a server)", low: 16, high: 40, built: "no", apple: [in-app account deletion (5.1.1(v)), privacy policy], monthly: hosting}
+  sync:           {name: "Sync between phones (needs a server)", low: 20, high: 50, built: "no", monthly: hosting}
+  payments:       {name: "Payments and subscriptions", low: 12, high: 30, built: "no", apple: [In-App Purchase for digital features (3.1.1), card or Apple Pay for physical goods and services (3.1.3(e))]}
+  admin:          {name: "Administrative dashboard (web)", low: 20, high: 50, built: "no", monthly: hosting}
+  analytics:      {name: "Usage analytics", low: 6, high: 12, built: "no", apple: [privacy label]}
+# Every project adds these on top of its modules.
+always:
+  discovery:      {name: "Discovery and screen-by-screen design", low: 6, high: 12}
+  testing:        {name: "Testing and fixing defects", share: 0.20}
+  release:        {name: "Privacy details, signing and delivery", low: 4, high: 10}

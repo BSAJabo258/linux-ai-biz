@@ -56,10 +56,18 @@ While autopost is on, the autopilot keeps the queue stocked with your number of 
 **You approve every picture.** Accept puts it in the posting queue; Not now drops it. Autopost
 only posts pictures you accepted.
 
+Once a week the pictures you accepted are also sold as **drops**: one locked message to all
+her subscribers with a free preview, and her most explicit set to her VIPs first
+(`docs/DROPS.md`).
+
 Subscribers-only posts are level 1. Posts for followers and subscribers are level 0. Once
 Chroma is set up and you have written your explicit limits and prices, the feed takes turns:
 your base level, then a level 2 nude unlock, then a level 3 xxx unlock. Your limits are added
 to what those pictures must never show, and each unlock card shows its price.
+
+Once clips are set up and you set your clip price (docs/PICTURES.md, "Clips for levels 2
+and 3"), at most one post a day is a short clip of her alone, uploaded to Fanvue as a video at
+your clip price.
 
 ## Set it up once
 
@@ -105,6 +113,8 @@ Fanvue gives out no API keys. Every app signs in through Fanvue's own Allow page
    ```bash
    bau fanvue status            # app keys, signed in or not, how long the access lasts
    bau fanvue status --check    # also asks Fanvue which account it is
+   bau connect doctor fanvue    # before signing in: keys, port, and does Fanvue accept the address
+   bau connect report fanvue    # the last attempt stage by stage, safe to paste (docs/INTEGRATIONS.md)
    ```
 
 ## One sign-in for everything
@@ -129,6 +139,8 @@ bau fanvue logout                                           # forget the Fanvue 
 ```
 
 Posting itself is always the card in Jarvis and your Accept.
+
+She also answers fans in chat and offers your paid pictures there: [FAN-CHAT.md](FAN-CHAT.md).
 
 ## What it never does
 

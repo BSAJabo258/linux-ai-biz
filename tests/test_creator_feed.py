@@ -15,6 +15,7 @@ from bau import creator_feed as C
 from bau import fanvue as F
 from bau.models.providers import ScriptedProvider
 
+REAL_PICTURES_READY = C.pictures_ready     # before conftest's stand-in replaces it
 PROFILE = Path(__file__).resolve().parents[1] / "src/bau/data/virtual_creator_profile.example.yaml"
 
 
@@ -44,6 +45,32 @@ def fake_draw(drawn):
 
 def test_nothing_is_made_while_autopost_is_off(home):
     assert C.fill(home) == 0 and J.seed(home) == 0
+
+
+def test_no_drafts_while_no_picture_engine_is_set_up(home, monkeypatch):
+    """The laptop, 2026-12-18: no ComfyUI and no processor engine, and 166 drafts failed one
+    after another. With no engine the feed queues nothing; with one, it drafts again."""
+    F.set_autopost(home, True, "human:owner", "subscribers", 3)
+    monkeypatch.setattr(C, "pictures_ready", lambda: False)
+    assert C.fill(home) == 0 and J.seed(home) == 0
+    monkeypatch.setattr(C, "pictures_ready", lambda: True)
+    assert C.fill(home) == 3
+
+
+def test_pictures_ready_needs_an_engine_and_the_age_check(monkeypatch, tmp_path):
+    from bau import money
+    from bau.media import comfy
+    facts = {"pictures_running": False, "pictures_laptop": False}
+    monkeypatch.setattr(money, "_probe", lambda what: facts.get(what))
+    age = tmp_path / "python"
+    monkeypatch.setattr(comfy, "_age_paths", lambda: (age, tmp_path))
+    assert not REAL_PICTURES_READY()                 # nothing set up
+    facts["pictures_laptop"] = True
+    assert not REAL_PICTURES_READY()                 # an engine, but no age check here
+    age.write_text("")
+    assert REAL_PICTURES_READY()
+    facts.update(pictures_laptop=False, pictures_running=True)
+    assert REAL_PICTURES_READY()                     # ComfyUI answering counts too
 
 
 def test_the_feed_stocks_his_number_a_day_and_each_job_queues_a_labelled_post(home,
@@ -268,3 +295,63 @@ def test_her_locked_face_is_used_on_sfw_posts_only(home, monkeypatch):
                        "parts": C.pick(1)}}
     C.make_post(home, task, draw=draw)
     assert seen[0] == face.locked(home, prof)
+
+
+def test_paid_levels_use_her_locked_lora_and_trigger_word(home, monkeypatch):
+    import yaml
+
+    from bau import face, team
+    from bau.media import comfy
+    monkeypatch.setattr(team, "show", lambda h: {"boss": None})
+    monkeypatch.setattr(C, "explicit_ready", lambda p: True)
+    path = home / "creators" / "aria.yaml"
+    prof = yaml.safe_load(path.read_text())
+    prof["prices"] = {"subscription": 3.99, "nude": 7.99, "xxx": 12.99}
+    prof["explicit_boundaries"] = ["one adult alone"]
+    path.write_text(yaml.safe_dump(prof))
+    monkeypatch.setattr(face, "locked_lora",
+                        lambda h, p: {"name": "bau-x-chroma.safetensors", "trigger": "baux",
+                                      "sha256": "0"})
+    seen = []
+
+    def draw(home_, prompt, name, **kw):
+        seen.append((prompt, kw))
+        out = fake_draw([])(home_, prompt, name)
+        prov = home_ / "artifacts" / "media" / f"{name}.png.provenance.json"
+        prov.write_text(json.dumps({**json.loads(prov.read_text()), "lane": kw["lane"]}))
+        return out
+    task = {"detail": {"job": "fanvue_post", "theme": "x", "level": 2, "shot": "medium",
+                       "parts": C.pick(1)}}
+    C.make_post(home, task, draw=draw)
+    prompt, kw = seen[0]
+    assert kw["lora"] == "bau-x-chroma.safetensors" and kw["lane"] == "explicit"
+    assert prompt.startswith("photo of baux woman, ") and "face" not in kw
+    assert comfy.NEGATIVE in kw["negative"]
+
+
+def test_a_safe_picture_may_be_answered_by_voice_an_explicit_one_needs_a_click(home,
+                                                                              monkeypatch):
+    # The owner's choice, 2026-11-20: voice answers a card, but never an explicit picture.
+    from bau import team
+    from bau.assistant import Assistant
+    monkeypatch.setattr(team, "show", lambda h: {"boss": None})
+    C.make_post(home, {"detail": {"job": "fanvue_post", "theme": "a", "level": 0,
+                                  "shot": "medium", "parts": C.pick(0)}}, draw=fake_draw([]))
+    q = F.Queue(home)
+    first = q.review()[0]["item_id"]
+    nude = dict(q.review()[0], item_id="fv_explicit01", level=2, price_cents=500)
+    q.save(nude)
+    j = Assistant(home)
+    cards = {j.pending[p["id"]].args["item"]: p for p in j.setup_waiting()
+             if p["tool"] == "fanvue_review"}
+    safe, explicit = cards[first], cards["fv_explicit01"]
+    assert safe["voice"] and not explicit["voice"]
+    out = j.confirm(explicit["id"], True, "human:owner", via="voice")
+    assert out["retry"] and "click" in out["error"]
+    assert explicit["id"] in j.pending                               # still waiting
+    assert j.confirm(explicit["id"], False, "human:owner", via="voice")["retry"]  # no drop
+    assert j.confirm(safe["id"], True, "human:owner", via="voice")["done"]
+    rows = [json.loads(x) for x in (home / "audit" / "chain.jsonl").read_text().splitlines()]
+    said = [r for r in rows if r["event"] == "jarvis.confirmed"][-1]
+    assert said["data"]["via"] == "voice"                            # the log says how
+    assert j.confirm(explicit["id"], True, "human:owner")["done"]    # a click does it

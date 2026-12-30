@@ -26,34 +26,39 @@ main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,.8fr);gap:1
   repeating-linear-gradient(90deg,transparent 0 79px,rgba(63,214,255,.035) 80px),
   repeating-linear-gradient(0deg,transparent 0 79px,rgba(63,214,255,.035) 80px);
   border:1px solid var(--line);border-radius:14px}
-#drop{position:absolute;left:50%;top:16px;transform:translateX(-50%);width:190px;text-align:center;border:1px dashed var(--gold);border-radius:12px;padding:9px;color:var(--gold);background:rgba(255,209,102,.06);z-index:2}
-#drop small{display:block;color:var(--dim);letter-spacing:.05em;margin-top:2px}
-#pile{display:flex;gap:3px;justify-content:center;min-height:12px;margin-top:6px;flex-wrap:wrap}
+/* The floor (the owner, 2026-11-21): every department is a station; each AI walks between
+   them as its real job changes (workstation.floor). */
+#floor{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:14px;min-height:470px}
+.station{position:relative;min-height:172px;border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:rgba(8,12,19,.6);overflow:hidden;transition:border-color .6s,box-shadow .6s}
+.station.hq{grid-column:span 2;border-color:rgba(63,214,255,.45)}
+.station b{display:block;font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+.station small{display:block;color:var(--dim);font-size:9px;line-height:1.3;margin-top:2px;max-height:24px;overflow:hidden}
+.station .count{position:absolute;right:9px;top:7px;color:var(--dim);font-size:10px}
+.station:after{content:"";position:absolute;left:10px;right:10px;bottom:9px;height:6px;border-radius:2px;background:linear-gradient(90deg,var(--line),rgba(63,214,255,.35),var(--line))}
+.station.busy{border-color:var(--violet);box-shadow:0 0 22px rgba(169,139,255,.22) inset}
+.station.busy:after{background:linear-gradient(90deg,var(--violet),var(--cyan),var(--violet));background-size:200% 100%;animation:flow 2.2s linear infinite}
+.station.approvals.busy{border-color:var(--amber);box-shadow:0 0 22px rgba(255,179,64,.2) inset}
+.station.repair.busy{border-color:var(--red);box-shadow:0 0 22px rgba(255,77,94,.18) inset}
+.station.delivery.busy{border-color:var(--gold);box-shadow:0 0 22px rgba(255,209,102,.2) inset}
+@keyframes flow{to{background-position:-200% 0}}
+#pile{display:flex;gap:3px;flex-wrap:wrap;position:absolute;left:10px;bottom:20px;max-width:60%}
 #pile i{display:block;width:8px;height:10px;border:1px solid var(--gold);background:rgba(255,209,102,.18);border-radius:1px}
-#desks{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px;padding:96px 16px 18px}
-.desk{position:relative;min-height:230px;border:1px solid var(--line);border-radius:12px;padding:10px;background:rgba(8,12,19,.55)}
-.desk:before{content:"";position:absolute;left:10px;right:10px;bottom:8px;height:8px;background:linear-gradient(90deg,var(--line),rgba(63,214,255,.45),var(--line));border-radius:2px}
-.worker{position:relative;z-index:3;display:flex;gap:10px;align-items:flex-start}
-.worker .figure{position:relative;width:54px;height:102px;flex:none;transform-origin:50% 80%}
-.head{position:absolute;left:19px;top:0;width:17px;height:17px;border-radius:50%;border:2px solid var(--cyan);background:rgba(63,214,255,.18)}
-.neck{position:absolute;left:26px;top:16px;width:3px;height:7px;background:var(--cyan);opacity:.6}
-.torso{position:absolute;left:16px;top:22px;width:23px;height:31px;border:2px solid var(--cyan);border-radius:9px 9px 7px 7px;background:linear-gradient(180deg,rgba(63,214,255,.18),rgba(169,139,255,.12))}
-.hips{position:absolute;left:14px;top:51px;width:27px;height:18px;border:2px solid var(--violet);border-radius:8px 8px 12px 12px;background:rgba(169,139,255,.13)}
-.leg{position:absolute;top:67px;width:4px;height:31px;border-radius:3px;background:var(--cyan);opacity:.85;transform-origin:top center}
-.leg.l{left:21px}.leg.r{left:30px}
-.arm{position:absolute;top:27px;width:3px;height:28px;border-radius:3px;background:var(--cyan);opacity:.65;transform-origin:top center}
-.arm.l{left:12px}.arm.r{left:39px}
-.worker.dropping .figure{animation:sashay .52s ease-in-out infinite}
-.worker.dropping .hips{box-shadow:0 0 14px rgba(169,139,255,.65)}
-.worker.dropping .leg.l{animation:step .52s ease-in-out infinite}
-.worker.dropping .leg.r{animation:step .52s ease-in-out infinite reverse}
-.worker.dropping .arm.l{animation:swing .52s ease-in-out infinite}
-.worker.dropping .arm.r{animation:swing .52s ease-in-out infinite reverse}
-.worker.dropping{animation:dropoff 3s cubic-bezier(.4,0,.2,1) both;z-index:8}
-@keyframes sashay{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}}
-@keyframes step{0%,100%{transform:rotate(-23deg)}50%{transform:rotate(23deg)}}
-@keyframes swing{0%,100%{transform:rotate(14deg)}50%{transform:rotate(-14deg)}}
-@keyframes dropoff{0%,100%{transform:translate(0,0)}42%,58%{transform:translate(var(--wx,0),var(--wy,0))}50%{transform:translate(var(--wx,0),calc(var(--wy,0) - 8px))}}
+#walkers{position:absolute;inset:0;pointer-events:none;z-index:4}
+.walker{position:absolute;left:0;top:0;width:86px;height:136px;margin:-120px 0 0 -43px;pointer-events:auto;cursor:default}
+.walker.placed{transition:left 2.6s cubic-bezier(.45,0,.3,1),top 2.6s cubic-bezier(.45,0,.3,1)}
+/* her own character from the world's sprite sheet (world/characters.png, 96x132 frames):
+   the frame is chosen from her real state by tick(), never at random */
+.walker .sprite{width:96px;height:132px;margin-left:-5px;background:url("/world/characters.png") no-repeat 0 0;image-rendering:pixelated;transform:scale(.9);transform-origin:50% 100%}
+.walker.flip .sprite{transform:scale(-.9,.9)}
+.walker .tag{position:absolute;top:122px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:9px;letter-spacing:.06em;color:var(--ink);background:rgba(8,11,18,.85);border:1px solid var(--line);border-radius:99px;padding:0 6px}
+.walker[data-role="jarvis"] .tag{border-color:var(--gold);color:var(--gold)}
+.walker[data-mood="critical"] .tag{border-color:var(--red);color:var(--red)}
+.walker.hop .sprite{animation:hop .5s ease-out 2}
+@keyframes hop{0%,100%{translate:0 0}40%{translate:0 -12px}}
+@media(prefers-reduced-motion:reduce){.walker.placed{transition:none}.walker .sprite,.station:after{animation:none!important}}
+#desks{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:12px}
+.desk{position:relative;border:1px solid var(--line);border-radius:12px;padding:10px;background:rgba(8,12,19,.55)}
+.worker{position:relative;display:flex;gap:10px;align-items:flex-start}
 .worker .meta{min-width:0;flex:1}
 .worker .who{font-weight:700;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .worker .role{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.1em}
@@ -63,6 +68,13 @@ main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,.8fr);gap:1
 .worker[data-mood="critical"] .health i{background:var(--red)}
 .stat{display:flex;justify-content:space-between;gap:6px;color:var(--dim);font-size:10px}
 .worker .doing{margin-top:7px;color:var(--ink);font-size:11px;min-height:15px}
+.work{height:5px;border-radius:99px;overflow:hidden;background:#080b12;margin:6px 0 2px;border:1px solid var(--line)}
+.work i{display:block;height:100%;background:var(--amber);transition:width 1s linear}
+.work.live i{animation:workglow 1.6s ease-in-out infinite}
+@keyframes workglow{50%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){.work.live i{animation:none}}
+.pace{font-size:10px;color:var(--dim)}
+.fresh{font-size:10px;color:var(--green);margin-top:3px}
 .badge{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:1px 6px;color:var(--dim);font-size:9px;letter-spacing:.06em;text-transform:uppercase}
 .badge.delivering,.badge.working{color:var(--violet);border-color:var(--violet)}
 .badge.idle{color:var(--cyan)}
@@ -82,7 +94,44 @@ select,input{background:#080b12;border:1px solid var(--line);color:var(--ink);bo
 input{flex:1}input:focus,select:focus{border-color:var(--cyan);outline:none}
 #msg{min-height:18px;color:var(--dim);font-size:11px;margin-top:8px}
 #msg.bad{color:var(--red)}#msg.good{color:var(--green)}
-@media(max-width:900px){main{grid-template-columns:1fr}#office{min-height:420px}.span{grid-column:auto}}
+#waiting .card{border:1px solid var(--amber);border-radius:12px;padding:12px;margin-top:10px;background:rgba(255,179,64,.05)}
+#waiting .card:first-of-type{margin-top:0}
+#waiting pre{white-space:pre-wrap;margin:0 0 10px;font:inherit;max-height:40vh;overflow:auto}
+#waiting img{display:block;max-width:min(320px,100%);max-height:320px;border-radius:8px;margin-bottom:10px}
+#waiting .btns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#waiting .yes{border-color:var(--green);color:var(--green)}
+#waiting a.chip{text-decoration:none}
+#waiting .chip[disabled]{opacity:.5;cursor:default}
+#pop{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(3,6,12,.72);padding:16px}
+#pop[hidden]{display:none}
+#pop-card{width:min(560px,100%);max-height:92vh;overflow:auto;background:var(--panel);border:1px solid var(--amber);border-radius:14px;padding:18px;outline:none;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#pop-card h2{color:var(--amber)}
+#pop-card pre{white-space:pre-wrap;font:inherit;margin:0 0 12px}
+#pop-card img{display:block;max-width:100%;max-height:46vh;border-radius:10px;margin:0 auto 12px}
+#pop-card label{display:block;margin:10px 0 4px;color:var(--dim);font-size:12px}
+#pop-card .typed{width:100%;background:#080b12;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:8px;font:inherit}
+#pop-card .opts{display:flex;gap:6px;flex-wrap:wrap}
+#pop-card .opt.on{border-color:var(--green);color:var(--green)}
+#pop-card .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;position:sticky;bottom:-18px;background:var(--panel);padding-top:10px}
+#pop-card .chip[disabled]{opacity:.45;cursor:default}
+#tell form{margin-top:0}
+#ask-out{max-height:200px;overflow:auto;margin-top:8px;font-size:12px}
+#ask-out div{border-top:1px solid var(--line);padding:6px 0;white-space:pre-wrap}
+#ask-out .you{color:var(--dim)}#ask-out .bad{color:var(--red)}
+body.fs{padding:10px}
+body.fs #office{min-height:calc(100vh - 230px)}
+@media(max-width:900px){main{grid-template-columns:1fr}#office{min-height:420px}.span{grid-column:auto}#floor{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* The autonomy list (the owner, 2026-12-03): what the manager may approve without him. */
+#autonomy table{width:100%;border-collapse:collapse;font-size:12px}
+#autonomy th{color:var(--dim);font-weight:normal;text-align:left;font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:4px}
+#autonomy td{border-top:1px solid var(--line);padding:5px 4px;vertical-align:middle}
+#autonomy input,#autonomy select{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;font:inherit;font-size:12px;padding:4px;width:100%}
+#autonomy input.n{width:5.5em}
+#autonomy tr.protected td:first-child{color:var(--amber)}
+#autonomy .PRE_APPROVED{color:var(--green)}#autonomy .FORBIDDEN{color:var(--red)}
+.record{color:var(--dim);font-size:11px;margin-top:4px}.record b{color:var(--ink)}
+.console{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}.console .chip{padding:3px 8px;font-size:10px}
+.badge.suspended{color:var(--red);border-color:var(--red)}
 </style>
 </head>
 <body>
@@ -93,15 +142,26 @@ input{flex:1}input:focus,select:focus{border-color:var(--cyan);outline:none}
     <span class="chip on" id="auto">AUTOPILOT</span>
     <button class="chip" id="shift" title="Run manager-approved internal work">RUN SHIFT</button>
     <button class="chip" id="refresh" title="Refresh the office">REFRESH</button>
+    <button class="chip" id="full" title="Fill the whole screen (Esc to leave)">FULL SCREEN</button>
   </div>
 </header>
 <main>
+  <section class="panel span" id="tell" aria-labelledby="ask-h">
+    <h2 id="ask-h">Tell Jarvis · any task, from here</h2>
+    <form id="ask"><input id="ask-text" maxlength="2000" placeholder="e.g. research open source video tools, set my prices, what is waiting?" aria-label="Tell Jarvis"><button class="chip" type="submit">SEND</button></form>
+    <div id="ask-out" role="log" aria-live="polite"></div>
+  </section>
+  <section class="panel span" id="waiting" aria-labelledby="w-h">
+    <h2 id="w-h">Waiting for you · <span id="n-wait">0</span></h2>
+    <div id="cards"></div>
+  </section>
   <section class="panel span" aria-label="Workstation summary">
-    <div id="summary"><span><b id="n-workers">0</b> workers</span><span><b id="n-tasks">0</b> open tasks</span><span><b id="n-out">0</b> delivered</span><span>Manager: <span id="mgr">productivity</span></span></div>
-    <div id="office" aria-label="The agent office">
-      <div id="drop"><b>DROP-OFF</b><small>finished work lands here</small><div id="pile"></div></div>
-      <div id="desks"></div>
+    <div id="summary"><span><b id="n-workers">0</b> workers</span><span><b id="n-tasks">0</b> open tasks</span><span><b id="n-out">0</b> delivered</span><span><b id="n-today">0</b> done today</span><span>Manager: <span id="mgr">productivity</span></span></div>
+    <div id="office" aria-label="The floor: every department, and who works where">
+      <div id="floor"></div>
+      <div id="walkers" aria-hidden="true"></div>
     </div>
+    <div id="desks" aria-label="The workers"></div>
   </section>
   <section class="panel" aria-labelledby="t-h">
     <h2 id="t-h">Workload · from the logs</h2>
@@ -111,6 +171,12 @@ input{flex:1}input:focus,select:focus{border-color:var(--cyan);outline:none}
     <h2 id="l-h">Lineage · death and succession</h2>
     <div class="note">A worker at zero health retires. The next generation inherits the open work and a brief from the logs. Nothing is deleted.</div>
     <div id="tombstones"></div>
+  </section>
+  <section class="panel span" id="autonomy" aria-labelledby="au-h">
+    <h2 id="au-h">Autonomy list · what the manager approves without you</h2>
+    <p class="why" id="au-note"></p>
+    <div style="overflow-x:auto"><table><thead><tr><th>Work</th><th>Setting</th><th>A day</th><th>Quality %</th><th>Deadline h</th><th>Agents</th><th></th></tr></thead><tbody id="au-rows"></tbody></table></div>
+    <div id="au-msg" role="status" aria-live="polite"></div>
   </section>
   <section class="panel span" aria-labelledby="a-h">
     <h2 id="a-h">Assign work</h2>
@@ -126,6 +192,11 @@ input{flex:1}input:focus,select:focus{border-color:var(--cyan);outline:none}
     <div id="events"></div>
   </section>
 </main>
+<div id="pop" role="dialog" aria-modal="true" aria-labelledby="pop-title" hidden>
+  <div id="pop-card" tabindex="-1"><h2 id="pop-title">Waiting for you</h2><div id="pop-body"></div>
+    <div class="btns"><button class="chip yes" id="pop-yes">ACCEPT</button><button class="chip" id="pop-no">NOT NOW</button>
+      <button class="chip" id="pop-later" title="Close; it stays in Waiting for you">LATER</button></div></div>
+</div>
 <script>
 "use strict";
 let KEY = new URLSearchParams(location.search).get("k") || "";
@@ -148,23 +219,99 @@ async function settle(r) {
   return r;
 }
 function health(w) { const b = el("div", "health"); const i = el("i"); i.style.width = Math.max(0, Math.min(100, w.health || 0)) + "%"; b.appendChild(i); return b; }
-function animateDrop(node) {
-  const office = $("office").getBoundingClientRect(), drop = $("drop").getBoundingClientRect(), box = node.getBoundingClientRect();
-  const dx = (drop.left + drop.width / 2) - (box.left + box.width / 2);
-  const dy = (drop.top + drop.height) - (box.top + box.height / 2);
-  node.style.setProperty("--wx", dx + "px"); node.style.setProperty("--wy", dy + "px");
-  node.classList.add("dropping");
-  setTimeout(() => node.classList.remove("dropping"), 3100);
+// ---- the floor: stations are drawn once; a walker is kept between refreshes so that when
+// its AI's job moves it to another department it walks there instead of jumping
+// her animation on the sheet for each state, and how long each frame shows (as in WORLD)
+const ANIM = { working: ["work", 180], waiting: ["wait", 500], done: ["done", 600], idle: ["idle", 1400],
+               stopped: ["blocked", 700] };
+const POSE = { working: "working", "waiting for you": "waiting", done: "done", idle: "idle", assigned: "idle" };
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let SHEET = null;
+apiJson("/world/characters.json").then(m => { SHEET = m; }).catch(() => {});
+function tick() {                 // pick each sprite's frame: her state, or her walk while she walks
+  if (SHEET) for (const w of document.querySelectorAll(".walker")) {
+    const c = SHEET.characters[w.dataset.look] || SHEET.characters.engineer;
+    const [name, ms] = w.classList.contains("walking") ? [w.dataset.dir === "up" ? "walk_back" : "walk_front", 140]
+                                                        : (ANIM[w.dataset.pose] || ANIM.idle);
+    const A = c.animations[name] || c.animations.idle, [fw, fh] = SHEET.frame;
+    const k = REDUCED ? 0 : Math.floor(performance.now() / ms) % A.frames;
+    w.firstChild.style.backgroundPosition = (-k * fw) + "px " + (-A.row * fh) + "px";
+  }
+  requestAnimationFrame(tick);
 }
+requestAnimationFrame(tick);
+let FLOOR = null;
+function floorStations(f) {
+  const box = $("floor"), ids = f.rooms.map(r => r.id).join(",");
+  if (box.dataset.ids === ids) return;
+  box.dataset.ids = ids; box.textContent = "";
+  for (const r of f.rooms) {
+    const st = el("div", "station " + r.id); st.dataset.room = r.id;
+    st.appendChild(el("b", null, r.name)); st.appendChild(el("small", null, r.who));
+    st.appendChild(el("span", "count", ""));
+    if (r.id === "delivery") { const pile = el("div"); pile.id = "pile"; st.appendChild(pile); }
+    box.appendChild(st);
+  }
+}
+function spot(room, i, n) {
+  const office = $("office").getBoundingClientRect();
+  const st = document.querySelector('.station[data-room="' + CSS.escape(room) + '"]') ||
+             document.querySelector('.station[data-room="hq"]');
+  if (!st) return { x: 40, y: 120 };
+  const r = st.getBoundingClientRect(), gap = Math.min(60, (r.width - 40) / Math.max(1, n));
+  return { x: r.left - office.left + r.width / 2 + (i - (n - 1) / 2) * gap, y: r.bottom - office.top - 14 };
+}
+function walker(a) {
+  let w = document.querySelector('.walker[data-id="' + CSS.escape(a.id) + '"]');
+  if (w) return w;
+  w = el("div", "walker"); w.dataset.id = a.id; w.dataset.role = a.role; w.dataset.look = a.look || "engineer";
+  w.appendChild(el("div", "sprite")); w.appendChild(el("span", "tag", a.role === "jarvis" ? "Jarvis" : a.role));
+  $("walkers").appendChild(w);
+  return w;
+}
+function renderFloor(f, delivered) {
+  if (!f) return;
+  FLOOR = f; floorStations(f);
+  const by = {};
+  for (const a of f.agents) (by[a.room] = by[a.room] || []).push(a);
+  for (const st of document.querySelectorAll(".station")) {
+    const here = by[st.dataset.room] || [];
+    st.querySelector(".count").textContent = here.length ? String(here.length) : "";
+    st.classList.toggle("busy", here.some(a => a.state !== "idle"));
+  }
+  const keep = new Set(f.agents.map(a => a.id));
+  for (const w of [...document.querySelectorAll(".walker")]) if (!keep.has(w.dataset.id)) w.remove();
+  for (const [room, list] of Object.entries(by)) list.forEach((a, i) => {
+    const w = walker(a), p = spot(room, i, list.length);
+    w.dataset.mood = a.mood || "steady";
+    w.dataset.pose = a.room === "repair" ? "stopped" : (POSE[a.state] || "idle");
+    w.title = a.name + " · " + a.role + " · " + a.state + (a.model ? " · model " + a.model : "") + (a.task ? "\n" + a.task : "");
+    const moved = w.dataset.room !== undefined && (w.dataset.room !== room || w.dataset.x !== String(Math.round(p.x)));
+    if (moved && w.dataset.room !== room) {          // a real change of department: walk there
+      const ox = parseFloat(w.style.left) || p.x, oy = parseFloat(w.style.top) || p.y;
+      w.dataset.dir = p.y < oy - 20 ? "up" : "down"; w.classList.toggle("flip", p.x < ox - 4);
+      w.classList.add("walking"); clearTimeout(w._t);
+      w._t = setTimeout(() => { w.classList.remove("walking", "flip"); if (delivered.has(a.id)) hop(w); }, 2650);
+    } else if (delivered.has(a.id)) hop(w);
+    w.dataset.room = room; w.dataset.x = String(Math.round(p.x));
+    w.style.left = p.x + "px"; w.style.top = p.y + "px";
+    if (!w.classList.contains("placed")) requestAnimationFrame(() => requestAnimationFrame(() => w.classList.add("placed")));
+  });
+}
+function hop(w) { w.classList.remove("hop"); void w.offsetWidth; w.classList.add("hop"); setTimeout(() => w.classList.remove("hop"), 1100); }
+addEventListener("resize", () => {           // a new layout: stand at the new spots at once
+  if (!FLOOR) return;
+  document.querySelectorAll(".walker").forEach(w => w.classList.remove("placed"));
+  renderFloor(FLOOR, new Set());
+});
 function render(s) {
-  $("n-workers").textContent = s.workers.length; $("n-tasks").textContent = s.tasks.length; $("n-out").textContent = s.outbox;
+  $("n-workers").textContent = s.workers.length; $("n-tasks").textContent = s.tasks.length; $("n-out").textContent = s.outbox; $("n-today").textContent = s.done_today || 0;
   $("mgr").textContent = s.manager ? s.manager.name : "productivity manager";
   $("auto").classList.toggle("on", !!s.auto);
   const desks = $("desks"); desks.textContent = "";
   if (!s.workers.length) desks.appendChild(el("div", "empty", "No agent folders are installed yet."));
   for (const w of s.workers) {
     const card = el("div", "desk worker"); card.dataset.id = w.id; card.dataset.mood = w.mood;
-    const fig = el("div", "figure"); ["head","neck","torso","hips","leg l","leg r","arm l","arm r"].forEach(c => fig.appendChild(el("div", c)));
     const meta = el("div", "meta");
     meta.appendChild(el("div", "who", w.name + " · gen " + w.generation));
     meta.appendChild(el("div", "role", w.role + " · " + (w.status || "idle")));
@@ -172,8 +319,35 @@ function render(s) {
     const st = el("div", "stat"); st.appendChild(el("span", null, "health " + w.health)); st.appendChild(el("span", null, "delivered " + w.stats.delivered + " · failed " + w.stats.failed)); meta.appendChild(st);
     const task = s.tasks.find(t => t.role === w.role);
     meta.appendChild(el("div", "doing", task ? task.objective : "waiting for work"));
+    const pc = w.pace || {};
+    if (pc.running) {                // her real run: time so far against her usual time
+      const bar = el("div", "work live"), fill = el("i"); fill.style.width = pc.running.percent + "%";
+      bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-label", "working");
+      bar.setAttribute("aria-valuenow", pc.running.percent); bar.appendChild(fill); meta.appendChild(bar);
+      const mins = x => Math.max(1, Math.round(x / 60)) + " min";
+      meta.appendChild(el("div", "pace", "working " + mins(pc.running.elapsed_s) +
+        (pc.running.usual_s ? " · usually ~" + mins(pc.running.usual_s) : " · first timed run")));
+    }
+    if (pc.just_finished) meta.appendChild(el("div", "fresh", "just finished (" +
+      Math.max(1, Math.round(pc.just_finished.ago_s / 60)) + " min ago, " + pc.just_finished.status + "): " + pc.just_finished.objective));
+    if (pc.done_today) meta.appendChild(el("div", "pace", pc.done_today + " done today"));
     if (w.inherited && w.inherited.from) { const b = el("span", "badge", "from " + w.inherited.from + " · " + (w.inherited.tasks || 0) + " inherited"); meta.appendChild(b); }
-    card.appendChild(fig); card.appendChild(meta); desks.appendChild(card);
+    const r = w.record || {};
+    const rec = el("div", "record");
+    rec.appendChild(document.createTextNode("xp ")); rec.appendChild(el("b", null, r.xp || 0));
+    rec.appendChild(document.createTextNode(" · reliability ")); rec.appendChild(el("b", null, r.reliability == null ? "—" : r.reliability + "%"));
+    rec.appendChild(document.createTextNode(" · reputation ")); rec.appendChild(el("b", null, r.reputation == null ? "—" : r.reputation));
+    rec.appendChild(document.createTextNode(" · strikes ")); rec.appendChild(el("b", null, (r.strikes || 0) + "/3"));
+    rec.appendChild(document.createTextNode(" · cost $" + (r.cost_usd || 0)));
+    meta.appendChild(rec);
+    if (w.suspended && w.suspended.at) meta.appendChild(el("span", "badge suspended", "suspended: " + (w.suspended.why || "by you")));
+    const con = el("div", "console");
+    const act = (label, action, ask) => { const b = el("button", "chip", label); b.type = "button"; b.onclick = () => admin({ action, role: w.role }, ask); con.appendChild(b); };
+    if (w.suspended && w.suspended.at) act("RESTORE", "restore"); else act("SUSPEND", "suspend", "Why suspend " + w.name + "?");
+    if (!(w.suspended && w.suspended.at) && r.strikes) act("CLEAR STRIKES", "restore");
+    act("REPLACE", "replace", "Retire " + w.name + " now? A successor takes her open tasks. Why?");
+    meta.appendChild(con);
+    card.appendChild(meta); desks.appendChild(card);
   }
   const role = $("role"), old = role.value; role.textContent = "";
   for (const w of s.workers) role.appendChild(new Option(w.role, w.role));
@@ -185,7 +359,8 @@ function render(s) {
     const row = el("div", "task"), grow = el("div", "grow");
     grow.appendChild(el("div", "obj", t.objective));
     const why = t.manager && t.manager.reason ? t.manager.reason : "waiting for the productivity manager";
-    grow.appendChild(el("div", "why", t.role + " · " + why));
+    grow.appendChild(el("div", "why", t.role + " · " + why + (t.deadline ? " · due " + new Date(t.deadline).toLocaleString() : "")));
+    if (t.deadline) { const b = el("button", "chip", "EXTEND"); b.type = "button"; b.onclick = () => { const h = prompt("Move the deadline to how many hours from now?", "24"); if (h) admin({ action: "extend", task: t.id, hours: parseInt(h, 10) }); }; grow.appendChild(b); }
     row.appendChild(grow); row.appendChild(el("div", "state " + t.state, t.state)); tasks.appendChild(row);
   }
   const tombs = $("tombstones"); tombs.textContent = "";
@@ -197,11 +372,188 @@ function render(s) {
   }
   const events = $("events"); events.textContent = "";
   for (const e of s.events.slice().reverse()) { const row = el("div"); row.appendChild(el("b", null, e.kind + " · " + (e.worker || "workstation"))); row.appendChild(document.createTextNode(" — " + e.text)); events.appendChild(row); }
-  const pile = $("pile"); pile.textContent = ""; for (let i = 0; i < Math.min(12, s.outbox); i++) pile.appendChild(el("i"));
-  if (!first) for (const e of s.events) if (e.seq > lastSeq && e.kind === "delivered") {
-    const node = document.querySelector('.worker[data-id="' + CSS.escape(e.worker_id) + '"]'); if (node) animateDrop(node);
-  }
+  const delivered = new Set(first ? [] : s.events.filter(e => e.seq > lastSeq && e.kind === "delivered").map(e => e.worker_id));
+  renderFloor(s.floor, delivered);
+  const pile = $("pile"); if (pile) { pile.textContent = ""; for (let i = 0; i < Math.min(12, s.outbox); i++) pile.appendChild(el("i")); }
   lastSeq = Math.max(lastSeq, s.seq || 0); first = false;
+}
+// Waiting for you (the owner's ask, 2026-11-20): every card Jarvis holds, all at once, with
+// the same Accept / Not now as Jarvis's own card. Each new card also pops up over the
+// workstation, choices and all ("popups for all confirms", the owner, 2026-11-20).
+const SETTLE_MS = 900;            // as in Jarvis: a card ignores Accept for its first moment
+const shownCards = {}, popQ = [], dismissed = new Set();
+let popping = null, popPicked = {};
+const ACCEPT = /^(setup_step|autopilot_answer|fanvue_review|fan_reply|agent_approve|work_review|work_hold|upgrade_decide)$/;
+function hasChoices(p) { return !!(p.form && p.form.fields && p.form.fields.length); }
+function preview(p, img) {        // a picture, or a clip (video/mp4) played muted on a loop
+  fetch("/api/preview/" + encodeURIComponent(p.id), { headers: { "X-Jarvis-Key": KEY } })
+    .then(r => r.ok ? r.blob() : null).then(b => {
+      if (b && b.type.startsWith("image/")) img.src = URL.createObjectURL(b);
+      else if (b && b.type.startsWith("video/")) { const v = el("video"); v.src = URL.createObjectURL(b);
+        v.controls = v.muted = v.loop = v.playsInline = true; v.style.cssText = "display:block;max-width:100%;max-height:46vh;border-radius:10px;margin:0 auto 12px";
+        img.replaceWith(v); }
+      else img.remove(); })
+    .catch(() => img.remove());
+}
+function card(p) {
+  const c = el("div", "card"); c.dataset.id = p.id;
+  if (p.preview) { const img = el("img"); img.alt = "The picture this card is about"; c.appendChild(img); preview(p, img); }
+  c.appendChild(el("pre", null, p.summary));
+  const btns = el("div", "btns");
+  if (hasChoices(p)) {
+    const open = el("button", "chip yes", "OPEN"); open.onclick = () => openPop(p);
+    btns.appendChild(open); btns.appendChild(el("span", "why", "This one has choices to make."));
+  } else {
+    const yes = el("button", "chip yes", ACCEPT.test(p.tool) ? "ACCEPT" : "CONFIRM");
+    const no = el("button", "chip", "NOT NOW");
+    yes.onclick = () => decide(p, true, c); no.onclick = () => decide(p, false, c);
+    btns.appendChild(yes); btns.appendChild(no);
+  }
+  c.appendChild(btns);
+  return c;
+}
+async function decide(p, approve, node, choices) {
+  if (approve && performance.now() - (shownCards[p.id] || 0) < SETTLE_MS) return false;
+  node.querySelectorAll("button").forEach(b => { b.disabled = true; });
+  try {
+    const r = await settle(await apiJson("/api/confirm", { id: p.id, approve, choices: choices || {} }));
+    const res = r.result || r;
+    if (r.retry) { say(r.error || "Choose first.", "bad"); node.querySelectorAll("button").forEach(b => { b.disabled = false; }); return false; }
+    if (!approve) say("Not now: " + p.tool + ". Nothing was done.", "good");
+    else if (r.done) say((res && (res.say || res.said)) || "Done.", "good");
+    else say("That didn't go through: " + ((res && res.error) || r.error || "unknown error"), "bad");
+    // a sign-in card (Connect Fanvue) hands back Fanvue's page: open it, as Jarvis does
+    if (approve && r.done && res && /^https:\/\//.test(res.open || "")) window.open(res.open, "_blank", "noopener");
+  } catch (e) { say(e.message, "bad"); }
+  loadWaiting();
+  return true;
+}
+// ---- the pop-up: one card at a time, the same choices as Jarvis's card
+function openPop(p) {
+  if (popping && popping.id === p.id) return;
+  if (popping) popQ.unshift(popping);
+  popping = p; popPicked = {}; shownCards[p.id] = performance.now();
+  const box = $("pop-body"); box.textContent = "";
+  $("pop-title").textContent = ACCEPT.test(p.tool) ? "Waiting for you" : "Confirm this";
+  if (p.preview) { const img = el("img"); img.alt = "The picture this card is about"; box.appendChild(img); preview(p, img); }
+  box.appendChild(el("pre", null, p.summary));
+  const fields = hasChoices(p) ? p.form.fields : [];
+  const need = el("p", "why"); const yes = $("pop-yes");
+  const check = () => { const miss = fields.filter(f => !popPicked[f.name]);
+    yes.disabled = miss.length > 0;
+    need.textContent = miss.length ? "To confirm, first choose: " + miss.map(f => f.label).join(" · ") : ""; };
+  for (const f of fields) {               // filled in with Fanvue's own advice; Accept is the choice
+    box.appendChild(el("label", null, f.label));
+    if (!f.options) {
+      const inp = el(f.type === "number" ? "input" : "textarea", "typed");
+      if (f.type === "number") { inp.type = "number"; inp.step = "0.01"; inp.min = f.min; inp.max = f.max; }
+      inp.setAttribute("aria-label", f.label);
+      inp.oninput = () => { const v = inp.value.trim();
+        popPicked[f.name] = f.type === "number" && (v === "" || +v < f.min || +v > f.max) ? "" : v; check(); };
+      box.appendChild(inp);
+      if (f.value !== undefined) { inp.value = f.value; inp.oninput(); }
+    } else {
+      const row = el("div", "opts");
+      for (const [v, label] of f.options) {
+        const b = el("button", "chip opt", label); b.type = "button";
+        b.onclick = () => { popPicked[f.name] = v; row.querySelectorAll(".opt").forEach(x => x.classList.toggle("on", x === b)); check(); };
+        row.appendChild(b);
+        if (f.value === v) b.click();
+      }
+      box.appendChild(row);
+    }
+    if (f.why) box.appendChild(el("small", "why", "Suggested: " + f.why));
+  }
+  box.appendChild(need); check();
+  yes.textContent = ACCEPT.test(p.tool) ? "ACCEPT" : "CONFIRM";
+  $("pop").hidden = false; $("pop-card").focus();
+}
+function closePop(later) {
+  if (popping && later) dismissed.add(popping.id);
+  popping = null; $("pop").hidden = true;
+  const next = popQ.shift(); if (next) openPop(next);
+}
+$("pop-yes").onclick = async () => { const p = popping; if (!p) return;
+  if (await decide(p, true, $("pop-card"), { ...popPicked })) closePop(false);
+  $("pop-card").querySelectorAll("button").forEach(b => { b.disabled = false; }); };
+$("pop-no").onclick = async () => { const p = popping; if (!p) return;
+  await decide(p, false, $("pop-card")); closePop(false);
+  $("pop-card").querySelectorAll("button").forEach(b => { b.disabled = false; }); };
+$("pop-later").onclick = () => closePop(true);
+addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("pop").hidden) closePop(true); });
+function say(text, cls) { $("msg").textContent = text; $("msg").className = cls || ""; }
+async function loadWaiting(fresh) {
+  try {
+    const s = fresh ? { pending: fresh } : await apiJson("/api/state"), list = s.pending || [], box = $("cards");
+    $("n-wait").textContent = list.length;
+    for (const n of [...box.children]) if (n.dataset.id && !list.some(p => p.id === n.dataset.id)) n.remove();
+    for (let i = popQ.length - 1; i >= 0; i--) if (!list.some(p => p.id === popQ[i].id)) popQ.splice(i, 1);
+    if (popping && !list.some(p => p.id === popping.id)) closePop(false);
+    for (const p of list) if (!box.querySelector('.card[data-id="' + CSS.escape(p.id) + '"]')) {
+      box.appendChild(card(p)); shownCards[p.id] = performance.now();
+      if (!dismissed.has(p.id) && !popQ.some(q => q.id === p.id) && (!popping || popping.id !== p.id)) {
+        if (popping) popQ.push(p); else openPop(p); } }
+    const empty = box.querySelector(".empty");
+    if (!list.length && !empty) box.appendChild(el("div", "empty", "Nothing is waiting for you."));
+    if (list.length && empty) empty.remove();
+  } catch (e) { say(e.message, "bad"); }
+}
+// ---- Tell Jarvis: anything he can do starts here; what he stages pops up at once
+$("ask").onsubmit = async (ev) => {
+  ev.preventDefault(); const text = $("ask-text").value.trim(); if (!text) return;
+  $("ask-text").value = ""; const out = $("ask-out");
+  out.prepend(el("div", "you", "You: " + text));
+  const line = el("div", "jv", "Jarvis is working on it…"); out.prepend(line);
+  try {
+    const r = await settle(await apiJson("/api/ask", { text }));
+    line.textContent = "Jarvis: " + (r.text || r.error || "(no answer)");
+    loadWaiting(); load();
+  } catch (e) { line.textContent = "Jarvis: " + e.message; line.className = "jv bad"; }
+};
+// ---- full screen: the workstation fills the screen; the office takes the height
+// (in the tablet app, Android's WebView, the app's own Full screen button does it)
+if (/; wv\)/.test(navigator.userAgent)) $("full").hidden = true;
+$("full").onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else document.documentElement.requestFullscreen().catch(e => say("Full screen is not allowed here: " + e.message, "bad"));
+};
+document.addEventListener("fullscreenchange", () => {
+  const on = !!document.fullscreenElement;
+  document.body.classList.toggle("fs", on); $("full").textContent = on ? "EXIT FULL SCREEN" : "FULL SCREEN";
+});
+// ---- the owner's console and the autonomy list (both act as the owner, behind his key)
+async function admin(body, ask) {
+  if (ask) { const why = prompt(ask, ""); if (why === null) return; body.why = why; }
+  try { const r = await apiJson("/api/workstation/admin", body); say(r.error ? r.error : "Done: " + r.done, r.error ? "bad" : "good"); load(); }
+  catch (e) { say(e.message, "bad"); }
+}
+function auRow(r) {
+  const tr = el("tr", r.group === "protected" ? "protected" : ""), cell = (n) => { const td = el("td"); td.appendChild(n); tr.appendChild(td); return n; };
+  cell(el("span", null, r.name + (r.group === "protected" ? " · protected" : "")));
+  const mode = cell(el("select")); mode.className = r.mode; mode.setAttribute("aria-label", r.name + " setting");
+  for (const m of r.modes) mode.appendChild(new Option(m.replace("_", " "), m));
+  mode.value = r.mode; mode.onchange = () => { mode.className = mode.value; };
+  const num = (v, label) => { const i = cell(el("input", "n")); i.type = "number"; i.min = "0"; i.value = v == null ? "" : v; i.placeholder = "—"; i.setAttribute("aria-label", r.name + " " + label); return i; };
+  const pre = r.modes.includes("PRE_APPROVED");
+  const day = num(r.daily_limit, "a day"), q = num(r.min_quality, "quality"), dl = num(r.deadline_hours, "deadline hours");
+  const ag = cell(el("input")); ag.value = (r.agents || []).join(", "); ag.placeholder = "all"; ag.setAttribute("aria-label", r.name + " agents");
+  if (!pre) { day.disabled = q.disabled = ag.disabled = true; }
+  const save = cell(el("button", "chip", "SAVE")); save.type = "button";
+  save.onclick = async () => {
+    const body = { category: r.id, mode: mode.value, deadline_hours: dl.value === "" ? null : dl.value };
+    if (pre) Object.assign(body, { daily_limit: day.value === "" ? null : day.value, min_quality: q.value === "" ? null : q.value, agents: ag.value });
+    try { const x = await apiJson("/api/autonomy", body); $("au-msg").textContent = x.error ? x.error : r.name + ": saved."; $("au-msg").className = x.error ? "bad" : "good"; if (!x.error) { renderAutonomy(x); load(); } }
+    catch (e) { $("au-msg").textContent = e.message; $("au-msg").className = "bad"; }
+  };
+  return tr;
+}
+function renderAutonomy(a) {
+  $("au-note").textContent = a.note + " Protected rows can only be ASK ME or FORBIDDEN; money out still needs your signed approval on the laptop.";
+  const body = $("au-rows"); body.textContent = "";
+  for (const r of a.rows) body.appendChild(auRow(r));
+}
+async function loadAutonomy() {
+  try { renderAutonomy(await apiJson("/api/autonomy")); } catch (e) { $("au-msg").textContent = e.message; $("au-msg").className = "bad"; }
 }
 async function load() {
   try { render(await apiJson("/api/workstation")); }
@@ -220,7 +572,8 @@ $("assign").onsubmit = async (ev) => {
   try { const t = await apiJson("/api/workstation/assign", { role: $("role").value, objective }); $("objective").value = ""; $("msg").textContent = t.manager && t.manager.approved ? "Productivity manager approved it. It will run on the next shift." : "Held: " + (t.manager ? t.manager.reason : "the manager did not approve it"); $("msg").className = t.manager && t.manager.approved ? "good" : "bad"; load(); }
   catch (e) { $("msg").textContent = e.message; $("msg").className = "bad"; }
 };
-load(); setInterval(() => { if (!document.hidden && !busy) load(); }, 5000);
+load(); loadAutonomy(); setInterval(() => { if (!document.hidden) load(); }, 4000);   // during a shift too: she walks to her desk
+loadWaiting(); setInterval(() => { if (!document.hidden) loadWaiting(); }, 15000);
 </script>
 </body>
 </html>

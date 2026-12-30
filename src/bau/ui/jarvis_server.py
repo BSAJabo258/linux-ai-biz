@@ -35,6 +35,7 @@ from .server import allowed_hosts_from_env, bind_address
 MAX_JSON = 64 * 1024
 MAX_EDIT_JSON = 256 * 1024     # only for saving a stage draft edited on screen
 MAX_AUDIO = 8 * 1024 * 1024
+MAX_PHOTO = 2 * 1024 * 1024     # one camera photo for /api/look (assistant.LOOK_MAX_BYTES)
 QUICK_REPLY = 15        # seconds a request waits for an answer before it becomes a job
 MAX_JOBS = 50
 
@@ -47,6 +48,7 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
                  ) -> type[BaseHTTPRequestHandler]:
     page = (resources.files("bau.ui") / "jarvis.html").read_bytes()
     workstation_page = (resources.files("bau.ui") / "workstation.html").read_bytes()
+    watch_page = (resources.files("bau.ui") / "watch.html").read_bytes()   # docs/TABLET.md
     allowed_hosts = allowed_hosts_from_env()
     lock = threading.Lock()               # one conversation, one turn at a time
     # GitHub wants requests one at a time, so one search or inspection at a time; testing
@@ -56,6 +58,13 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
              "workstation": threading.Lock()}
     jobs: dict[str, dict[str, Any]] = {}  # slow answers the page is checking back on
     last_overview: dict[str, Any] = {}    # served while a model turn holds the lock
+
+    def _thought() -> dict[str, Any] | None:
+        try:                              # the inner loop's latest thought (docs/INNER-LOOP.md)
+            from ..inner import latest_thought
+            return latest_thought(assistant.home)
+        except Exception:                 # never break the page for it
+            return None
 
     def state() -> dict[str, Any]:
         from ..look import brief
@@ -69,7 +78,8 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
                 "backups": list(assistant.model.get("fallbacks") or []),
                 "answered_by": assistant.last_model,
                 "voice": voice.available, "listen": voice.can_listen,
-                "pending": [p.public() for p in list(assistant.pending.values())]}
+                "pending": [p.public() for p in list(assistant.pending.values())],
+                "thought": _thought()}
 
     def waiting() -> list[dict[str, Any]]:
         """What already waits for the owner while a slow answer is still being written: a
@@ -124,7 +134,7 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Permissions-Policy", "microphone=(self)")
+            self.send_header("Permissions-Policy", "microphone=(self), camera=(self)")
             self.send_header("Content-Security-Policy",
                              "default-src 'none'; script-src 'unsafe-inline'; "
                              "style-src 'unsafe-inline'; connect-src 'self'; "
@@ -166,7 +176,7 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
 
         def do_GET(self) -> None:  # noqa: N802
             path, _, query = self.path.partition("?")
-            if path in ("/", "/index.html"):
+            if path in ("/", "/index.html", "/world"):   # /world: the world alone (docs/IPHONE.md)
                 if not self._guard(api=False):
                     return
                 got = dict(p.partition("=")[::2] for p in query.split("&") if p)
@@ -185,6 +195,15 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
                                "text/plain")
                     return
                 self._send(200, workstation_page, "text/html; charset=utf-8")
+                return
+            if path in ("/watch", "/watch.html"):      # the tablet's task board
+                if not self._guard(api=False):
+                    return
+                got = dict(p.partition("=")[::2] for p in query.split("&") if p)
+                if not hmac.compare_digest(got.get("k", ""), key):
+                    self._send(403, b"Open the task board with Jarvis's key.", "text/plain")
+                    return
+                self._send(200, watch_page, "text/html; charset=utf-8")
                 return
             if path == "/icon.svg":                 # the tab icon
                 self._send(200, (resources.files("bau.ui") / "icon.svg").read_bytes(),
@@ -247,9 +266,15 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
                     shutil.copyfileobj(f, self.wfile, 1024 * 1024)
             elif path == "/api/state":
                 self._json(200, self._state())
+            elif path == "/api/board":               # the task board (docs/TABLET.md)
+                from ..world import board
+                self._json(200, board(assistant.home))
             elif path == "/api/world":               # the operations world (docs/WORLD.md)
                 from ..world import world
                 self._json(200, world(assistant.home))
+            elif path == "/api/mansion":             # the iPhone's mansion (docs/MANSION.md)
+                from ..world import mansion
+                self._json(200, mansion(assistant.home, waiting()))
             elif path == "/api/autopilot":           # the mind panel (docs/AUTOPILOT.md)
                 from .. import autopilot
                 self._json(200, autopilot.view(assistant.home))
@@ -275,6 +300,14 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
                 self._json(200, assistant.activity.since(since))
             elif path == "/api/workstation":
                 self._json(200, screen.workstation_view(assistant))
+            elif path == "/api/desk":                 # the department desk (docs/DESK.md)
+                from ..desk import desk
+                self._json(200, desk(assistant.home))
+            elif path == "/api/learn":                # the Career app (docs/CAREER-APP.md)
+                from .. import learn
+                self._json(200, learn.phone_view(assistant.home))
+            elif path == "/api/autonomy":
+                self._json(200, screen.autonomy_view(assistant))
             elif path == "/api/godseye/world":
                 self._json(200, screen.godseye_world())
             elif path == "/api/toolbox":
@@ -346,6 +379,18 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
                 text = voice.listen(audio, self.headers.get("Content-Type") or "audio/webm")
                 self._json(200 if text is not None else 503, {"text": text})
                 return
+            if self.path == "/api/look":
+                # The owner pressed Send under his photo: that click is the consent.
+                photo = self._body(MAX_PHOTO)
+                if photo is None:
+                    return
+                if (self.headers.get("Content-Type") or "") != "image/jpeg":
+                    self._send(415, b"JPEG only", "text/plain")
+                    return
+                question = urllib.parse.unquote(self.headers.get("X-Question") or "")
+                self._json(*answer(lambda: {**asdict(assistant.look(photo, question)),
+                                            "state": state()}))
+                return
             raw = self._body(MAX_EDIT_JSON if self.path == "/api/ws/stage" else MAX_JSON)
             if raw is None:
                 return
@@ -370,7 +415,9 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
                 def confirm() -> dict[str, Any]:
                     out = assistant.confirm(str(data.get("id", "")),
                                             data.get("approve") is True, assistant.owner,
-                                            choices if isinstance(choices, dict) else None)
+                                            choices if isinstance(choices, dict) else None,
+                                            via="voice" if data.get("via") == "voice"
+                                            else "click")
                     return {**out, "state": state()}
                 self._json(*answer(confirm))
             elif self.path == "/api/draft":
@@ -424,7 +471,15 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
                                    lanes["workstation"]))
             elif self.path == "/api/workstation/assign":
                 self._json(200, screen.workstation_assign(
-                    assistant, str(data.get("role", "")), str(data.get("objective", ""))))
+                    assistant, str(data.get("role", "")), str(data.get("objective", "")),
+                    str(data.get("kind", ""))))
+            elif self.path == "/api/autonomy":
+                self._json(200, screen.autonomy_set(assistant, data))
+            elif self.path == "/api/learn/opp":
+                from .. import learn
+                self._json(200, learn.phone_update(assistant.home, data))
+            elif self.path == "/api/workstation/admin":
+                self._json(200, screen.workstation_admin(assistant, data))
             elif self.path == "/api/ws/stage":
                 with lock:
                     self._json(200, screen.stage_write(

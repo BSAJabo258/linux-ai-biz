@@ -16,7 +16,9 @@
   source_url: https://eur-lex.europa.eu/eli/reg/2024/1689/oj
   source_type: statute
   last_verified: 2026-10-04
-  next_review: 2026-12-01
+  # Moved by the owner 2026-12-03: the business has not started, so the next
+  # review is set for 2027-01-01. Not re-verified on that date.
+  next_review: 2027-01-01
   legal_review_required: true
   verification_note: Omnibus effect on Art. 50 from secondary sources (Jones Walker, CSA, Plesner); confirm against Regulation (EU) 2026/1744 text.
 
@@ -87,7 +89,9 @@
   source_url: https://leginfo.legislature.ca.gov/faces/billNavClient.xhtml?bill_id=202520260SB1050
   source_type: statute
   last_verified: 2026-10-04
-  next_review: 2026-11-04
+  # Moved by the owner 2026-12-03: the business has not started, so the next
+  # review is set for 2027-01-01. Not re-verified on that date.
+  next_review: 2027-01-01
   legal_review_required: true
   verification_note: Signed 2026-09-16 (Governor's office). Operative date not yet confirmed - BAU enforces it now as a precaution. Unlike NY, covers audio ads.
 

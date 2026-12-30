@@ -29,7 +29,9 @@ class Box:
         (self.home / "creators" / "aria.yaml").write_text(yaml.safe_dump(prof))
         self.facts = {"nvidia": nvidia, "driver": driver, "pictures": pictures,
                       "search": search, "update": update, "autopilot": autopilot,
-                      "room": False, "explicit": False}
+                      "room": False, "explicit": False, "video": False,
+                      "pictures_installed": pictures, "pictures_running": pictures,
+                      "pictures_cpu": False, "small_memory": False}
         self.opened = []
 
     def probe(self, what):
@@ -55,8 +57,9 @@ def fanvue_done(home, monkeypatch, automaton=True):
     monkeypatch.setenv("FANVUE_CLIENT_ID", "id")
     monkeypatch.setenv("FANVUE_CLIENT_SECRET", "secret")
     (home / "secrets").mkdir(exist_ok=True)
+    from bau.fanvue import SCOPES
     (home / "secrets" / "fanvue.json").write_text(json.dumps(
-        {"access_token": "a", "refresh_token": "r", "expires_at": 9e12}))
+        {"access_token": "a", "refresh_token": "r", "expires_at": 9e12, "scope": SCOPES}))
     (home / "fanvue").mkdir(exist_ok=True)
     (home / "fanvue" / "autopost.json").write_text(json.dumps(
         {"on": True, "audience": "subscribers", "per_day": 2, "by": "human:owner"}))
@@ -83,10 +86,30 @@ def test_everything_still_waiting_is_listed_in_order(box):
 def test_done_steps_disappear(tmp_path, monkeypatch):
     b = Box(tmp_path, driver=True, pictures=True, search=True, update="auto",
             laws_new=True, autopilot=True,
-            profile_prices={"subscription": 9.99, "nude": 14.99, "xxx": 29.99})
+            profile_prices={"subscription": 9.99, "nude": 14.99, "xxx": 29.99,
+                            "clip": 19.99})
     b.facts["explicit"] = True                       # Chroma is in place too
+    b.facts["video"] = True                          # and Wan 2.2 for clips
     fanvue_done(b.home, monkeypatch)
     assert ids(b) == []
+
+
+def test_clips_are_offered_only_after_the_explicit_pictures(tmp_path, monkeypatch):
+    b = Box(tmp_path, driver=True, pictures=True, search=True, update="auto",
+            laws_new=True, autopilot=True,
+            profile_prices={"subscription": 9.99, "nude": 14.99, "xxx": 29.99})
+    fanvue_done(b.home, monkeypatch)
+    assert "explicit" in ids(b) and "video" not in ids(b)     # Chroma first
+    b.facts["explicit"] = True
+    assert ids(b) == ["video"]
+    assert "bau-video-setup.sh" in S._command("video", b.home)
+    b.facts["video"] = True                                   # clips can be made: his price
+    assert ids(b) == ["clip_price"]
+    assert S.form("clip_price")["fields"][0]["value"] == 14.99         # Fanvue's advice
+    out = S.run("clip_price", b.home, values={"clip": "24.99"})
+    assert out["done"] and ids(b) == []
+    prices = yaml.safe_load((b.home / "creators" / "aria.yaml").read_text())["prices"]
+    assert prices == {"subscription": 9.99, "nude": 14.99, "xxx": 29.99, "clip": 24.99}
 
 
 def test_pictures_wait_for_nvidias_driver_and_need_a_card(tmp_path):
@@ -105,19 +128,62 @@ def test_accept_opens_a_terminal_for_password_steps(box):
     assert "sudo bash" in box.opened[-1][1] and "bau-search-setup.sh" in box.opened[-1][1]
 
 
-def test_without_a_screen_the_card_says_do_it_at_the_desktop(box, monkeypatch):
+def test_without_a_screen_the_card_says_where_to_type_it(box, monkeypatch):
     """Jarvis for good is a service with no screen, and the laptop's tunnel key has no shell:
-    a password step is done at the desktop's own terminal."""
+    with nobody signed in at the computer's own screen, the card gives the exact command."""
     monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.setattr(S, "_screen", lambda: None)
     out = S.run("nvidia", box.home, probe=box.probe)
     cmd = S._command("nvidia", box.home)
-    assert out["error"].endswith(f"Do this at the desktop, in a terminal: {cmd}")
-    assert "sudo bau-gpu-setup" in cmd and "laptop" not in out["error"]
+    assert out["error"].endswith(f"type this in a terminal on it: {cmd}")
+    assert "sudo bau-gpu-setup" in cmd
+
+
+class Sessions:
+    """Plays loginctl: list-sessions, then show-session per id."""
+
+    def __init__(self, **sessions):
+        self.sessions, self.calls = sessions, []
+
+    def __call__(self, cmd, **kw):
+        import subprocess
+        self.calls.append(cmd)
+        if cmd[1] == "list-sessions":
+            out = "".join(f"{sid} 1000 x seat0 1 user - no -\n" for sid in self.sessions)
+        else:
+            out = "".join(f"{k}={v}\n" for k, v in self.sessions[cmd[2]].items())
+        return subprocess.CompletedProcess(cmd, 0, out, "")
+
+
+def test_a_service_opens_the_window_on_the_owners_own_screen(monkeypatch):
+    # The owner's laptop, 2026-12-03: Jarvis runs as a service (no DISPLAY) while he is
+    # signed in at its screen as the same account; every password card said "no screen".
+    import getpass
+    monkeypatch.delenv("DISPLAY", raising=False)
+    me = getpass.getuser()
+    own = {"Name": me, "Type": "x11", "Active": "yes", "Remote": "no", "Display": ":0"}
+    assert S._screen(Sessions(**{"2": own}))["DISPLAY"] == ":0"
+
+
+@pytest.mark.parametrize("change", [{"Name": "someone-else"}, {"Remote": "yes"},
+                                    {"Active": "no"}, {"Type": "tty"}, {"Display": ""}])
+def test_never_another_users_remote_or_idle_screen(monkeypatch, change):
+    import getpass
+    monkeypatch.delenv("DISPLAY", raising=False)
+    own = {"Name": getpass.getuser(), "Type": "x11", "Active": "yes", "Remote": "no",
+           "Display": ":0"}
+    assert S._screen(Sessions(**{"2": {**own, **change}})) is None
+
+
+def test_a_screen_of_its_own_is_used_as_it_is(monkeypatch):
+    monkeypatch.setenv("DISPLAY", ":1")
+    assert S._screen(Sessions()) == {}
 
 
 def test_the_shipped_setup_scripts_are_the_installers_own():
     root = Path(__file__).resolve().parents[1]
-    for name in ("bau-pictures-setup.sh", "bau-search-setup.sh"):
+    for name in ("bau-pictures-setup.sh", "bau-search-setup.sh", "bau-video-setup.sh",
+                 "bau-pictures-cpu-setup.sh"):
         assert (root / "src/bau/data/setup" / name).read_text() == \
             (root / "installer" / name).read_text()
         assert S.script(name).exists()
@@ -125,13 +191,13 @@ def test_the_shipped_setup_scripts_are_the_installers_own():
 
 def test_prices_are_set_on_the_card_only_by_the_owners_accept(box):
     fields = S.form("prices")["fields"]
-    assert [f["name"] for f in fields] == ["subscription", "nude", "xxx"]
+    assert [f["name"] for f in fields] == ["subscription", "nude", "xxx", "clip"]
     assert all("options" not in f for f in fields)            # typed boxes, filled in, changeable
     out = S.run("prices", box.home, values={"subscription": "9.99", "nude": "14.99",
-                                            "xxx": "29.99"})
+                                            "xxx": "29.99", "clip": "19.99"})
     assert out["done"] and not box.opened                        # no terminal needed
     prof = yaml.safe_load((box.home / "creators" / "aria.yaml").read_text())
-    assert prof["prices"] == {"subscription": 9.99, "nude": 14.99, "xxx": 29.99}
+    assert prof["prices"] == {"subscription": 9.99, "nude": 14.99, "xxx": 29.99, "clip": 19.99}
     assert "prices" not in ids(box)
 
 
@@ -202,12 +268,12 @@ def test_jarvis_pops_every_waiting_step_up_once_and_accept_runs_it(tmp_path, mon
     monkeypatch.setattr(S, "_probe", b.probe)
     monkeypatch.setattr(S, "_terminal", b.terminal)
     j = Assistant(b.home)
-    first = j.setup_waiting()
+    first = [p for p in j.setup_waiting() if p["tool"] != "agent_approve"]
     assert [p["tool"] for p in first] == ["setup_step"] * 8
     assert "Accept" in first[0]["summary"] or first[0]["summary"]
     again = j.setup_waiting()                          # not stacked twice
     assert len([p for p in j.pending.values() if p.tool == "setup_step"]) == 8
-    assert {p["id"] for p in again} == {p["id"] for p in first}
+    assert {p["id"] for p in again if p["tool"] != "agent_approve"} == {p["id"] for p in first}
     nvidia = next(p for p in first if "NVIDIA" in p["summary"])
     with pytest.raises(PermissionError):
         j.confirm(nvidia["id"], True, "jarvis")          # only the owner accepts
@@ -222,7 +288,7 @@ def test_jarvis_pops_every_waiting_step_up_once_and_accept_runs_it(tmp_path, mon
     out = j.confirm(prices["id"], True, "human:owner", {"subscription": "abc"})
     assert out["retry"]                                  # still waiting until typed right
     out = j.confirm(prices["id"], True, "human:owner",
-                    {"subscription": "9.99", "nude": "20", "xxx": "40"})
+                    {"subscription": "9.99", "nude": "20", "xxx": "40", "clip": "25"})
     assert out["done"]
 
 
@@ -237,7 +303,9 @@ def test_the_page_shows_them_when_jarvis_opens():
     text = (Path(__file__).resolve().parents[1] / "src/bau/ui/jarvis_server.py").read_text()
     assert "setup_waiting()" in text
     page = (Path(__file__).resolve().parents[1] / "src/bau/ui/jarvis.html").read_text()
-    assert '/^(setup_step|autopilot_answer|fanvue_review)$/.test(showing.tool) ? "Accept"' in page
+    assert ('/^(setup_step|autopilot_answer|fanvue_review|fan_reply|fanvue_drop|'
+            'governor_finding|clip_post|clip_batch|agent_approve|work_review|work_hold|upgrade_decide)$/'
+            '.test(showing.tool) ? "Accept"') in page
     # typed boxes on cards come filled in from Fanvue's advice, and the greeting never takes
     # the keyboard from them
     assert "if (f.value !== undefined) { box.value = f.value; box.oninput(); }" in page
@@ -273,7 +341,7 @@ def test_the_cards_come_filled_in_from_fanvues_own_advice():
     from bau.fanvue import AUDIENCES, MAX_PER_DAY
     prices = {f["name"]: f for f in S.form("prices")["fields"]}
     assert {k: f["value"] for k, f in prices.items()} == {
-        "subscription": 9.99, "nude": 10.99, "xxx": 14.99}
+        "subscription": 9.99, "nude": 10.99, "xxx": 14.99, "clip": 14.99}
     assert not V.price_problems({k: f["value"] for k, f in prices.items()})  # Fanvue limits
     assert all("help.fanvue.com" in f["why"] for f in prices.values())       # the source is shown
     auto = {f["name"]: f for f in S.form("autopost")["fields"]}
@@ -344,6 +412,27 @@ def test_once_fanvue_and_autopost_are_on_the_automaton_card_starts_it(box, monke
     assert "automaton" not in ids(box) and "grow" not in ids(box)
 
 
+# The owner, 2026-11-20: the automaton card "errors and doesn't submit". Its dollar boxes have a
+# lowest value but no highest, and Accept's check read the highest: every Accept failed. The
+# test above called the step directly; this one goes through Jarvis's Accept, as the page does.
+def test_the_automaton_card_is_accepted_through_jarvis_as_the_page_sends_it(box, monkeypatch):
+    from bau.assistant import Assistant
+    fanvue_done(box.home, monkeypatch, automaton=False)
+    monkeypatch.setattr(S, "_probe", box.probe)
+    monkeypatch.setattr(S, "_terminal", box.terminal)
+    j = Assistant(box.home)
+    card = next(p for p in j.setup_waiting() if "Start the automaton" in p["summary"])
+    typed = {"days": "30", "budget": "0", "reinvest": "0", "cap": "0", "grow_at": "0"}
+    out = j.confirm(card["id"], True, "human:owner", {**typed, "budget": "inf"})
+    assert out["retry"] and "Dollars it may spend" in out["error"]   # not a real amount
+    out = j.confirm(card["id"], True, "human:owner", {**typed, "budget": "-5"})
+    assert out["retry"]                                              # below its lowest
+    out = j.confirm(card["id"], True, "human:owner", typed)
+    assert out["done"], out
+    from bau import automaton
+    assert automaton.load(box.home)["die_after_days"] == 30
+
+
 def test_on_the_laptop_station_only_updates_and_laws_can_wait(box, monkeypatch, tmp_path):
     # The desktop does the work: search, autopilot, pictures and Fanvue cards are its jobs.
     from bau import station
@@ -355,3 +444,102 @@ def test_on_the_laptop_station_only_updates_and_laws_can_wait(box, monkeypatch, 
     assert ids(box) == ["laws", "updates"]
     box.facts["update"] = "auto"
     assert ids(box) == ["laws"]
+
+
+
+def test_a_sign_in_from_before_fan_chat_brings_the_connect_card_back(box, monkeypatch):
+    # The owner, 2026-11-20: "the secret is already logged in, and the ID is already saved",
+    # so the chat permissions must be one Accept on the card and Allow on Fanvue.
+    import json
+    fanvue_done(box.home, monkeypatch)
+    assert "fanvue" not in ids(box)
+    f = box.home / "secrets" / "fanvue.json"
+    tok = json.loads(f.read_text())
+    tok["scope"] = "openid offline_access offline read:self write:post read:insights"
+    f.write_text(json.dumps(tok))
+    assert "fanvue" in ids(box)
+    assert "nothing to type" in S.BY_ID["fanvue"].why
+
+
+def test_no_profile_gets_a_card_and_accept_puts_the_starter_in_place(tmp_path):
+    """Found 2026-11-21: without a profile every Fanvue card stayed hidden, with no card."""
+    b = Box(tmp_path)
+    (b.home / "creators" / "aria.yaml").unlink()
+    assert "creator" in ids(b) and "fanvue_app" not in ids(b)
+    out = S.run("creator", b.home, probe=b.probe, terminal=b.terminal, owner="human:owner")
+    assert out["done"] and (b.home / "creators" / "aria.yaml").is_file() and not b.opened
+    assert "creator" not in ids(b) and "fanvue_app" in ids(b)
+
+
+def test_pictures_installed_but_stopped_get_a_start_card(tmp_path):
+    b = Box(tmp_path, driver=True, pictures=True)
+    assert "pictures_start" not in ids(b)                    # running
+    b.facts["pictures_running"] = False
+    assert "pictures" not in ids(b) and "pictures_start" in ids(b)
+    S.run("pictures_start", b.home, probe=b.probe, terminal=b.terminal, owner="human:owner")
+    assert b.opened[-1][1] == "sudo systemctl start bau-pictures.service"
+    assert "pictures_start" not in ids(Box(tmp_path / "x", driver=False, pictures=True))
+
+
+def test_without_an_nvidia_card_the_processor_pictures_card_shows(tmp_path):
+    # The owner's laptop (Intel graphics only, 2026-12-03): pictures on the processor instead.
+    laptop = Box(tmp_path / "a", nvidia=False)
+    assert "pictures_cpu" in ids(laptop) and "pictures" not in ids(laptop)
+    S.run("pictures_cpu", laptop.home, probe=laptop.probe, terminal=laptop.terminal,
+          owner="human:owner")
+    assert laptop.opened[-1][1].startswith("sudo bash ")
+    assert laptop.opened[-1][1].endswith("bau-pictures-cpu-setup.sh")
+    laptop.facts["pictures_cpu"] = True                         # installed: the card goes
+    assert "pictures_cpu" not in ids(laptop)
+    assert "pictures_cpu" not in ids(Box(tmp_path / "b", nvidia=True, driver=True))
+
+
+def test_under_16_gb_the_processor_pictures_card_is_not_offered(tmp_path):
+    # The owner's 8 GB laptop froze running it (2026-12-19): never offer it there.
+    laptop = Box(tmp_path / "a", nvidia=False)
+    laptop.facts["small_memory"] = True
+    assert "pictures_cpu" not in ids(laptop)
+
+
+def test_under_the_service_the_window_is_started_by_the_owners_session(monkeypatch):
+    # The owner's desktop (2026-12-06): Jarvis's service has NoNewPrivileges=yes and the
+    # window he opened inherited it, so sudo in it refused to run.
+    import subprocess
+    monkeypatch.setattr(S, "_screen", lambda: {"DISPLAY": ":0"})
+    monkeypatch.setattr(S.shutil, "which", lambda n: f"/usr/bin/{n}")
+    monkeypatch.setenv("BAU_HOME", "/var/lib/bau")
+    started, called = [], []
+
+    def call(argv, **kw):
+        called.append(argv)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+    assert S._terminal("t", "sudo bau update now", start=lambda a, **k: started.append(a),
+                       barred=lambda: True, call=call)
+    (argv,) = called
+    assert not started                                   # never our own child
+    assert argv[:3] == ["/usr/bin/systemd-run", "--user", "--quiet"]
+    assert "--setenv=DISPLAY=:0" in argv and "--setenv=BAU_HOME=/var/lib/bau" in argv
+    assert argv[argv.index("--") + 1] == "/usr/bin/xfce4-terminal"
+    failed = S._terminal("t", "x", start=lambda a, **k: None, barred=lambda: True,
+                         call=lambda a, **k: subprocess.CompletedProcess(a, 1, "", "no bus"))
+    assert failed is False                               # the card gives the command instead
+
+
+def test_outside_the_service_the_window_opens_as_before(monkeypatch):
+    monkeypatch.setattr(S, "_screen", lambda: {"DISPLAY": ":0"})
+    monkeypatch.setattr(S.shutil, "which", lambda n: f"/usr/bin/{n}")
+    started = []
+    assert S._terminal("t", "x", start=lambda a, **k: started.append(a), barred=lambda: False,
+                       call=lambda *a, **k: 1 / 0)
+    assert started[0][0] == "/usr/bin/xfce4-terminal"
+
+
+def test_no_new_privileges_is_read_from_the_process():
+    import subprocess
+    import sys
+    if not S.shutil.which("setpriv"):
+        pytest.skip("no setpriv here")
+    code = "from bau.setup_steps import _no_new_privs as f; print(f())"
+    out = subprocess.run(["setpriv", "--no-new-privs", sys.executable, "-c", code],
+                         capture_output=True, text=True).stdout.strip()
+    assert out == "True"

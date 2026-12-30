@@ -232,3 +232,143 @@ def test_without_bubblewrap_the_proposed_code_does_not_run(repo, tmp_path, monke
     pid = s.propose({"src/bau/thing.py": "VALUE = 2\n"}, "two")["proposal"]
     r = s.test(pid)
     assert not r["passed"] and "bubblewrap" in r["output"]
+
+
+# ---------------------------------------------------------------- a draft pull request
+# The owner's ask (2026-12-06): a tested change can open as a draft pull request on its own
+# jarvis/ branch, on the owner's Accept. Real git against a local bare "origin"; gh is faked.
+needs_git = pytest.mark.skipif(not shutil.which("git"), reason="no git here")
+
+
+def git(cwd, *args):
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True,
+                          text=True).stdout.strip()
+
+
+@pytest.fixture
+def cloned(repo, tmp_path):
+    origin = tmp_path / "origin.git"
+    git(tmp_path, "init", "--quiet", "--bare", "-b", "main", str(origin))
+    git(repo, "init", "--quiet", "-b", "main")
+    git(repo, "add", "-A")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t.invalid", "commit", "-qm", "start")
+    git(repo, "remote", "add", "origin", str(origin))
+    git(repo, "push", "-q", "origin", "main")
+    git(repo, "remote", "set-head", "origin", "main")
+    return repo, origin
+
+
+def fake_gh(calls, fail=False):
+    def cmd(argv, cwd):
+        if argv[0] == "gh":
+            calls.append(argv)
+            if fail:
+                return subprocess.CompletedProcess(argv, 1, "", "gh: not logged in")
+            return subprocess.CompletedProcess(argv, 0, "https://github.com/o/r/pull/7\n", "")
+        return SelfLab._git(argv, cwd)
+    return cmd
+
+
+def ready_lab(repo, home, cmd):
+    s = SelfLab(root=repo, home=home, audit=AuditLog(home / "audit" / "chain.jsonl"),
+                runner=ok, cmd=cmd)
+    pid = s.propose({"src/bau/thing.py": "VALUE = 2\n"}, "make the value two")["proposal"]
+    s.test(pid)
+    return s, pid
+
+
+@needs_git
+def test_a_tested_change_opens_as_a_draft_on_its_own_branch(cloned, tmp_path):
+    repo, origin = cloned
+    calls = []
+    s, pid = ready_lab(repo, tmp_path / "home", fake_gh(calls))
+    assert "draft pull request" in s.pr_card(pid)["summary"]
+    out = s.open_pr(pid, "human:owner")
+    assert out["pull_request"] == "https://github.com/o/r/pull/7" and out["draft"]
+    branch = f"jarvis/{pid}"
+    assert git(origin, "show", f"{branch}:src/bau/thing.py") == "VALUE = 2"
+    assert git(origin, "show", "main:src/bau/thing.py") == "VALUE = 1"       # main untouched
+    assert (repo / "src" / "bau" / "thing.py").read_text() == "VALUE = 1\n"  # tree untouched
+    assert git(repo, "branch", "--show-current") == "main"
+    assert git(repo, "branch", "--list", branch) == ""                     # no leftovers
+    assert git(repo, "worktree", "list").count("\n") == 0
+    (gh,) = calls
+    assert gh[:3] == ["gh", "pr", "create"] and "--draft" in gh
+    assert gh[gh.index("--base") + 1] == "main" and gh[gh.index("--head") + 1] == branch
+    assert '"selfmod.pr_opened"' in (tmp_path / "home" / "audit" / "chain.jsonl").read_text()
+    with pytest.raises(SelfModError, match="already open"):
+        s.open_pr(pid, "human:owner")
+
+
+@needs_git
+def test_only_the_owner_and_only_what_the_card_showed(cloned, tmp_path):
+    repo, origin = cloned
+    s, pid = ready_lab(repo, tmp_path / "home", fake_gh([]))
+    with pytest.raises(SelfModError, match="not the one on your card"):
+        s.open_pr(pid, "human:owner")
+    s.pr_card(pid)
+    with pytest.raises(PermissionError):
+        s.open_pr(pid, "jarvis")
+    untested = s.propose({"src/bau/thing.py": "VALUE = 3\n"}, "three")["proposal"]
+    with pytest.raises(SelfModError, match="tests have not passed"):
+        s.pr_card(untested)
+    assert git(origin, "branch", "--list", "jarvis/*") == ""
+
+
+@needs_git
+def test_a_change_on_main_since_the_test_is_refused(cloned, tmp_path):
+    repo, origin = cloned
+    s, pid = ready_lab(repo, tmp_path / "home", fake_gh([]))
+    s.pr_card(pid)
+    other = tmp_path / "other"
+    git(tmp_path, "clone", "-q", str(origin), str(other))
+    (other / "src" / "bau" / "thing.py").write_text("VALUE = 5\n")
+    git(other, "-c", "user.name=t", "-c", "user.email=t@t.invalid", "commit", "-qam", "five")
+    git(other, "push", "-q", "origin", "main")
+    with pytest.raises(SelfModError, match="propose again"):
+        s.open_pr(pid, "human:owner")
+    assert git(origin, "branch", "--list", "jarvis/*") == ""
+
+
+@needs_git
+def test_when_gh_fails_a_retry_opens_the_pr_without_pushing_again(cloned, tmp_path):
+    repo, origin = cloned
+    s, pid = ready_lab(repo, tmp_path / "home", fake_gh([], fail=True))
+    s.pr_card(pid)
+    with pytest.raises(SelfModError, match="not logged in"):
+        s.open_pr(pid, "human:owner")
+    first = git(origin, "rev-parse", f"jarvis/{pid}")
+    calls = []
+    s.cmd = fake_gh(calls)
+    assert s.open_pr(pid, "human:owner")["pull_request"].endswith("/pull/7")
+    assert git(origin, "rev-parse", f"jarvis/{pid}") == first and len(calls) == 1
+
+
+def test_jarvis_stages_the_pull_request_for_the_owner(repo, tmp_path):
+    a = Assistant(tmp_path / "home", None, {}, "human:owner",
+                  AuditLog(tmp_path / "home" / "audit" / "chain.jsonl", key=b""))
+    a.selflab = lab(repo, tmp_path / "home")
+    pid = a.selflab.propose({"src/bau/thing.py": "VALUE = 2\n"}, "two")["proposal"]
+    a.selflab.test(pid)
+    staged = a._run_tool("self_pr", {"proposal": pid})[0]
+    assert staged["status"] == "PENDING_OWNER_CONFIRMATION"
+    assert "never main" in a.pending[staged["pending_id"]].summary
+    with pytest.raises(PermissionError):
+        a.confirm(staged["pending_id"], True, "jarvis")
+
+
+@needs_git
+def test_the_owner_points_the_lab_at_a_git_checkout(cloned, tmp_path):
+    from bau import selfmod
+    repo, _ = cloned
+    home = tmp_path / "home"
+    assert selfmod.repo(home) is None                          # default: the installed copy
+    with pytest.raises(PermissionError):
+        selfmod.set_repo(str(repo), "jarvis", home)
+    with pytest.raises(SelfModError, match="not a git checkout"):
+        selfmod.set_repo(str(tmp_path), "human:owner", home)
+    selfmod.set_repo(str(repo), "human:owner", home)
+    assert SelfLab(home=home).root == repo.resolve()
+    assert '"selfmod.repo_set"' in (home / "audit" / "chain.jsonl").read_text()
+    shutil.rmtree(repo / ".git")                               # gone: back to the default
+    assert selfmod.repo(home) is None

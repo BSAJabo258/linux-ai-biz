@@ -27,11 +27,27 @@ NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*(API_KEY[A-Z0-9_]*|_KEY|_TOKEN|_SECRET|_C
                      r"|_KEY_ID)$")
 NEVER = ("BAU_", "LD_", "PYTHON")
 PLATFORMS = ("TIKTOK_", "YOUTUBE_", "INSTAGRAM_", "FACEBOOK_", "META_", "PINTEREST_",
-             "TWITTER_", "X_", "LINKEDIN_", "AYRSHARE_", "FANVUE_")
+             "TWITTER_", "X_", "LINKEDIN_", "AYRSHARE_", "FANVUE_", "PAYPAL_",
+             "GUMROAD_")
 
 
 class KeyFileError(ValueError):
     pass
+
+
+def secret_name(name: str) -> bool:
+    """A variable that may hold a key, token or password (audit 2026-11-20)."""
+    u = name.upper()
+    return bool(NAME_RE.match(u)) or any(w in u for w in ("API_KEY", "SECRET", "TOKEN",
+                                                          "PASSWORD", "PASSPHRASE"))
+
+
+def safe_env(env: dict[str, str] | None = None) -> dict[str, str]:
+    """This process's environment without its keys, for a program BAU starts on a model's
+    or an outside page's behalf (a terminal command in `bau hands`, yt-dlp): such a program
+    never sees the API keys `load_env_file` brought into this process."""
+    return {k: v for k, v in (os.environ if env is None else env).items()
+            if not secret_name(k)}
 
 
 def decrypt(path: Path, passphrase: str) -> str:

@@ -14,6 +14,11 @@ from bau.models.providers import ScriptedProvider
 
 
 def make(home, script=None, **kw):
+    # The shipped agents are approved here, as the owner does once, so their approval cards
+    # (2026-11-20) do not stand in front of what these tests look at.
+    from bau import agentfolders as AF
+    for name in AF.names(home):
+        AF.approve(name, "human:owner", home)
     audit = AuditLog(home / "audit" / "chain.jsonl", key=b"")
     prov = ScriptedProvider(script=list(script)) if script is not None else None
     return Assistant(home, prov, {}, kw.pop("owner", "human:owner"), audit, **kw)
@@ -254,6 +259,32 @@ def test_server_guards(server):
     assert code == 200 and st["mode"] == "model" and st["pending"] == []
 
 
+def test_world_alone_is_guarded_like_jarvis(server):
+    # /world (docs/IPHONE.md) is the same page in game mode: the same key, the same hosts.
+    url, a, client = server
+    assert call(url, "/world", raw=True)[0] == 403
+    code, page = call(url, "/world?k=k123", raw=True)
+    assert code == 200 and b'location.pathname === "/world"' in page
+    assert b"viewport-fit=cover" in page and b"apple-mobile-web-app-capable" in page
+    assert call(url, "/world?k=k123", headers={"Host": "bau.tail1.ts.net"}, raw=True)[0] == 421
+
+
+def test_the_phone_name_is_answered_only_when_the_owner_allowed_it(tmp_path, engine,
+                                                                   monkeypatch):
+    from bau.ui.jarvis_server import serve
+    monkeypatch.setenv("BAU_UI_ALLOWED_HOSTS", "bau.tail1.ts.net")
+    srv, _ = serve(make(tmp_path, script=["ok"]), Voice(tmp_path), 0, key="k123")
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url, name = f"http://127.0.0.1:{srv.server_address[1]}", {"Host": "bau.tail1.ts.net"}
+    try:
+        assert call(url, "/world?k=k123", headers=name, raw=True)[0] == 200
+        assert call(url, "/world", headers=name, raw=True)[0] == 403        # key still needed
+        assert call(url, "/api/state", headers={**name, "X-Jarvis-Key": ""})[0] == 403
+        assert call(url, "/world?k=k123", headers={"Host": "other.ts.net"}, raw=True)[0] == 421
+    finally:
+        srv.shutdown()
+
+
 def test_server_conversation_confirm_and_preview(server):
     url, a, client = server
     code, r = call(url, "/api/ask", {"text": "post the video"})
@@ -324,6 +355,9 @@ def test_slow_model_answers_as_a_job_the_page_checks_back_on(tmp_path, monkeypat
             return super().complete(*a, **kw)
 
     monkeypatch.setattr(jarvis_server, "QUICK_REPLY", 0.1)
+    from bau import agentfolders as AF  # approved once, as the owner does (2026-11-20)
+    for name in AF.names(tmp_path):
+        AF.approve(name, "human:owner", tmp_path)
     a = Assistant(tmp_path, Slow(script=["Here you are."]), {}, "human:owner",
                   AuditLog(tmp_path / "audit" / "chain.jsonl", key=b""))
     srv, _ = serve(a, Voice(tmp_path), 0, key="k123")
@@ -444,3 +478,35 @@ def test_warm_never_spends_money_on_a_cloud_model(tmp_path):
     a.model = {"id": "claude-opus-5-5", "deployment": "cloud"}
     assert a.warm() is False and a.provider.calls == []
     assert make(tmp_path).warm() is False                    # no model at all: nothing to do
+
+
+def test_a_card_with_choices_cannot_be_answered_by_voice(server):
+    # The owner's choice, 2026-11-20: choices (here TikTok's audience) are made with a click.
+    url, a, client = server
+    code, r = call(url, "/api/ask", {"text": "post the video"})
+    pid = r["pending"][0]["id"]
+    assert r["pending"][0]["voice"] is False
+    code, out = call(url, "/api/confirm", {"id": pid, "approve": True, "via": "voice"})
+    assert code == 200 and out["retry"] and pid in a.pending
+    assert not client.http.json_of("/video/init/")                    # nothing posted
+
+
+def test_plan_mission_offers_only_real_mission_types(tmp_path):
+    """The owner, 2026-12-20: "unknown mission type; known: [...]" after the model made one up.
+    The tool's schema lists the catalogue's own types, and a made-up one is still refused."""
+    from bau.jarvis import mission_types
+    a = make(tmp_path)
+    t = a.tools["plan_mission"]
+    schema = t.schema
+    assert schema["properties"]["mission_type"]["enum"] == sorted(mission_types(tmp_path))
+    assert "research" in schema["properties"]["mission_type"]["enum"]
+    assert "unknown mission type" in a.t_plan_mission("market_scan", "look around")["error"]
+
+
+def test_mansion_needs_the_key_and_carries_the_waiting_cards(server):
+    url, a, client = server
+    assert call(url, "/api/mansion", headers={"X-Jarvis-Key": "nope"})[0] == 403
+    code, m = call(url, "/api/mansion")
+    assert code == 200 and m["agents"][0]["name"] == "jarvis"
+    assert m["pending"] == [p.public() for p in a.pending.values()]
+    assert m["income"]["all_usd"] == 0.0

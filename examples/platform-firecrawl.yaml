@@ -1,0 +1,29 @@
+# Firecrawl policy record (bau platform add examples/platform-firecrawl.yaml), for the trend
+# hunter (src/bau/trends.py). A research source only: BAU never posts through it. Facts
+# checked on 2026-12-21 against docs.firecrawl.dev/api-reference/endpoint/search.
+# Re-verify and bump last_verified at least every 90 days.
+platform: firecrawl
+policy_version: "Search API v2 (checked 2026-12-21)"
+ai_content_policy: Not applicable (BAU reads search results; nothing is published here).
+copyright_policy: >-
+  Only titles, short descriptions and links are kept as evidence; pages are not copied into
+  posts, and every post is BAU's own original content.
+music_policy: Not applicable.
+advertising_policy: >-
+  Not applicable here. The affiliate posts that use this research carry the offer's
+  disclosure line (us-ftc-endorsement-guides), checked when the owner adds the offer.
+commercial_content_policy: Not applicable (research only).
+api_policy: >-
+  POST https://api.firecrawl.dev/v2/search with Authorization: Bearer <key> and JSON
+  {query, limit, sources, lane}. Lane "instant" (the default) costs 2 credits per 10 results;
+  "ultra" adds paid sources at their own price (up to 20 credits a search) and BAU never uses
+  it. The answer reports creditsUsed.
+automation_policy: >-
+  Jarvis searches only inside the owner's daily and monthly credit caps (bau trends cap, at a
+  terminal, no defaults); the cost is worked out before sending and a search that would pass
+  either cap is not sent. Results are stored as data and never handed to a model from here.
+account_limits: The owner's decision of 2026-12-21 is a separate key for Jarvis, 25 credits a day, the 1,000-credit free allowance a month, no paid overage, auto-reload off (set in his Firecrawl account).
+appeal_process: Firecrawl support (docs.firecrawl.dev).
+requires_ai_label: false
+source_url: https://docs.firecrawl.dev/api-reference/endpoint/search
+last_verified: 2026-12-21
