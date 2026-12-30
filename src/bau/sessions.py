@@ -91,10 +91,13 @@ def jobs(home: Path) -> list[dict[str, Any]]:
 
 def add(home: Path, src: Path, creator: str, by: str, consent: bool,
         started_at: str | None = None, seconds: int = 30, count: int = 3,
-        ai_made: bool = False) -> dict[str, Any]:
+        ai_made: bool = False, ended_at: str | None = None,
+        consent_record: dict[str, Any] | None = None) -> dict[str, Any]:
     """Copy one recording into a new job (or return the job that already has it).
     ``ai_made``: the creator or the footage is AI-generated (a virtual creator such as one made
-    with `bau creator`), so every clip is labeled as AI-made wherever it is posted."""
+    with `bau creator`), so every clip is labeled as AI-made wherever it is posted.
+    ``consent_record``: who said the people agreed, and when (session_watch passes the owner's
+    standing word for the folder); by default the one adding it, now."""
     if not consent:
         raise SessionError("say that everyone in the recording agreed to it being clipped "
                            "(--consent)")
@@ -118,10 +121,12 @@ def add(home: Path, src: Path, creator: str, by: str, consent: bool,
         shutil.rmtree(d)
         raise SessionError("the copy of the recording does not match it: nothing was kept")
     job = {"job_id": job_id, "creator": creator.strip(), "added_by": by, "consent": True,
+           "consent_record": consent_record or {"by": by, "at": _now(), "said": "--consent"},
            "ai_made": bool(ai_made),
            "source": {"name": src.name, "file": str(dest.relative_to(home)), "sha256": sha,
                       "bytes": dest.stat().st_size},
-           "started_at": started_at, "ingested_at": _now(), "seconds": seconds, "count": count,
+           "started_at": started_at, "ended_at": ended_at, "ingested_at": _now(),
+           "seconds": seconds, "count": count,
            "status": "NEW", "done": [], "errors": [], "retries": 0, "outputs": {}}
     _save(home, job)
     _audit(home).append("session.added", by, {"job": job_id, "creator": job["creator"],
