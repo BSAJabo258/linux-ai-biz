@@ -12,7 +12,9 @@ Steps: ``analyze`` (the loudness of every second, ffmpeg's own meter, as clips.p
 ``moments`` (the loudest moments, each far from the others), ``clips`` (one vertical
 1080x1920 clip per moment, clips.render), ``highlight`` (the clips joined in order into one
 reel), ``words`` (what is said in each clip, from the local Whisper on 127.0.0.1:8767 when it
-answers; a clip without words is said, not invented). Then the job waits for the owner's
+answers; a clip without words is said, not invented), ``versions`` (each clip in 9:16, 16:9
+and 1:1 with its captions, the creator's branding and the AI label burned in:
+session_media.py). Then the job waits for the owner's
 review (status REVIEW): nothing here posts anything.
 
 Only recordings the owner adds, from his own computer; nothing is downloaded. The session's
@@ -38,7 +40,7 @@ from .audit import AuditLog
 from .home import atomic_write_json
 
 Run = Callable[..., subprocess.CompletedProcess]
-STEPS = ("analyze", "moments", "clips", "highlight", "words")
+STEPS = ("analyze", "moments", "clips", "highlight", "words", "versions")
 VIDEO_TYPES = {".mp4", ".mov", ".mkv", ".webm", ".flv", ".ts"}
 MAX_CLIPS = 20
 
@@ -171,13 +173,48 @@ def _default_listen(wav: bytes) -> str:
     return _listen(wav)
 
 
+def _versions(home: Path, job: dict[str, Any], src: Path, run: Run) -> None:
+    """Each clip in 9:16, 16:9 and 1:1 with its captions, the creator's branding and, for an
+    AI-made session, the AI label burned in (session_media.py)."""
+    from . import session_media as M
+    d = _dir(home) / job["job_id"]
+    (d / "versions").mkdir(exist_ok=True)
+    levels = [tuple(x) for x in json.loads((d / "levels.json").read_text())]
+    prof = M.profile(home, job["creator"])
+    logo = home / prof["logo"] if prof.get("logo") else None
+    if logo is not None and not logo.is_file():
+        logo = None
+    for n, c in enumerate(job["outputs"]["clips"], 1):
+        seconds = c["end"] - c["start"]
+        if c.get("segments"):                 # timed by the speech itself
+            caps = [(s["start"], s["end"], s["text"]) for s in c["segments"]]
+            c["captions_timing"] = "speech"
+        else:
+            caps = M.timed_by_sound(M.lines(c.get("words") or ""), levels, c["start"],
+                                    c["end"])
+            c["captions_timing"] = "sound" if caps else "no words"
+        c["versions"] = {}
+        for shape in M.SHAPES:
+            tag = shape.replace(":", "x")
+            script = d / "versions" / f"clip_{n:02d}_{tag}.ass"
+            script.write_text(M.ass(shape, caps, seconds, handle=prof.get("handle", ""),
+                                    ai_label=bool(job.get("ai_made")),
+                                    color=prof.get("color", "#000000")))
+            out = d / "versions" / f"clip_{n:02d}_{tag}.mp4"
+            M.render(src, out, shape, c["start"], seconds, script, logo, run)
+            c["versions"][shape] = {"file": str(out.relative_to(home)), "sha256": _sha256(out),
+                                    "captions": len(caps), "ai_label": bool(job.get("ai_made")),
+                                    "handle": prof.get("handle", "")}
+
+
 def run_job(home: Path, job_id: str, by: str, run: Run = subprocess.run,
             listen: Callable[[bytes], str] | None = None) -> dict[str, Any]:
     """Do every step not done yet, in order, saving after each. A failure is recorded on the
     job (step, error, time) and raised; running again carries on from that step."""
     job = get(home, job_id)
-    if job["status"] in ("REVIEW", "DROPPED"):
-        return job
+    if job["status"] in ("QUEUED", "DROPPED") or (
+            job["status"] == "REVIEW" and all(s in job["done"] for s in STEPS)):
+        return job                    # a job made before a new step was added gets that step
     d = _dir(home) / job_id
     if job["errors"]:
         job["retries"] += 1
@@ -225,6 +262,8 @@ def run_job(home: Path, job_id: str, by: str, run: Run = subprocess.run,
                         c["words_from"] = "local Whisper" if c["words"] else "no speech heard"
                     except Exception as e:  # noqa: BLE001  the words are optional; say why
                         c["words"], c["words_from"] = "", f"not available: {str(e)[:120]}"
+            elif step == "versions":
+                _versions(home, job, src, run)
             job["done"].append(step)
             _save(home, job)
     except Exception as e:
@@ -265,8 +304,9 @@ def queue(home: Path, job_id: str, platforms: list[str], by: str, title: str,
         if not todo:
             continue
         copy = media / f"{job_id}_clip_{n:02d}.mp4"
+        best = (c.get("versions") or {}).get("9:16", {}).get("file") or c["file"]
         if not copy.exists():
-            shutil.copy2(home / c["file"], copy)
+            shutil.copy2(home / best, copy)   # the captioned, branded vertical one when made
         name = title.strip() if len(clip_list) == 1 else f"{title.strip()} ({n}/{len(clip_list)})"
         words = (description or c.get("words") or "").strip()
         for r in hub.queue(copy, todo, by, title=name, description=words,

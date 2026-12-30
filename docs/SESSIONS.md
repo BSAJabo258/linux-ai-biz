@@ -32,6 +32,7 @@ twice is the same job. Each step is saved when it finishes:
 | clips | one vertical 1080x1920 clip per moment, `clips/clip_01.mp4` and on |
 | highlight | the clips joined in order into `highlight.mp4` |
 | words | what is said in each clip, from the local Whisper on 127.0.0.1:8767; when it does not answer, the clip says why instead of words |
+| versions | each clip again in 9:16 (1080x1920), 16:9 (1920x1080) and 1:1 (1080x1080) with captions, the creator's branding and, for an `--ai-made` session, "AI-generated" burned in: `versions/clip_01_9x16.mp4` and on |
 
 A failure is written on the job with its step and time, and the recording is untouched.
 `bau session run` again carries on from that step; finished steps are not done twice.
@@ -51,6 +52,25 @@ titled "Liv live (1/3)" and on, with what is said in it as the description unles
 as altered or synthetic content). Nothing posts here: each item waits on its platform's card
 (`bau publish queue`, or Jarvis), and only your Accept posts it, once. Running the command again
 does not queue a clip twice.
+
+## Captions, branding and shapes
+
+Each version is cut from the untouched recording at the clip's moment, so nothing is scaled
+twice. The picture fills the shape over a blurred copy of itself; nothing is stretched.
+
+Captions are what is said in the clip, five words to a line. The local Whisper gives text
+without times, so each line is placed on the seconds of the clip that have sound in them, in
+order (the job says `captions_timing: sound`). That is close, not exact to the word. A clip
+with no words heard gets no captions. Set a creator's branding once:
+
+```bash
+bau session brand Liv --handle @liv --logo ~/Pictures/liv-logo.png --color "#ff3399"
+```
+
+The handle sits top left, the AI label top right, the logo bottom right, and the colour is the
+captions' outline. `bau session queue` sends the captioned, branded 9:16 version; the 16:9 and
+1:1 files are in the job's `versions/` folder for other places. A job made before this step
+existed gets it on its next `bau session run`.
 
 ## Notice sessions on their own
 
@@ -77,5 +97,3 @@ night jobs (autopilot) do not watch it.
 ## Not done yet
 
 - One review card in Jarvis for a whole session (today each clip has its platform's card).
-- Captions burned into the picture, and 16:9 and 1:1 versions.
-- Branding per creator (an overlay, as campaign clips have).

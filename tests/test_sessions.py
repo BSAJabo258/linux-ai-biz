@@ -88,7 +88,7 @@ def test_failure_is_recorded_and_the_job_carries_on(tmp_path, recording):
     calls = {"render": 0, "concat": 0}
 
     def flaky(args, **kw):
-        if "-filter_complex" in args:
+        if "-filter_complex" in args and "/clips/" in args[-1]:   # a clip, not a version
             calls["render"] += 1
         if "concat" in args:
             calls["concat"] += 1
