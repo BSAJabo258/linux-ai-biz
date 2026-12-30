@@ -37,9 +37,24 @@ A failure is written on the job with its step and time, and the recording is unt
 `bau session run` again carries on from that step; finished steps are not done twice.
 When every step is done the job's status is REVIEW.
 
+## Send the clips on
+
+After you have watched them:
+
+```bash
+bau session queue ss_0123456789 --platform youtube --platform tiktok --title "Liv live"
+```
+
+Each clip is copied once into `BAU_HOME/artifacts/media` and put in each platform's queue,
+titled "Liv live (1/3)" and on, with what is said in it as the description unless you give
+`--description`. A job added with `--ai-made` is labeled AI-made on every platform (on YouTube
+as altered or synthetic content). Nothing posts here: each item waits on its platform's card
+(`bau publish queue`, or Jarvis), and only your Accept posts it, once. Running the command again
+does not queue a clip twice.
+
 ## Not done yet
 
 - Finding the start and end of a live session by itself: today you add the recording.
-- A review card in Jarvis and sending the clips to the publishing hub.
+- One review card in Jarvis for a whole session (today each clip has its platform's card).
 - Captions burned into the picture, and 16:9 and 1:1 versions.
 - Branding per creator (an overlay, as campaign clips have).

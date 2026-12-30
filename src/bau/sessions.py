@@ -233,3 +233,43 @@ def run_job(home: Path, job_id: str, by: str, run: Run = subprocess.run,
     _audit(home).append("session.ready", by, {"job": job_id,
                                                "clips": len(job["outputs"]["clips"])})
     return job
+
+
+def queue(home: Path, job_id: str, platforms: list[str], by: str, title: str,
+          description: str = "", hub: Any = None, engine: Any = None) -> dict[str, Any]:
+    """The owner sends a reviewed job's clips to the publishing hub's queues (YouTube Shorts,
+    TikTok). Nothing posts here: each platform's own card and the owner's Accept do that.
+    Each clip is copied once into BAU_HOME/artifacts/media (the queues read only from there),
+    with the job's AI label."""
+    from .publishing import Hub
+    if not by.startswith("human:"):
+        raise PermissionError("only the owner sends a session's clips on")
+    job = get(home, job_id)
+    if job["status"] not in ("REVIEW", "QUEUED"):
+        raise SessionError(f"job {job_id} is {job['status']}: run it to REVIEW first")
+    if not title.strip():
+        raise SessionError("give the clips a title (--title)")
+    hub = hub or Hub(home)
+    media = home / "artifacts" / "media"
+    media.mkdir(parents=True, exist_ok=True)
+    sent = job["outputs"].setdefault("queued", [])
+    already = {(q["clip"], q["platform"]) for q in sent}
+    clip_list = job["outputs"]["clips"]
+    for n, c in enumerate(clip_list, 1):
+        todo = [p for p in platforms if (c["file"], p) not in already]
+        if not todo:
+            continue
+        copy = media / f"{job_id}_clip_{n:02d}.mp4"
+        if not copy.exists():
+            shutil.copy2(home / c["file"], copy)
+        name = title.strip() if len(clip_list) == 1 else f"{title.strip()} ({n}/{len(clip_list)})"
+        words = (description or c.get("words") or "").strip()
+        for r in hub.queue(copy, todo, by, title=name, description=words,
+                           is_aigc=bool(job.get("ai_made")) or None, engine=engine):
+            sent.append({"clip": c["file"], "platform": r["platform"],
+                         "item_id": r.get("item_id"), "ok": r.get("ok", True),
+                         "problems": r.get("problems", [])})
+    job["status"] = "QUEUED"
+    _save(home, job)
+    _audit(home).append("session.queued", by, {"job": job_id, "platforms": platforms})
+    return job

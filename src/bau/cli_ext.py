@@ -2283,6 +2283,9 @@ def cmd_session(a):
             job = sessions.run_job(home, a.job_id, who)
         elif a.session_cmd == "show":
             job = sessions.get(home, a.job_id)
+        elif a.session_cmd == "queue":
+            job = sessions.queue(home, a.job_id, a.platform, _human(), a.title,
+                                 a.description or "", engine=_engine())
         else:
             _out([{k: j.get(k) for k in ("job_id", "creator", "status", "ingested_at")}
                   | {"clips": len((j.get("outputs") or {}).get("clips") or [])}
@@ -3516,6 +3519,13 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("job_id")
     x = w.add_parser("show", help="one job's whole record")
     x.add_argument("job_id")
+    x = w.add_parser("queue", help="you: send a reviewed job's clips to the publishing queues "
+                     "(each platform's card posts, on your Accept)")
+    x.add_argument("job_id")
+    x.add_argument("--platform", action="append", required=True,
+                   choices=["youtube", "tiktok"], help="repeat for several")
+    x.add_argument("--title", required=True)
+    x.add_argument("--description", help="default: what is said in each clip")
     w.add_parser("list", help="every job, newest first")
     s.set_defaults(fn=cmd_session)
 
