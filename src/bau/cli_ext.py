@@ -748,6 +748,20 @@ def cmd_money(a):
     return EXIT_OK if s.get("station") or s["ready"] == s["of"] else EXIT_BLOCKED
 
 
+def cmd_ram(a):
+    """Memory on this computer (docs/RAM.md): what fills it, and with `guard` (root) each BAU
+    model capped so it, never the desktop, is stopped when memory runs out."""
+    from . import ram
+    if a.ram_cmd == "guard":
+        if os.geteuid() != 0:
+            print("bau ram guard: run it with sudo: sudo bau ram guard", file=sys.stderr)
+            return EXIT_BLOCKED
+        _out(ram.guard())
+        return EXIT_OK
+    _out(ram.report())
+    return EXIT_OK
+
+
 def cmd_desk(a):
     """Each department's desk, read only (docs/DESK.md)."""
     from .desk import desk
@@ -3553,6 +3567,13 @@ def register(sub: argparse._SubParsersAction) -> None:
     s = sub.add_parser("money", help="is the money machine running: every link from the "
                        "creator to Fanvue earnings, read live, with the fix (docs/MONEY.md)")
     s.set_defaults(fn=cmd_money)
+
+    s = sub.add_parser("ram", help="memory on this computer: what fills it and what to do "
+                                   "(docs/RAM.md)")
+    w = s.add_subparsers(dest="ram_cmd")
+    w.add_parser("guard", help="root: cap each BAU model service so a full memory stops the "
+                               "model, never the desktop")
+    s.set_defaults(fn=cmd_ram)
 
     s = sub.add_parser("desk", help="each department's desk: what it does, what you do, where "
                        "its work stands, the next step; read only (docs/DESK.md)")

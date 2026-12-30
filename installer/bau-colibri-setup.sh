@@ -110,8 +110,11 @@ say "6/6 The service (this computer only, no network)..."
 if [[ ! -f ${ENV_FILE} ]]; then
   install -d -m 0755 /etc/bau
   # Experts kept in memory per layer: 32 is Colibri's measured 6.5 GB (docs/qwen36.md).
-  # Lower it (16) if the laptop runs short of memory; higher answers faster.
-  printf 'COLI_CAP=32\n' > "${ENV_FILE}"
+  # Lower answers slower but needs less; under 12 GB it starts at 16 (docs/RAM.md: 6.5 GB
+  # beside Chrome and the desktop froze the 8 GB laptop).
+  cap=32
+  (( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) < 12 * 1024 * 1024 )) && cap=16
+  printf 'COLI_CAP=%s\n' "${cap}" > "${ENV_FILE}"
 fi
 cat > "${UNIT}" <<EOF
 [Unit]
@@ -129,6 +132,10 @@ Restart=on-failure
 RestartSec=10
 # When memory runs out, Linux stops this model first instead of the desktop or Jarvis.
 OOMScoreAdjust=500
+# Capped at a share of this computer's memory (docs/RAM.md; src/bau/ram.py GUARD): past
+# MemoryHigh it is slowed, past MemoryMax only it is stopped, never the desktop.
+MemoryHigh=70%
+MemoryMax=80%
 UMask=0007
 NoNewPrivileges=yes
 PrivateTmp=yes
