@@ -38,7 +38,22 @@ A failure is written on the job with its step and time, and the recording is unt
 `bau session run` again carries on from that step; finished steps are not done twice.
 When every step is done the job's status is REVIEW.
 
-## Send the clips on
+## One card per session
+
+When a job reaches REVIEW, Jarvis shows one card for the whole session: every clip with its
+length, where it starts and what is said in it, the highlight reel, the AI label, and the
+first clip's captioned vertical version to play. You fill in:
+
+- the title (each clip gets "Title (1/3)" and on),
+- where they go: YouTube Shorts, TikTok, or both,
+- who sees them on YouTube (no default), and that they are not made for kids.
+
+Accept puts the captioned, branded vertical clips up on YouTube Shorts at once, stopping at the
+first failure (what is left stays in the queue), and puts them in TikTok's queue. TikTok's
+rules want its own screen for its choices, so ask Jarvis to post them and TikTok's card asks.
+Not now keeps them waiting and asks again later. A posted session is never sent twice.
+
+## Send the clips on from the terminal
 
 After you have watched them:
 
@@ -96,4 +111,5 @@ night jobs (autopilot) do not watch it.
 
 ## Not done yet
 
-- One review card in Jarvis for a whole session (today each clip has its platform's card).
+- Instagram Reels and Facebook Page Reels from the session card.
+- Views coming back onto each session and clip.

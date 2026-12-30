@@ -212,7 +212,7 @@ def run_job(home: Path, job_id: str, by: str, run: Run = subprocess.run,
     """Do every step not done yet, in order, saving after each. A failure is recorded on the
     job (step, error, time) and raised; running again carries on from that step."""
     job = get(home, job_id)
-    if job["status"] in ("QUEUED", "DROPPED") or (
+    if job["status"] in ("QUEUED", "POSTED", "DROPPED") or (
             job["status"] == "REVIEW" and all(s in job["done"] for s in STEPS)):
         return job                    # a job made before a new step was added gets that step
     d = _dir(home) / job_id
@@ -318,3 +318,90 @@ def queue(home: Path, job_id: str, platforms: list[str], by: str, title: str,
     _save(home, job)
     _audit(home).append("session.queued", by, {"job": job_id, "platforms": platforms})
     return job
+
+
+# ---------------------------------------------------------------- the session's one card
+# Where a session's clips can go from its card. Platforms whose own rules ask for their own
+# confirmation screen (TikTok: privacy from the account, commercial disclosure) are queued by
+# the session's Accept and then posted from their own card.
+CARD_PLATFORMS = {"youtube": "YouTube Shorts", "tiktok": "TikTok"}
+POSTS_ON_ACCEPT = ("youtube",)
+
+
+def card_options() -> list[list[str]]:
+    names = list(CARD_PLATFORMS)
+    opts = [[n, CARD_PLATFORMS[n]] for n in names]
+    if len(names) > 1:
+        opts.append([",".join(names), " and ".join(CARD_PLATFORMS[n] for n in names)])
+    return opts
+
+
+def card_summary(home: Path, job: dict[str, Any]) -> str:
+    cl = job["outputs"].get("clips") or []
+    lines = [f"Session by {job['creator']}: {len(cl)} clips ready"
+             + (f" (from {job['started_at']})" if job.get("started_at") else "") + "."]
+    for n, c in enumerate(cl, 1):
+        said = (c.get("words") or "").strip()
+        v = c.get("versions") or {}
+        lines.append(f"{n}. {c['seconds']:.0f} s at {int(c['start'] // 60)}:"
+                     f"{int(c['start'] % 60):02d}"
+                     + (f" - \"{said[:80]}{'...' if len(said) > 80 else ''}\"" if said else
+                        " - no words heard")
+                     + (f" [{', '.join(v)}]" if v else ""))
+    if job["outputs"].get("highlight"):
+        lines.append(f"Highlight reel: {job['outputs']['highlight']['seconds']:.0f} s.")
+    lines.append("AI-made label: " + ("ON everywhere (and burned in)" if job.get("ai_made")
+                                      else "off (a person's own session)"))
+    lines.append("\nAccept: the captioned vertical clips go up on YouTube Shorts now (stops at "
+                 "the first failure); TikTok gets them in its queue: ask Jarvis to post them and "
+                 "TikTok's own card asks its choices. Not now: they keep waiting; asked again "
+                 "later.")
+    return "\n".join(lines)
+
+
+def card_preview(home: Path, job: dict[str, Any]) -> str | None:
+    cl = job["outputs"].get("clips") or []
+    if not cl:
+        return None
+    f = (cl[0].get("versions") or {}).get("9:16", {}).get("file") or cl[0]["file"]
+    return str(home / f)
+
+
+def publish(home: Path, job_id: str, platforms: list[str], by: str, title: str,
+            privacy: str, hub: Any = None, engine: Any = None) -> dict[str, Any]:
+    """The owner's Accept on the session card: queue every clip for each picked platform, then
+    post the YouTube ones at once with his privacy choice (stops at the first failure; what is
+    left stays queued with its own card). Others wait on their own cards."""
+    from .publishing import Hub
+    from .youtube import PRIVACY
+    if not by.startswith("human:"):
+        raise PermissionError("only the owner sends a session's clips out")
+    bad = [p for p in platforms if p not in CARD_PLATFORMS]
+    if not platforms or bad:
+        raise SessionError(f"pick where they go: {', '.join(CARD_PLATFORMS)}")
+    if "youtube" in platforms and privacy not in PRIVACY:
+        raise SessionError("choose who sees them on YouTube")
+    hub = hub or Hub(home)
+    if engine is None and any(p not in POSTS_ON_ACCEPT for p in platforms):
+        from .policy import PolicyEngine  # TikTok's queue runs the policy gate on each clip
+        from .regulations import Registry
+        engine = PolicyEngine.load(Registry.load())
+    job = queue(home, job_id, platforms, by, title, hub=hub, engine=engine)
+    posted, stopped = [], None
+    for q in job["outputs"]["queued"]:
+        if q["platform"] not in POSTS_ON_ACCEPT or q.get("posted") or not q.get("item_id"):
+            continue
+        r = hub.adapter(q["platform"]).post(q["item_id"], {"privacy": privacy}, by)
+        if r.get("status") != "POSTED":
+            stopped = f"{q['clip']}: {r.get('error') or r.get('status')}"[:300]
+            break
+        q["posted"] = (r.get("result") or {}).get("url") or True
+        posted.append({"platform": q["platform"], "clip": q["clip"], "url": q["posted"],
+                       "warning": (r.get("result") or {}).get("warning")})
+    waiting = [q for q in job["outputs"]["queued"] if not q.get("posted")]
+    job["status"] = "POSTED" if not waiting else "QUEUED"
+    _save(home, job)
+    _audit(home).append("session.published", by, {"job": job_id, "posted": len(posted),
+                                                   "waiting": len(waiting)})
+    return {"job": job_id, "posted": posted, "stopped": stopped,
+            "waiting": [{"platform": q["platform"], "clip": q["clip"]} for q in waiting]}
