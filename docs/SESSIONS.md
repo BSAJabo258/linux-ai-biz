@@ -45,11 +45,12 @@ length, where it starts and what is said in it, the highlight reel, the AI label
 first clip's captioned vertical version to play. You fill in:
 
 - the title (each clip gets "Title (1/3)" and on),
-- where they go: YouTube Shorts, TikTok, or both,
+- yes or no for each place: YouTube Shorts, TikTok, Instagram Reels, your Facebook Page,
 - who sees them on YouTube (no default), and that they are not made for kids.
 
-Accept puts the captioned, branded vertical clips up on YouTube Shorts at once, stopping at the
-first failure (what is left stays in the queue), and puts them in TikTok's queue. TikTok's
+Accept puts the captioned, branded vertical clips up at once wherever you said yes on YouTube
+Shorts, Instagram and Facebook (public on your Page; Facebook takes 3 to 90 seconds), stopping
+at the first failure (what is left stays in the queue), and puts them in TikTok's queue. TikTok's
 rules want its own screen for its choices, so ask Jarvis to post them and TikTok's card asks.
 Not now keeps them waiting and asks again later. A posted session is never sent twice.
 
@@ -111,5 +112,4 @@ night jobs (autopilot) do not watch it.
 
 ## Not done yet
 
-- Instagram Reels and Facebook Page Reels from the session card.
 - Views coming back onto each session and clip.

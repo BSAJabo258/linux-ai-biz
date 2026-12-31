@@ -106,8 +106,12 @@ CAPABILITIES = {
     "youtube": ["sign-in", "upload Shorts", "post (your Accept, privacy picked each time)",
                 "AI-made videos declared and YouTube's answer checked"],
 }
+CAPABILITIES["instagram"] = ["sign-in through the Facebook Page", "post Reels (your Accept)",
+                             "AI-made reels flagged is_ai_generated"]
+CAPABILITIES["facebook"] = ["sign-in", "post Page Reels (your Accept, public on the Page)",
+                            "AI-made reels flagged is_ai_generated"]
 # Planned, not built: listed so nobody mistakes them for connected.
-PLANNED = ("instagram", "facebook", "x", "threads")
+PLANNED = ("x", "threads")
 
 
 def _fanvue_row(home: Path, check: bool) -> dict[str, Any]:
@@ -169,13 +173,55 @@ def _youtube_row(home: Path, check: bool) -> dict[str, Any]:
     return row
 
 
+def _meta_row(platform: str):
+    def read(home: Path, check: bool) -> dict[str, Any]:
+        from . import meta
+        try:
+            meta.app_credentials()
+            keys = "on this computer"
+        except meta.MetaError:
+            keys = "missing"
+        client = meta.MetaClient(home)
+        row: dict[str, Any] = {"app_keys": keys, "sign_in": client.store.state()}
+        fix = None
+        if row["sign_in"] == "present":
+            try:
+                page = client.page()
+                if platform == "instagram" and not page.get("instagram"):
+                    fix = (f"connect an Instagram professional account to the Page "
+                           f"{page['name']}, then bau meta login again")
+                elif check:
+                    got = client._call("GET", page["id"], {
+                        "fields": "name,instagram_business_account",
+                        "access_token": page["token"]})
+                    ig = (got.get("instagram_business_account") or {}).get("id")
+                    row["account"] = (got.get("name") if platform == "facebook" else
+                                      f"Instagram {ig} (Page {got.get('name')})" if ig else None)
+                    if row["account"] is None:
+                        row["error"] = "the Page answered but no Instagram account is on it"
+            except (meta.MetaError, OSError) as e:
+                if "pick the Page" in str(e):
+                    fix = str(e)
+                else:
+                    row["error"] = str(e)[:300]
+        if fix:
+            row["sign_in"], row["fix"] = "incomplete", fix
+            return row
+        row["fix"] = (None if row["sign_in"] == "present" else
+                      "sudo bau keys set META_APP_ID META_APP_SECRET, then bau meta login"
+                      if keys == "missing" else "bau meta login")
+        return row
+    return read
+
+
 def connections(home: Path | None = None, check: bool = False) -> list[dict[str, Any]]:
     """Every platform, its true connection state, what BAU can do there, and what the owner
     still has to do. Nothing secret in it."""
     home = home or bau_home()
     rows = []
     for name, read in (("fanvue", _fanvue_row), ("tiktok", _tiktok_row),
-                       ("youtube", _youtube_row)):
+                       ("youtube", _youtube_row), ("instagram", _meta_row("instagram")),
+                       ("facebook", _meta_row("facebook"))):
         row = {"platform": name, **read(home, check)}
         policy = PlatformRegistry(home).facts(name)
         row["policy_record"] = ("current" if policy["platform_policy_current"] else

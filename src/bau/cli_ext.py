@@ -965,6 +965,31 @@ def cmd_youtube(a):
     return EXIT_OK
 
 
+def cmd_meta(a):
+    """Your Facebook Page and its Instagram account for session reels (docs/META.md)."""
+    from . import meta as M
+    client = M.MetaClient(bau_home())
+    try:
+        if a.meta_cmd == "login":
+            _human()
+            _out(M.login(client))
+        elif a.meta_cmd == "page":
+            _human()
+            _out(client.pick_page(a.page_id))
+        else:
+            M.app_credentials()
+            try:
+                p = client.page()
+                _out({"connected": True, "page": p["name"], "page_id": p["id"],
+                      "instagram": p.get("instagram") or "none connected to this Page"})
+            except M.MetaError as e:
+                _out({"connected": False, "fix": str(e)})
+    except (M.MetaError, PermissionError) as e:
+        print(e, file=sys.stderr)
+        return EXIT_BLOCKED
+    return EXIT_OK
+
+
 def cmd_gigs(a):
     """Paid gigs for AI agents, read only (docs/GIGS.md)."""
     from . import gigs as G
@@ -3790,6 +3815,15 @@ def register(sub: argparse._SubParsersAction) -> None:
     w.add_parser("login", help="sign in once in this computer's browser")
     w.add_parser("status", help="app keys here, connected or not")
     s.set_defaults(fn=cmd_youtube)
+
+    s = sub.add_parser("meta", help="your Facebook Page and its Instagram for reels "
+                       "(docs/META.md)")
+    w = s.add_subparsers(dest="meta_cmd")
+    w.add_parser("login", help="sign in once in this computer's browser")
+    x = w.add_parser("page", help="pick the Page reels go to, when the login manages several")
+    x.add_argument("page_id")
+    w.add_parser("status", help="app keys here, the Page and its Instagram account")
+    s.set_defaults(fn=cmd_meta)
 
     s = sub.add_parser("paypal", help="the business's PayPal: invoices, checkout, refunds, "
                        "payouts, payments into the ledger (docs/PAYPAL.md)")

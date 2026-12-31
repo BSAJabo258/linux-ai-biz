@@ -81,20 +81,18 @@ def test_the_card_shows_every_clip_and_accept_sends_them(tmp_path, monkeypatch):
     card = cards[0]
     assert "2 clips ready" in card["summary"] and "moment number 2" in card["summary"]
     assert "AI-made label: ON" in card["summary"] and card["preview"] and not card["voice"]
-    assert [f["name"] for f in card["form"]["fields"]] == ["title", "where", "privacy", "kids"]
-    assert ["youtube,tiktok", "YouTube Shorts and TikTok"] in card["form"]["fields"][1][
-        "options"]
+    assert [f["name"] for f in card["form"]["fields"]][:2] == ["title", "to_youtube"]
     assert j.pending[card["id"]].preview.endswith("clip_01_9x16.mp4")
     j.confirm(card["id"], False, OWNER)                 # Not now: still waiting, asked later
     assert sessions.get(tmp_path, job["job_id"])["status"] == "REVIEW"
     assert not [c for c in j.setup_waiting() if c["tool"] == "session_review"]
     j.setup_snoozed.clear()
     card = next(c for c in j.setup_waiting() if c["tool"] == "session_review")
-    assert j.confirm(card["id"], True, OWNER, choices={"title": "Liv live", "where": "youtube",
-                                                       "privacy": "public"}).get("retry")
-    out = j.confirm(card["id"], True, OWNER, choices={"title": "Liv live", "where": "youtube",
-                                                      "privacy": "public", "kids": "no"})
-    assert out["done"] and "2 up on YouTube" in out["result"]["said"]
+    only_yt = {"title": "Liv live", "to_youtube": "yes", "to_tiktok": "no",
+               "to_instagram": "no", "to_facebook": "no", "privacy": "public"}
+    assert j.confirm(card["id"], True, OWNER, choices=only_yt).get("retry")
+    out = j.confirm(card["id"], True, OWNER, choices={**only_yt, "kids": "no"})
+    assert out["done"] and "2 on YouTube Shorts" in out["result"]["said"]
     assert len(yt.uploads) == 2
     assert not [c for c in j.setup_waiting() if c["tool"] == "session_review"]   # posted
 

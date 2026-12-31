@@ -1775,9 +1775,8 @@ class Assistant:
                 preview=sessions.card_preview(self.home, job), click_only=True,
                 form={"fields": [
                     {"name": "title", "label": "Title for the clips"},
-                    {"name": "where", "label": "Where do they go?",
-                     "options": sessions.card_options()},
-                    {"name": "privacy", "label": "Who sees them on YouTube?",
+                    *sessions.card_fields(),
+                    {"name": "privacy", "label": "Who sees them on YouTube (if YouTube)?",
                      "options": [[k, v] for k, v in PRIVACY.items()]},
                     {"name": "kids", "label": "Made for kids?",
                      "options": [["no", "No, not made for kids"]]}]})
@@ -2017,16 +2016,22 @@ class Assistant:
             said += f"\nStopped at {r['stopped']}; the rest wait."
         return {"done": True, "open": r["submit_at"], "said": said}
 
-    def t_session_review(self, job: str, title: str = "", where: str = "", privacy: str = "",
-                         kids: str = "") -> dict[str, Any]:
+    def t_session_review(self, job: str, title: str = "", privacy: str = "", kids: str = "",
+                         **choices: Any) -> dict[str, Any]:
         from . import sessions
         if kids != "no":
             raise ValueError("answer made-for-kids on the card first")
-        r = sessions.publish(self.home, job, [p for p in where.split(",") if p], self.owner,
-                             title, privacy, hub=self.hub())
-        said = f"{len(r['posted'])} up on YouTube." if r["posted"] else "Nothing posted yet."
-        if r["posted"]:
-            said += "\n" + "\n".join(str(p["url"]) for p in r["posted"])
+        r = sessions.publish(self.home, job, sessions.picked(choices), self.owner, title,
+                             privacy, hub=self.hub())
+        up: dict[str, int] = {}
+        for p in r["posted"]:
+            up[p["platform"]] = up.get(p["platform"], 0) + 1
+        said = ("Up: " + ", ".join(f"{n} on {sessions.CARD_PLATFORMS[k]}"
+                                   for k, n in up.items()) + "."
+                if up else "Nothing posted yet.")
+        links = [str(p["url"]) for p in r["posted"] if isinstance(p["url"], str)]
+        if links:
+            said += "\n" + "\n".join(links)
             warn = [p["warning"] for p in r["posted"] if p.get("warning")]
             if warn:
                 said += "\n" + warn[0]

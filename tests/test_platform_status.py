@@ -16,7 +16,8 @@ def rows(home, **kw):
 def keys(monkeypatch):
     for k, v in {"FANVUE_CLIENT_ID": "cid", "FANVUE_CLIENT_SECRET": "cs",
                  "TIKTOK_CLIENT_KEY": "tk", "TIKTOK_CLIENT_SECRET": "ts",
-                 "YOUTUBE_CLIENT_ID": "yi", "YOUTUBE_CLIENT_SECRET": "ys"}.items():
+                 "YOUTUBE_CLIENT_ID": "yi", "YOUTUBE_CLIENT_SECRET": "ys",
+                 "META_APP_ID": "mi", "META_APP_SECRET": "ms"}.items():
         monkeypatch.setenv(k, v)
 
 

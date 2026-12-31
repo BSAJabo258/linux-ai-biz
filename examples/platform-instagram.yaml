@@ -1,0 +1,32 @@
+# Instagram platform policy record (bau platform add examples/platform-instagram.yaml), for
+# session clips as Reels (src/bau/meta.py, the publishing hub). Facts checked on 2026-12-30
+# against developers.facebook.com (content publishing, updated 2026-10-20). Re-verify and bump
+# last_verified at least every 90 days; posting is blocked once it goes stale.
+platform: instagram
+policy_version: "Instagram Platform content publishing, Graph API v27.0 (checked 2026-12-30)"
+ai_content_policy: >-
+  The API takes is_ai_generated=true on the media container as the account's self-disclosure of
+  AI usage. BAU sets it for every AI-made clip (a virtual creator) and also writes
+  "AI-generated" in the caption and into the picture. Meta's answer is not documented to echo
+  the flag, so BAU reports it as sent.
+copyright_policy: "Not read yet on Meta's own pages: unknown. Read it there before relying on it."
+music_policy: "Not read yet on Meta's own pages: unknown. Read it there before relying on it."
+advertising_policy: >-
+  A paid partnership is labeled with is_paid_partnership / branded_content_sponsor_ids (Facebook
+  Login only); BAU sets neither: session clips are not paid promotion.
+commercial_content_policy: "Not read yet on Meta's own pages: unknown. Read it there before relying on it."
+api_policy: >-
+  Instagram API with Facebook Login for Business: permissions instagram_basic,
+  instagram_content_publish, pages_read_engagement; the Instagram professional account must be
+  connected to a Facebook Page, and a Page that needs Page Publishing Authorization cannot
+  publish until it is done. Reels: media_type=REELS with upload_type=resumable from a local
+  file, uploaded to rupload.facebook.com, container status checked once a minute for at most
+  five minutes, then media_publish.
+automation_policy: >-
+  BAU cuts and brands the clips by itself; it posts only on the owner's Accept on the session
+  card, once per clip.
+account_limits: 100 API-published posts per 24 hours (a carousel counts as one).
+appeal_process: "Not read yet on Meta's own pages: unknown. Read it there before relying on it."
+requires_ai_label: true
+source_url: https://developers.facebook.com/docs/instagram-platform/content-publishing
+last_verified: 2026-12-30

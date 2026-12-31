@@ -324,16 +324,19 @@ def queue(home: Path, job_id: str, platforms: list[str], by: str, title: str,
 # Where a session's clips can go from its card. Platforms whose own rules ask for their own
 # confirmation screen (TikTok: privacy from the account, commercial disclosure) are queued by
 # the session's Accept and then posted from their own card.
-CARD_PLATFORMS = {"youtube": "YouTube Shorts", "tiktok": "TikTok"}
-POSTS_ON_ACCEPT = ("youtube",)
+CARD_PLATFORMS = {"youtube": "YouTube Shorts", "tiktok": "TikTok",
+                  "instagram": "Instagram Reels", "facebook": "Facebook Page Reels"}
+POSTS_ON_ACCEPT = ("youtube", "instagram", "facebook")
 
 
-def card_options() -> list[list[str]]:
-    names = list(CARD_PLATFORMS)
-    opts = [[n, CARD_PLATFORMS[n]] for n in names]
-    if len(names) > 1:
-        opts.append([",".join(names), " and ".join(CARD_PLATFORMS[n] for n in names)])
-    return opts
+def card_fields() -> list[dict[str, Any]]:
+    """One yes/no answer per platform (no default), so any mix can be picked."""
+    return [{"name": f"to_{n}", "label": f"Post to {label}?",
+             "options": [["yes", "Yes"], ["no", "No"]]} for n, label in CARD_PLATFORMS.items()]
+
+
+def picked(choices: dict[str, Any]) -> list[str]:
+    return [n for n in CARD_PLATFORMS if choices.get(f"to_{n}") == "yes"]
 
 
 def card_summary(home: Path, job: dict[str, Any]) -> str:
@@ -352,10 +355,11 @@ def card_summary(home: Path, job: dict[str, Any]) -> str:
         lines.append(f"Highlight reel: {job['outputs']['highlight']['seconds']:.0f} s.")
     lines.append("AI-made label: " + ("ON everywhere (and burned in)" if job.get("ai_made")
                                       else "off (a person's own session)"))
-    lines.append("\nAccept: the captioned vertical clips go up on YouTube Shorts now (stops at "
-                 "the first failure); TikTok gets them in its queue: ask Jarvis to post them and "
-                 "TikTok's own card asks its choices. Not now: they keep waiting; asked again "
-                 "later.")
+    lines.append("\nAccept: the captioned vertical clips go up now where you say yes on YouTube "
+                 "Shorts, Instagram Reels and your Facebook Page (public there), one after "
+                 "another, stopping at the first failure; TikTok gets them in its queue: ask "
+                 "Jarvis to post them and TikTok's own card asks its choices. Not now: they keep "
+                 "waiting; asked again later.")
     return "\n".join(lines)
 
 
@@ -381,6 +385,12 @@ def publish(home: Path, job_id: str, platforms: list[str], by: str, title: str,
         raise SessionError(f"pick where they go: {', '.join(CARD_PLATFORMS)}")
     if "youtube" in platforms and privacy not in PRIVACY:
         raise SessionError("choose who sees them on YouTube")
+    if any(p == "facebook" for p in platforms):
+        long = [c for c in get(home, job_id)["outputs"].get("clips") or []
+                if not 3 <= c["seconds"] <= 90]
+        if long:
+            raise SessionError("Facebook reels are 3 to 90 seconds; "
+                               f"{len(long)} clip(s) here are not: leave Facebook out")
     hub = hub or Hub(home)
     if engine is None and any(p not in POSTS_ON_ACCEPT for p in platforms):
         from .policy import PolicyEngine  # TikTok's queue runs the policy gate on each clip
@@ -395,7 +405,11 @@ def publish(home: Path, job_id: str, platforms: list[str], by: str, title: str,
         if r.get("status") != "POSTED":
             stopped = f"{q['clip']}: {r.get('error') or r.get('status')}"[:300]
             break
-        q["posted"] = (r.get("result") or {}).get("url") or True
+        res = r.get("result") or {}
+        q["posted"] = res.get("url") or True
+        q["result"] = {k: v for k, v in res.items()
+                       if k in ("id", "url", "media_id", "video_id", "post_id", "ai_label",
+                                "ai_label_sent", "warning")}
         posted.append({"platform": q["platform"], "clip": q["clip"], "url": q["posted"],
                        "warning": (r.get("result") or {}).get("warning")})
     waiting = [q for q in job["outputs"]["queued"] if not q.get("posted")]
