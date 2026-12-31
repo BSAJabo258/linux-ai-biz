@@ -42,6 +42,22 @@ MAX_JOBS = 50
 
 # The only files under /world/: a fixed list, never a path from the request.
 WORLD_ART = {"/world/characters.png": "image/png", "/world/characters.json": "application/json"}
+# The 3D headquarters' program (docs/WORLD.md), served the same way from ui/world3d.
+WORLD_3D = ("three.js", "layout.js", "people.js", "scene.js")
+# The two phone apps (docs/IPHONE.md): the world to watch and accept in, and the technical one.
+APPS = {"/world": ("game.html", "BAU World"), "/tech": ("tech.html", "BAU Tech")}
+APP_FILES = {"/app/common.js": "text/javascript; charset=utf-8", "/app/world.png": "image/png",
+             "/app/tech.png": "image/png"}
+
+
+def manifest(path: str, key: str) -> dict[str, Any]:
+    """What a phone needs to keep the page as an app of its own. The start address carries the
+    key, as the link does, so the manifest itself is given only to someone who has the key."""
+    return {"id": path, "name": APPS[path][1], "short_name": APPS[path][1],
+            "start_url": f"{path}?k={key}", "scope": path, "display": "fullscreen"
+            if path == "/world" else "standalone", "background_color": "#04060d",
+            "theme_color": "#04060d", "icons": [{"src": f"/app{path}.png", "sizes": "512x512",
+                                                 "type": "image/png", "purpose": "any"}]}
 
 
 def make_handler(assistant: Assistant, voice: Voice, key: str
@@ -49,6 +65,7 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
     page = (resources.files("bau.ui") / "jarvis.html").read_bytes()
     workstation_page = (resources.files("bau.ui") / "workstation.html").read_bytes()
     watch_page = (resources.files("bau.ui") / "watch.html").read_bytes()   # docs/TABLET.md
+    apps = {p: (resources.files("bau.ui") / f).read_bytes() for p, (f, _) in APPS.items()}
     allowed_hosts = allowed_hosts_from_env()
     lock = threading.Lock()               # one conversation, one turn at a time
     # GitHub wants requests one at a time, so one search or inspection at a time; testing
@@ -78,13 +95,16 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
                 "backups": list(assistant.model.get("fallbacks") or []),
                 "answered_by": assistant.last_model,
                 "voice": voice.available, "listen": voice.can_listen,
-                "pending": [p.public() for p in list(assistant.pending.values())],
+                "pending": waiting(),
                 "thought": _thought()}
 
     def waiting() -> list[dict[str, Any]]:
         """What already waits for the owner while a slow answer is still being written: a
-        drafted stage's check must not sit unseen until the model finishes talking."""
-        return [p.public() for p in list(assistant.pending.values())]
+        drafted stage's check must not sit unseen until the model finishes talking. Each says
+        whether it is technical (the Tech app's) and the command it would run, if any."""
+        from ..setup_steps import technical
+        return [{**p.public(), **technical(p.tool, p.args, assistant.home)}
+                for p in list(assistant.pending.values())]
 
     def answer(work: Callable[[], dict[str, Any]], lane: threading.Lock | None = None
                ) -> tuple[int, dict[str, Any]]:
@@ -136,9 +156,10 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Permissions-Policy", "microphone=(self), camera=(self)")
             self.send_header("Content-Security-Policy",
-                             "default-src 'none'; script-src 'unsafe-inline'; "
+                             "default-src 'none'; script-src 'self' 'unsafe-inline'; "
                              "style-src 'unsafe-inline'; connect-src 'self'; "
-                             "media-src 'self' blob:; img-src 'self' blob:; frame-ancestors 'none'")
+                             "media-src 'self' blob:; img-src 'self' blob:; "
+                             "manifest-src 'self'; frame-ancestors 'none'")
             self.end_headers()
             self.wfile.write(body)
 
@@ -176,7 +197,27 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
 
         def do_GET(self) -> None:  # noqa: N802
             path, _, query = self.path.partition("?")
-            if path in ("/", "/index.html", "/world"):   # /world: the world alone (docs/IPHONE.md)
+            app = path.removesuffix(".webmanifest")
+            if app in APPS:                          # the phone's two apps (docs/IPHONE.md)
+                if not self._guard(api=False):
+                    return
+                got = dict(p.partition("=")[::2] for p in query.split("&") if p)
+                if not hmac.compare_digest(got.get("k", ""), key):
+                    self._send(403, b"Open it with the link that 'bau jarvis phone' printed.",
+                               "text/plain")
+                elif app != path:
+                    self._send(200, json.dumps(manifest(app, key)).encode(),
+                               "application/manifest+json")
+                else:
+                    self._send(200, apps[app], "text/html; charset=utf-8")
+                return
+            if path in APP_FILES:
+                if not self._guard(api=False):
+                    return
+                self._send(200, (resources.files("bau.ui") / path[1:]).read_bytes(),
+                           APP_FILES[path])
+                return
+            if path in ("/", "/index.html"):
                 if not self._guard(api=False):
                     return
                 got = dict(p.partition("=")[::2] for p in query.split("&") if p)
@@ -226,6 +267,12 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
                 self._send(200, (resources.files("bau.ui") / "world" / path[7:]).read_bytes(),
                            WORLD_ART[path])
                 return
+            if path.startswith("/world3d/") and path[9:] in WORLD_3D:
+                if not self._guard(api=False):
+                    return
+                self._send(200, (resources.files("bau.ui") / "world3d" / path[9:]).read_bytes(),
+                           "text/javascript; charset=utf-8")
+                return
             if path.startswith("/world/portrait/") and path.endswith(".png"):
                 if not self._guard(api=False):       # a painted portrait (docs/WORLD.md)
                     return
@@ -270,8 +317,9 @@ def make_handler(assistant: Assistant, voice: Voice, key: str
                 from ..world import board
                 self._json(200, board(assistant.home))
             elif path == "/api/world":               # the operations world (docs/WORLD.md)
-                from ..world import world
-                self._json(200, world(assistant.home))
+                from ..world import income, world
+                self._json(200, {**world(assistant.home), "income": income(assistant.home),
+                                 "pending": waiting()})
             elif path == "/api/mansion":             # the iPhone's mansion (docs/MANSION.md)
                 from ..world import mansion
                 self._json(200, mansion(assistant.home, waiting()))

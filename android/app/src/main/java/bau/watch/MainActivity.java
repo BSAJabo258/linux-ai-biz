@@ -42,8 +42,8 @@ import android.widget.TextView;
  */
 public class MainActivity extends Activity {
     static final String[][] VIEWS = {
-        {"World", "/#world"}, {"Workstation", "/workstation"}, {"Tasks", "/watch"},
-        {"Jarvis", "/"}};
+        {"World", "/world"}, {"Workstation", "/workstation"}, {"Tasks", "/watch"},
+        {"Tech", "/tech"}, {"Jarvis", "/"}};
     static final int BG = Color.rgb(8, 11, 18);
     static final int INK = Color.rgb(220, 231, 247);
     static final int DIM = Color.rgb(135, 151, 174);
@@ -344,7 +344,7 @@ public class MainActivity extends Activity {
         if (t == null || web == null) {
             return;
         }
-        String page = prefs.getString("view", "/#world");
+        String page = prefs.getString("view", "/world");
         String hash = page.contains("#") ? page.substring(page.indexOf('#')) : "";
         String path = page.contains("#") ? page.substring(0, page.indexOf('#')) : page;
         web.loadUrl(t.url(path) + hash);

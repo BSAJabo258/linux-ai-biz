@@ -7,10 +7,11 @@ import JarvisCore
 import SwiftUI
 
 struct LaptopScreen: View {
-    /// The tablet's four views; the phone's World is /world, the same world made for a phone.
+    /// The tablet's views: the world as a game, and everything technical in Tech.
     static let views: [(label: String, icon: String, path: String)] = [
         ("World", "globe", "/world"), ("Workstation", "person.3.sequence", "/workstation"),
-        ("Tasks", "checklist", "/watch"), ("Jarvis", "waveform", "/"),
+        ("Tasks", "checklist", "/watch"), ("Tech", "wrench.and.screwdriver", "/tech"),
+        ("Jarvis", "waveform", "/"),
     ]
 
     var start: String? = nil

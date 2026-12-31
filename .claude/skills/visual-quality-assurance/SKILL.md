@@ -35,6 +35,12 @@ Tests prove the data. Only a browser proves what the owner sees.
 | a walk | change a job on disk, call `loadWorld()`, screenshot after 2 s and after it arrives |
 | the frame time | 60 calls of `drawWorld`; report the milliseconds per frame |
 
+In 3D (the floor since 2026-12-27) aim the camera with `W3.look([x, y, z], [x, y, z])` or
+`W3.room("forge")`, read a character with `W3.where("researcher")`, and launch Chromium with
+`--use-angle=swiftshader --enable-unsafe-swiftshader`. That draws on the processor, so its speed
+says nothing about a real computer. For a walk without waiting, call `W3.frame(t)` with your own
+rising `t`. The flat map: press **Flat map** first.
+
 ## Judge them
 
 Look at every shot yourself and compare it with the art direction's reference table. Fail it

@@ -445,6 +445,25 @@ def _command(step: str, home: Path) -> str:
     raise ValueError(step)
 
 
+# The owner's business choices; every other setup step is technical (docs/IPHONE.md).
+CHOICES = frozenset({"autopost", "automaton", "grow", "prices", "clip_price", "boundaries",
+                     "creator"})
+
+
+def technical(tool: str, args: dict[str, object], home: Path) -> dict[str, object]:
+    """Does this card belong in the Tech app, and which command does it stand for? Setup that
+    needs a terminal, a sign-in at the computer or a repair; never a business decision."""
+    if tool == "governor_finding":
+        return {"tech": True, "command": None}
+    step = str(args.get("step", ""))
+    if tool != "setup_step" or step in CHOICES:
+        return {"tech": False, "command": None}
+    try:
+        return {"tech": True, "command": _command(step, home)}
+    except ValueError:                    # done by the card itself: laws, api_keys
+        return {"tech": True, "command": None}
+
+
 def _refresh_laws(home: Path) -> None:
     """The shipped rules replace the install-time copy; the old copy is kept beside it."""
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")

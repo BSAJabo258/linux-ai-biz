@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BAU World">
+<meta name="theme-color" content="#04060d">
+<link rel="apple-touch-icon" href="/app/world.png"><link rel="icon" href="/app/world.png">
+<title>BAU World</title>
+<style>
+/* BAU World (docs/IPHONE.md, the owner's ask 2026-12-27): the 3D headquarters as a game. The
+   whole screen is the world; what waits for the owner is answered here; anything technical is
+   in the other app, /tech. It shows only what /api/world records. */
+:root{--ink:#eef3ff;--dim:#9fb0d0;--glass:rgba(7,10,22,.78);--line:rgba(140,170,255,.22);--cyan:#3fd6ff;--green:#46f2a4;--amber:#ffb340;--red:#ff4d5e;--done:#8cc85a;
+  --t:env(safe-area-inset-top);--r:env(safe-area-inset-right);--b:env(safe-area-inset-bottom);--l:env(safe-area-inset-left)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#04060d;color:var(--ink);font:15px/1.4 system-ui,-apple-system,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,a:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+#world{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#labels{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+#labels button{position:absolute;left:0;top:0;pointer-events:auto;font:600 12px system-ui,sans-serif;white-space:nowrap}
+.w3-who{--s:#7f8db3;background:rgba(6,9,20,.82);padding:4px 9px;border-radius:9px;border-bottom:2px solid var(--s)!important;max-width:210px;text-align:center}
+.w3-who b{display:block}.w3-who small{display:block;font-size:11px;font-weight:500;color:#c0cdec;white-space:normal;line-height:1.25}
+.w3-who.working{--s:var(--green)}.w3-who.waiting{--s:var(--amber)}.w3-who.stopped{--s:var(--red)}.w3-who.done{--s:var(--done)}.w3-who.on{outline:2px solid var(--amber)}
+.w3-room{z-index:0;background:rgba(6,9,20,.62);color:var(--c);padding:3px 7px;border-radius:6px;letter-spacing:.04em;text-transform:uppercase;font-size:10px!important;font-weight:700!important}
+.hud{position:fixed;z-index:5;display:flex;gap:8px}
+#top{top:calc(var(--t) + 8px);left:calc(var(--l) + 10px);right:calc(var(--r) + 10px);justify-content:space-between;align-items:flex-start;pointer-events:none}
+#top>div{display:flex;gap:8px}#top>div:last-child{flex-direction:column;align-items:flex-end}#top button,#top a{pointer-events:auto}
+.pill{display:flex;align-items:center;gap:6px;min-height:40px;padding:0 13px;border-radius:20px;background:var(--glass);border:1px solid var(--line);font-weight:600;font-size:14px;color:var(--ink);text-decoration:none;font-variant-numeric:tabular-nums}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--green)}
+#money{color:#ffe08a}
+#need{background:var(--amber);color:#1c1204;border-color:transparent}#need.none{background:var(--glass);color:var(--dim);border-color:var(--line)}
+#hold,#lost{position:fixed;z-index:6;top:calc(var(--t) + 104px);left:50%;transform:translateX(-50%);max-width:calc(100% - 24px);padding:7px 14px;border-radius:12px;background:#4a0f18;border:1px solid var(--red);font-weight:600;font-size:13px;text-align:center}
+#lost{background:#33260a;border-color:var(--amber)}
+#cam{right:calc(var(--r) + 10px);bottom:calc(var(--b) + 104px);flex-direction:column}
+#cam button{width:46px;height:46px;border-radius:50%;background:var(--glass);border:1px solid var(--line);display:grid;place-items:center}
+#cam svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#crew{left:0;right:0;bottom:0;padding:18px calc(var(--r) + 10px) calc(var(--b) + 8px) calc(var(--l) + 10px);overflow-x:auto;scrollbar-width:none;background:linear-gradient(transparent,rgba(4,6,13,.85) 55%);touch-action:pan-x}
+#crew::-webkit-scrollbar{display:none}
+#crew button{flex:none;width:64px;padding:0;text-align:center;position:relative}
+#crew button:first-child{margin-left:auto}#crew button:last-child{margin-right:auto}
+#crew canvas{width:52px;height:52px;border-radius:50%;border:3px solid var(--s,#7f8db3);display:block;margin:0 auto 3px;background:#1b2140}
+#crew span{display:block;font-size:11px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+#crew .working{--s:var(--green)}#crew .waiting{--s:var(--amber)}#crew .stopped{--s:var(--red)}#crew .done{--s:var(--done)}
+#crew .on canvas{box-shadow:0 0 0 3px #fff}
+#crew em{position:absolute;top:-3px;right:3px;min-width:20px;height:20px;border-radius:10px;background:var(--amber);color:#1c1204;font:700 12px/20px system-ui}
+#toast{position:fixed;z-index:7;left:50%;bottom:calc(var(--b) + 112px);transform:translate(-50%,14px);opacity:0;transition:.3s;max-width:min(420px,calc(100% - 130px));padding:9px 14px;border-radius:14px;background:var(--glass);border:1px solid var(--line);font-size:13px;pointer-events:none}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#sheet{position:fixed;z-index:10;left:0;right:0;bottom:0;max-height:62%;display:flex;flex-direction:column;background:#0a0e1e;border-top:1px solid var(--line);border-radius:22px 22px 0 0;transform:translateY(105%);visibility:hidden;transition:transform .28s,visibility .28s}
+#sheet.open{transform:none;visibility:visible}
+#bar{display:flex;align-items:center;gap:8px;padding:10px 12px 4px 18px}#bar b{flex:1;font-size:13px;color:var(--dim);font-weight:600}
+#bar button{min-width:44px;height:40px;border-radius:20px;background:rgba(140,170,255,.12);font-weight:700}
+#body{overflow-y:auto;overscroll-behavior:contain;padding:4px 18px calc(var(--b) + 16px) calc(var(--l) + 18px);-webkit-user-select:text;user-select:text;overflow-wrap:anywhere}
+h2{font-size:18px;line-height:1.3;margin:4px 0 8px}h3{font-size:13px;color:var(--dim);margin:16px 0 6px;font-weight:600}
+.text{white-space:pre-wrap;color:#d3dcf2}.note{min-height:1.4em;margin:10px 0;font-size:13px;color:var(--dim)}.bad{color:#ff8c97}.good{color:var(--green)}
+.media{display:block;max-width:100%;max-height:46vh;border-radius:12px;margin:10px auto}
+.btns{position:sticky;bottom:0;display:flex;gap:10px;padding:8px 0 2px;background:linear-gradient(transparent,rgb(10,14,30) 30%)}
+.btns button,.big{flex:1;min-height:50px;border-radius:14px;font-weight:700;font-size:16px;background:rgba(140,170,255,.14)}
+.btns .yes,.big.go{background:var(--green);color:#04130c}button:disabled{opacity:.4;cursor:default}
+.form label{display:block;margin:12px 0 6px;font-weight:600}.form small{color:var(--dim)}
+.opts{display:flex;flex-wrap:wrap;gap:8px}.opt{min-height:44px;padding:0 14px;border-radius:12px;background:rgba(140,170,255,.1);border:1px solid var(--line)}
+.opt.on{border-color:var(--green);color:var(--green)}
+textarea,input{width:100%;font:16px/1.4 inherit;font-family:inherit;color:var(--ink);background:rgba(140,170,255,.08);border:1px solid var(--line);border-radius:12px;padding:11px 13px}textarea{min-height:76px;resize:vertical}
+.state{display:inline-block;padding:2px 10px;border-radius:10px;font-size:13px;font-weight:700;color:#04130c;background:var(--s,#7f8db3)}
+.working{--s:var(--green)}.waiting{--s:var(--amber)}.stopped{--s:var(--red)}.done{--s:var(--done)}
+.steps{display:flex;gap:4px;margin:10px 0 4px}.steps i{flex:1;height:7px;border-radius:4px;background:rgba(140,170,255,.18)}.steps i.d{background:var(--s)}
+.row{padding:9px 0;border-top:1px solid var(--line)}.row small{display:block;color:var(--dim)}
+details pre{white-space:pre-wrap;font:13px/1.45 inherit;max-height:40vh;overflow:auto}
+#none{position:fixed;inset:0;display:grid;place-content:center;text-align:center;padding:30px;gap:14px}#none a{color:var(--cyan)}
+#boot{position:fixed;inset:0;z-index:20;display:grid;place-content:center;justify-items:center;gap:16px;background:#04060d;transition:opacity .5s;font-weight:600;color:var(--dim)}#boot img{width:112px;border-radius:26px}
+#boot.off{opacity:0;pointer-events:none}
+@media (min-aspect-ratio:1/1){#sheet{left:auto;top:0;width:min(400px,50vw);max-height:none;border-radius:22px 0 0 22px;border:0;border-left:1px solid var(--line);transform:translateX(105%);padding-top:var(--t);padding-right:var(--r)}}
+@media (max-width:480px){.w3-room{font-size:9px!important;padding:2px 5px}}
+@media (max-height:480px){#crew button{width:54px}#crew canvas{width:40px;height:40px}#cam{bottom:calc(var(--b) + 84px)}#toast{bottom:calc(var(--b) + 88px)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="world" aria-label="The headquarters in 3D"></canvas><div id="labels"></div>
+<div id="none" hidden><h2>This screen can't draw the 3D world</h2><div>Everyone is still below, and your cards still work.</div><a id="flat">Open the flat map in Jarvis</a></div>
+<div id="top" class="hud"><div><span class="pill" id="money" title="Money kept, all time"></span><span class="pill" id="busy"></span></div>
+  <div><a class="pill" id="tech" hidden></a><button class="pill none" id="need">All clear</button></div></div>
+<div id="hold" role="alert" hidden></div><div id="lost" role="alert" hidden></div>
+<div id="cam" class="hud">
+  <button id="in" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button id="out" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+  <button id="all" aria-label="See the whole building"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+<div id="crew" class="hud" aria-label="The crew"></div>
+<div id="toast" role="status"></div>
+<section id="sheet" aria-label="Details"><div id="bar"><b id="what"></b><button id="prev" aria-label="Previous card">‹</button><button id="next" aria-label="Next card">›</button><button id="close" aria-label="Close">✕</button></div><div id="body"></div></section>
+<div id="boot"><img src="/app/world.png" alt=""><div id="bootsay">Opening the headquarters…</div></div>
+<script type="module">
+import { $, el, link, api, settle, card } from "/app/common.js";
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const KINDS = [["research", "Research"], ["draft", "Draft"], ["review", "Review"], ["organise", "Organise"], ["test", "Test"], ["fix", "Fix"]];
+const TASK = { waiting_owner: "waiting for you", running: "running", approved: "next in line", review: "check it", done: "done", failed: "failed" };
+let W = null, O = null, sel = null, view = null, at = 0, was = null, draft = {};
+const dot = (a) => a.state === "working" ? "working" : a.state === "waiting for you" ? "waiting" : a.state === "done" ? "done" : a.room === "repair" ? "stopped" : "";
+const cards = () => O ? O.pending.filter(c => !c.tech) : [];
+const agent = (n) => O && O.agents.find(a => a.name === n);
+const hers = (a) => { const ids = new Set(((a.work && a.work.tasks) || []).map(t => t.id)); return cards().filter(c => c.about && (c.about.agent === a.name || ids.has(c.about.task))); };
+const roomName = (id) => (O.rooms.find(r => r.id === id) || { name: id }).name;
+const usd = (v) => "$" + Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+let toastT; const toast = (t) => { $("toast").textContent = t; $("toast").classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => $("toast").classList.remove("show"), 5000); };
+
+// ---- the panel: one card, or one person
+function open(what) { view = what; $("sheet").classList.add("open"); draw(true); cover(); }
+function close() { view = null; pickOne(null); $("sheet").classList.remove("open"); document.activeElement.blur(); cover(); }
+function cover() { if (!W) return; const side = innerWidth >= innerHeight, s = $("sheet"); W.inset(...(!view ? [0, 0] : side ? [s.offsetWidth, 0] : [0, s.offsetHeight])); redraw(); }
+new ResizeObserver(cover).observe($("sheet"));
+function draw(fresh) { if (!view) return; const many = view.kind === "cards"; $("prev").hidden = $("next").hidden = !many || cards().length < 2;
+  if (many) drawCard(fresh); else drawPerson(fresh); if (fresh) $("body").scrollTop = 0; }
+function drawCard(fresh) { const list = cards(), i = list.findIndex(c => c.id === view.id);
+  if (i < 0) { if (!list.length) { if (!fresh && view.id) return; $("what").textContent = ""; view.id = null; $("body").replaceChildren(el("h2", null, "Nothing waits for you"), el("p", "text", "When someone needs your yes, the button at the top lights up and she raises her hand.")); return; } at = Math.min(at, list.length - 1); view.id = list[at].id; fresh = true; } else at = i;
+  $("what").textContent = `Needs you · ${at + 1} of ${list.length}`;
+  if (fresh) { const c = list[at]; card($("body"), c, (msg, ok, r) => { toast(msg); O.pending = O.pending.filter(x => x.id !== c.id); if (r.state) O.pending = r.state.pending;
+      if (!view || view.id !== c.id) return load(); if (!ok) { $("body").replaceChildren(el("h2", null, "It didn't go through"), el("p", "text", msg)); view.id = null; hud(); return; } if (cards().length) { view.id = null; draw(true); } else close(); hud(); load(); }); } }
+const turn = (d) => { const l = cards(); if (l.length) { at = (at + d + l.length) % l.length; view.id = l[at].id; draw(true); } };
+function drawPerson(fresh) { const a = agent(view.name); if (!a) return close();
+  const writing = $("body").contains(document.activeElement) && /TEXTAREA|INPUT/.test(document.activeElement.tagName), key = JSON.stringify([a.state, a.room, a.job, a.work, hers(a).map(c => c.id), view.said]);
+  if (!fresh && (writing || key === view.key || view.busy)) return; view.key = key;
+  const b = $("body"), w = a.work || {}, now = w.now || (a.job && a.job.objective), top = b.scrollTop; $("what").textContent = roomName(a.room); b.textContent = "";
+  const h = el("h2", null, a.name + " "); h.appendChild(el("span", "state " + dot(a), a.state)); b.appendChild(h);
+  b.appendChild(el("div", "text", now && a.state !== "idle" ? now : "Nothing to do right now."));
+  if (a.job && a.state !== "idle") { const j = a.job, n = j.steps_done + j.steps_left; if (n) { const s = el("div", "steps " + dot(a)); for (let i = 0; i < Math.min(n, 24); i++) s.appendChild(el("i", i < j.steps_done / n * Math.min(n, 24) ? "d" : "")); b.append(s, el("div", "note", `${j.steps_done} of ${n} steps done` + (j.cost_usd ? ` · cost ${usd(j.cost_usd)}` : ""))); }
+    for (const e of j.errors || []) b.appendChild(el("p", "bad", typeof e === "string" ? e : JSON.stringify(e))); }
+  if (w.worker) b.appendChild(el("div", "note", `Health ${w.worker.health} · ${w.worker.mood}`));
+  for (const c of hers(a)) { const g = el("button", "big go", "Answer her: " + c.summary.split("\n")[0].slice(0, 70)); g.style.cssText = "width:100%;margin:6px 0;padding:10px"; g.onclick = () => { pickOne(null); open({ kind: "cards", id: c.id }); }; b.appendChild(g); }
+  if (a.state === "waiting for you" && !hers(a).length && !(w.tasks || []).length) b.appendChild(el("p", "note", (a.job && a.job.next_action) || "There is no card for this one here: it waits for an approval given on the computer."));
+  if ((w.tasks || []).length) { b.appendChild(el("h3", null, "Her work")); for (const t of w.tasks) { const r = el("div", "row", t.objective); r.appendChild(el("small", null, TASK[t.state] || t.state)); if (t.report) { const d = el("details"); d.append(el("summary", null, "Read what she delivered"), el("pre", null, t.report)); r.appendChild(d); } b.appendChild(r); } }
+  if (a.name === "jarvis") talk(b); else if (a.approval === "approved" && a.work) give(b, a);
+  if (!fresh) b.scrollTop = top; }
+function box(b, title, hint, go, name) { b.appendChild(el("h3", null, title)); const t = el("textarea"); t.placeholder = hint; t.setAttribute("aria-label", title); t.value = draft[name] || ""; t.oninput = () => { draft[name] = t.value; }; const s = el("button", "big", go), said = el("p", "note"); s.style.cssText = "width:100%;margin-top:10px"; if (view.said) { said.textContent = view.said[0]; said.classList.add(view.said[1]); } b.append(t, s, said); return [t, s, said]; }
+async function run(name, s, said, wait, work) { const v = view; v.busy = true; s.disabled = true; said.className = "note"; said.textContent = wait; try { v.said = await work(); } catch (e) { v.said = [e.message, "bad"]; } v.busy = false; if (view === v) { document.activeElement.blur(); draw(true); $("body").scrollTop = 1e6; } else toast(v.said[0]); load(); }
+function talk(b) { const [t, s, said] = box(b, "Talk to Jarvis", "Ask, or tell Jarvis what you want done", "Send", "jarvis"); s.onclick = () => { const text = t.value.trim(); if (text) run("jarvis", s, said, "Thinking…", async () => { const r = await settle(await api("/api/ask", { text })); draft.jarvis = ""; return [r.text, r.error ? "bad" : "text"]; }); }; }
+function give(b, a) { const [t, s, said] = box(b, "Give her work", "What should she do?", "Give it to her", a.name); const k = el("div", "opts"); k.style.marginTop = "10px"; let kind = draft[a.name + "/kind"] || "";
+  for (const [v, l] of KINDS) { const o = el("button", "opt" + (v === kind ? " on" : ""), l); o.onclick = () => { kind = draft[a.name + "/kind"] = v; k.querySelectorAll(".opt").forEach(x => x.classList.toggle("on", x === o)); }; k.appendChild(o); } b.insertBefore(k, s);
+  s.onclick = () => { if (!t.value.trim() || !kind) { said.className = "note bad"; said.textContent = t.value.trim() ? "First choose the kind of work." : "First write what she should do."; return; }
+    run(a.name, s, said, "Giving it to her…", async () => { const r = await api("/api/workstation/assign", { role: a.name, objective: t.value, kind }); if (r.error) return [r.error, "bad"]; draft[a.name] = draft[a.name + "/kind"] = ""; return r.manager && r.manager.approved ? ["It's in her tray for the next shift.", "good"] : ["Held for your yes: " + ((r.manager && r.manager.reason) || "it needs you"), "bad"]; }); }; }
+
+// ---- who is picked, and the bits around the edge
+function pickOne(n) { sel = n; if (W) { W.select(n); W.follow(n); } crew(); }
+function person(n) { if (!n) { if (view) close(); return; } pickOne(n); open({ kind: "person", name: n }); }
+const faces = {};
+function crew() { if (!O) return; const c = $("crew"), names = O.agents.map(a => a.name).join("|"); if (c.dataset.n !== names) { c.dataset.n = names; c.textContent = ""; for (const a of O.agents) { const b = el("button"), f = el("canvas"); f.width = f.height = 156; b.append(f, el("span", null, a.name), el("em")); b.onclick = () => person(a.name); b.dataset.who = a.name; c.appendChild(b); faces[a.name] = null; } }
+  for (const b of c.children) { const a = agent(b.dataset.who), n = hers(a).length; b.className = dot(a) + (a.name === sel ? " on" : ""); b.setAttribute("aria-label", `${a.name}: ${a.state}` + (n ? `, ${n} waiting for you` : "")); const e = b.lastChild; e.textContent = n; e.hidden = !n; if (W && faces[a.name] !== a.look && W.face(a.look, b.firstChild)) faces[a.name] = a.look; } }
+function hud() { if (!O) return; const mine = cards().length, tech = O.pending.length - mine, busy = O.agents.filter(a => a.state === "working").length;
+  $("money").textContent = usd(O.income.all_usd) + (O.income.today_usd ? ` · today ${usd(O.income.today_usd)}` : ""); $("busy").replaceChildren(el("i"), document.createTextNode(busy + " working")); $("busy").firstChild.style.background = busy ? "" : "var(--dim)";
+  $("need").textContent = mine ? "Needs you " + mine : "All clear"; $("need").classList.toggle("none", !mine);
+  $("tech").hidden = !tech; $("tech").textContent = "Tech " + tech; $("tech").setAttribute("aria-label", `${tech} technical steps, in the Tech app`);
+  $("hold").hidden = !O.hold; $("hold").textContent = "On HOLD: " + (O.hold || ""); crew(); }
+// What just happened, from the difference between two looks at the records.
+function news(o) { const now = {}; for (const a of o.agents) now[a.name] = a.state; if (was) for (const a of o.agents) if (was[a.name] !== undefined && was[a.name] !== a.state) { const t = ((a.work && a.work.now) || (a.job && a.job.objective) || "").slice(0, 80);
+    toast(a.state === "working" ? `${a.name} started: ${t}` : a.state === "done" ? `${a.name} finished: ${t}` : a.state === "waiting for you" ? `${a.name} needs you: ${t}` : a.room === "repair" ? `${a.name} stopped: ${t}` : `${a.name} is ${a.state}`); } was = now; }
+
+// ---- the records, every 5 seconds while the screen is on
+let loading = false;
+async function load() { if (loading) return; loading = true;
+  try { const o = await api("/api/world"); news(o); O = o; $("lost").hidden = true; if (W) W.update(O); hud(); draw(false); redraw(); if (!W) $("boot").classList.add("off"); }
+  catch (e) { $("lost").hidden = false; $("lost").textContent = e.message + (O ? " What you see is from before." : ""); $("bootsay").textContent = e.message; }
+  loading = false; }
+const paint = (t) => { if (W && O && !document.hidden) { W.frame(t); if (!$("boot").classList.contains("off")) { $("boot").classList.add("off"); crew(); } } if (!REDUCED) requestAnimationFrame(paint); };
+function redraw() { if (REDUCED) requestAnimationFrame(paint); }
+let lock = null; const awake = async () => { try { if (!document.hidden && navigator.wakeLock) lock = await navigator.wakeLock.request("screen"); } catch (e) { lock = null; } };   // like a game: the screen stays on while you watch
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { load(); awake(); } }); addEventListener("pointerdown", awake, { once: true }); addEventListener("resize", redraw);
+
+$("need").onclick = () => { pickOne(null); open({ kind: "cards", id: null }); }; $("close").onclick = close; $("prev").onclick = () => turn(-1); $("next").onclick = () => turn(1);
+$("in").onclick = () => W && W.zoom(0.62); $("out").onclick = () => W && W.zoom(1.6); $("all").onclick = () => { close(); if (W) W.all(); redraw(); };
+$("tech").href = link("/tech"); $("flat").href = link("/") + "#world"; addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+const m = el("link"); m.rel = "manifest"; m.href = link("/world.webmanifest"); document.head.appendChild(m);
+const no3d = () => { W = null; $("none").hidden = false; $("world").hidden = $("labels").hidden = $("cam").hidden = true; $("boot").classList.add("off"); };
+$("world").addEventListener("webglcontextlost", (e) => { e.preventDefault(); location.reload(); });   // the phone took the picture memory back while the app slept
+try { const s = await import("/world3d/scene.js"); W = s.createWorld($("world"), $("labels"), { reduced: REDUCED, map: true, onPick: person, dot, redraw, onFollowEnd() {} }); } catch (e) { console.warn(e.message); no3d(); }
+await load(); requestAnimationFrame(paint); setInterval(() => { if (!document.hidden) load(); }, 5000);
+const stage = () => { if (!document.hidden) api("/api/state").catch(() => {}); }; stage(); setInterval(stage, 30000);   // Jarvis puts new cards out when he is asked how things stand
+window.GAME = { get w() { return W; }, get o() { return O; }, person, close };
+</script>
+</body>
+</html>

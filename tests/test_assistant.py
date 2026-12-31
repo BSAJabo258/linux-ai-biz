@@ -260,11 +260,11 @@ def test_server_guards(server):
 
 
 def test_world_alone_is_guarded_like_jarvis(server):
-    # /world (docs/IPHONE.md) is the same page in game mode: the same key, the same hosts.
+    # /world (docs/IPHONE.md) is the game: the same key, the same hosts.
     url, a, client = server
     assert call(url, "/world", raw=True)[0] == 403
     code, page = call(url, "/world?k=k123", raw=True)
-    assert code == 200 and b'location.pathname === "/world"' in page
+    assert code == 200 and b"<title>BAU World</title>" in page
     assert b"viewport-fit=cover" in page and b"apple-mobile-web-app-capable" in page
     assert call(url, "/world?k=k123", headers={"Host": "bau.tail1.ts.net"}, raw=True)[0] == 421
 

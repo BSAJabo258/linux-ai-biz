@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BAU Tech">
+<meta name="theme-color" content="#04060d">
+<link rel="apple-touch-icon" href="/app/tech.png"><link rel="icon" href="/app/tech.png">
+<title>BAU Tech</title>
+<style>
+/* BAU Tech (docs/IPHONE.md, the owner's ask 2026-12-27): everything technical, out of the
+   world's way: setup that needs the computer, problems the watch found, how it all runs. */
+:root{--ink:#e9effc;--dim:#9fb0d0;--line:#24304d;--panel:#0d1426;--cyan:#3fd6ff;--green:#46f2a4;--amber:#ffb340;--red:#ff4d5e}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#070b16;color:var(--ink);font:16px/1.45 system-ui,-apple-system,sans-serif}
+main{max-width:720px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 14px) calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 30px) calc(env(safe-area-inset-left) + 16px)}
+[hidden]{display:none!important}
+h1{font-size:26px;margin:0}#now{color:var(--dim);margin:4px 0 0}#now.bad{color:#ff8c97}
+h2{font-size:17px;line-height:1.3;margin:0 0 6px}h3{font-size:15px;color:var(--dim);margin:28px 0 10px;font-weight:600}
+button{font:inherit;color:inherit;cursor:pointer;border:0}button:focus-visible,a:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.step{border-bottom:1px solid var(--line);padding:14px 0;overflow-wrap:anywhere}
+.text{white-space:pre-wrap;color:#c9d4ee;font-size:15px}.note{color:var(--dim);font-size:14px;min-height:0;margin:8px 0}.bad{color:#ff8c97}
+.cmd{display:flex;gap:8px;align-items:stretch;margin:10px 0}.cmd code{flex:1;min-width:0;background:#02040a;border-radius:10px;padding:11px 12px;font:13px/1.5 ui-monospace,Menlo,monospace;color:#ffe08a}
+.cmd button{min-width:72px;border-radius:10px;background:#1a2440;font-weight:600}
+.btns{display:flex;gap:10px}.btns button{flex:1;min-height:46px;border-radius:12px;background:#1a2440;font-weight:600}.btns .yes{background:var(--cyan);color:#03151c}button:disabled{opacity:.4}
+.form label{display:block;margin:10px 0 6px}.opts{display:flex;flex-wrap:wrap;gap:8px}.opt{min-height:44px;padding:0 14px;border-radius:12px;background:#1a2440}.opt.on{background:var(--cyan);color:#03151c}
+.form input,.form textarea{width:100%;font:16px inherit;color:var(--ink);background:#02040a;border:1px solid var(--line);border-radius:10px;padding:10px}
+dl{margin:0}dl div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}dt{color:var(--dim)}dd{margin:0;text-align:right}
+nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}nav a{display:block;padding:16px;border-radius:14px;background:var(--panel);border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:600}nav small{display:block;color:var(--dim);font-weight:400;margin-top:2px}
+</style>
+</head>
+<body>
+<main>
+<h1>BAU Tech</h1><p id="now" role="status">Looking…</p>
+<h3 id="stepsh" hidden></h3><div id="steps"></div>
+<h3>How it's running</h3><dl id="sys"></dl>
+<h3>Open</h3><nav id="nav"></nav>
+</main>
+<script type="module">
+import { $, el, link, api, card } from "/app/common.js";
+for (const [t, s, p, h] of [["World", "Watch and accept", "/world", ""], ["Workstation", "Every worker and her controls", "/workstation", ""], ["Task board", "Every job, waiting to done", "/watch", ""], ["Jarvis", "The full Jarvis, all his tools", "/", ""]]) { const a = el("a", null, t); a.href = link(p) + h; a.appendChild(el("small", null, s)); $("nav").appendChild(a); }
+function command(c) { const d = el("div", "cmd"), code = el("code", null, c), b = el("button", null, "Copy"); b.onclick = async () => { try { await navigator.clipboard.writeText(c); b.textContent = "Copied"; } catch (e) { getSelection().selectAllChildren(code); b.textContent = "Selected"; } setTimeout(() => { b.textContent = "Copy"; }, 2000); }; d.append(code, b); return d; }
+function steps(list) { const box = $("steps"), ids = new Set(list.map(c => c.id)); $("stepsh").hidden = false; $("stepsh").textContent = list.length ? `To do (${list.length})` : "Nothing technical to do";
+  for (const d of [...box.children]) if (!ids.has(d.dataset.id) && !d.dataset.said) d.remove();
+  for (const c of list) { if ([...box.children].some(d => d.dataset.id === c.id)) continue; const d = el("div", "step"); d.dataset.id = c.id; box.appendChild(d);
+    card(d, c, (msg, ok) => { d.dataset.said = "1"; d.replaceChildren(el("h2", null, c.summary.split("\n")[0].replace(/^Setup: /, "")), el("p", ok ? "note" : "note bad", msg)); setTimeout(load, 1500); }, c.command ? { yes: "Open it there" } : c.tool === "governor_finding" ? { yes: "I've seen it" } : {});
+    if (c.command) { d.insertBefore(command(c.command), d.querySelector(".form")); d.insertBefore(el("p", "note", "The button opens it on the computer's own screen. Or paste this into your terminal app; it may ask for your password."), d.querySelector(".form")); } } }
+function sys(o) { const s = o.system || {}, a = s.autopilot || {}, m = s.money, rows = [["This computer", s.station ? "Laptop station" : s.headquarters ? "Headquarters" : "On its own"], ["Autopilot", a.paused ? "Paused" : `${a.running} running, ${a.queued} queued`], ["Money machine", m ? `${m.ready} of ${m.of} links ready` : "Could not be read"], ["Hold", o.hold || "Off"]];
+  $("sys").replaceChildren(...[...rows, ...(s.problems || []).map(p => ["Problem", p])].map(([k, v]) => { const d = el("div"); d.append(el("dt", null, k), el("dd", k === "Problem" || (k === "Hold" && o.hold) ? "bad" : "", v)); return d; })); }
+async function load() { try { await api("/api/state"); const o = await api("/api/world"); $("now").className = ""; $("now").textContent = "Connected. Checked " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); steps(o.pending.filter(c => c.tech)); sys(o); } catch (e) { $("now").className = "bad"; $("now").textContent = e.message; } }
+const m = el("link"); m.rel = "manifest"; m.href = link("/tech.webmanifest"); document.head.appendChild(m);
+load(); setInterval(() => { if (!document.hidden) load(); }, 20000); document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+</script>
+</body>
+</html>
