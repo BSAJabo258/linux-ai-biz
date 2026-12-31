@@ -15,7 +15,9 @@ def rows(home, **kw):
 
 def keys(monkeypatch):
     for k, v in {"FANVUE_CLIENT_ID": "cid", "FANVUE_CLIENT_SECRET": "cs",
-                 "TIKTOK_CLIENT_KEY": "tk", "TIKTOK_CLIENT_SECRET": "ts"}.items():
+                 "TIKTOK_CLIENT_KEY": "tk", "TIKTOK_CLIENT_SECRET": "ts",
+                 "YOUTUBE_CLIENT_ID": "yi", "YOUTUBE_CLIENT_SECRET": "ys",
+                 "META_APP_ID": "mi", "META_APP_SECRET": "ms"}.items():
         monkeypatch.setenv(k, v)
 
 
@@ -72,3 +74,27 @@ def test_the_command_shows_no_secret(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "SECRET" not in out and "cs" not in json.dumps(
         [r.get("app_keys") for r in json.loads(out)])
+
+
+def test_youtube_has_its_own_row_and_is_never_live_verified(tmp_path, monkeypatch):
+    from bau import youtube as Y
+    for k in ("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(Y, "app_credentials", lambda *a, **k: (_ for _ in ()).throw(
+        Y.YouTubeError("no keys")))
+    r = rows(tmp_path)["youtube"]
+    assert "youtube" not in P.PLANNED
+    assert r["status"] == "OWNER-ACTION-REQUIRED" and r["app_keys"] == "missing"
+    assert r["fix"].startswith("sudo bau keys set YOUTUBE_CLIENT_ID")
+
+    monkeypatch.setattr(Y, "app_credentials", lambda *a, **k: ("cid", "cs"))
+    Y.YouTubeClient(tmp_path).store.save({"access_token": "a", "refresh_token": "r",
+                                          "expires_at": 9e18})
+    assert rows(tmp_path)["youtube"]["status"] == "CONNECTED"
+    assert rows(tmp_path, check=True)["youtube"]["status"] == "CONNECTED"   # no channel read
+
+    def refused(self):
+        raise Y.YouTubeError("Google refused the sign-in: invalid_grant")
+    monkeypatch.setattr(Y.YouTubeClient, "access_token", refused)
+    r = rows(tmp_path, check=True)["youtube"]
+    assert r["status"] == "BLOCKED" and "invalid_grant" in r["error"]
