@@ -12,10 +12,12 @@ Every 30 minutes the autopilot works through its queue, up to 20 jobs at a time:
    searches GitHub with Repo Scout for the newest open-source work.
 2. **Inspect.** The best finds are downloaded into quarantine and scanned. Nothing from them
    is installed or run.
-3. **Sandbox test plan.** A find that passes inspection gets a runnable test plan in
-   `scout/test_plans/`: the command, limits and the exact `bau sandbox ... --approved
-   --execute` line. Running untrusted code still needs your signed approval, so the
-   autopilot writes the plan and never executes it.
+3. **Test (yours to start).** A find that passes inspection waits for you as a card in BAU
+   Tech, "Test the free tools Jarvis found". Accept opens a terminal running `bau scout
+   test`. For each project it says what it is, asks y or n, and your approval key signs for
+   that exact version. Its own tests then run in a closed box: no internet, no way to change
+   anything, none of your files. The result is recorded: passed, failed, or incomplete (its
+   tests need the internet, or could not start). Python projects only, so far.
 4. **Vote, then propose.** Once tested, a tool goes to the vote. If it passes, the
    autopilot writes an adoption proposal in `autopilot/proposals/`; a human decides how it
    joins BAU. Nothing is copied, installed or enabled automatically.
@@ -143,8 +145,11 @@ terminal that opens.
 
 **Still not automatic:**
 
-- Running the sandbox test. The plan is ready, but the owner's signed approval is required;
-  the autopilot never runs untrusted code by itself.
+- Running the sandbox test: the owner's signed approval is required; the autopilot never
+  runs untrusted code by itself. (Until 2026-12-31 this step was a dead end: a wrong word in
+  the code stopped every project after inspection, and nothing recorded a test's result.)
+- Projects the scan wants a person to look at stop after inspection. It is strict: most big
+  projects have made-up passwords in their own tests, and it counts those too.
 - Installing or enabling a tool. A passed vote writes a proposal; joining BAU is a coding
   task for a human.
 - A second AI model as the judge. Today the judge is the compass.

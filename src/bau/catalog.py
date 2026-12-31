@@ -129,11 +129,11 @@ class Catalog:
                     r["runtime"] = "MCP server (found in its code)"
             r["provenance"].append(f"Repo Scout ({c.get('origin', 'search')})")
         watch = self._read(self.data / "scout_watch.yaml", yaml.safe_load)
-        for repo in watch.get("integrated") or []:
+        for repo, where in (watch.get("integrated") or {}).items():
             r = get(str(repo).lower(), repo)
             r["state"] = _later(r["state"], "ENABLED")
             r["source_repository"] = r["source_repository"] or repo
-            r["evidence"].append("running in BAU (open-source watch, integrated)")
+            r["evidence"].append(f"used in BAU by {where}")
         reg = self._read(self.home / "registry" / "capabilities.yaml", yaml.safe_load)
         health = self._read(self.home / "mcp" / "health.json", json.loads)
         for sid, rec in (reg.get("mcp") or {}).items():

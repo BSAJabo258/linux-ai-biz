@@ -8,6 +8,7 @@ import errno
 import getpass
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -438,6 +439,62 @@ def cmd_spatial(a):
 
 # ------------------------------------------------------------------ repo scout
 
+def _scout_test(sc, repo, who, key):
+    """The owner's y and signature before somebody else's code runs, even in the sandbox."""
+    from .cli import _allowed_signers
+    from .scout import trial as T
+    from .security.permissions import Approval, PermissionDenied, SshApprovals
+    plans = [repo] if repo else [p["repo"] for p in T.waiting(sc.home)]
+    if not plans:
+        print("nothing waits to be tested")
+        return EXIT_OK
+    if not sys.stdin.isatty():
+        print("run this yourself at a terminal: it asks you first", file=sys.stderr)
+        return EXIT_BLOCKED
+    if os.geteuid() == 0:
+        print("run it as yourself, not with sudo: the sandbox must not have root",
+              file=sys.stderr)
+        return EXIT_BLOCKED
+    if not shutil.which("podman"):
+        print("Podman, the sandbox program, is not installed: sudo apt install podman",
+              file=sys.stderr)
+        return EXIT_BLOCKED
+    code = EXIT_OK
+    for name in plans:
+        c = sc.candidates().get(name.lower())
+        problem = T.why_not(c, T.quarantine(sc.home, c["full_name"] if c else name))
+        if problem:
+            print(f"{name}: {problem}", file=sys.stderr)
+            code = EXIT_BLOCKED
+            continue
+        print(f"\n{c['full_name']}: {(c.get('claimed') or {}).get('description') or ''}\n"
+              f"  licence {c['license'].get('detected')}, version {c['inspected']['commit'][:12]}")
+        print("  Its own tests run in a closed box: no internet, none of your files.")
+        if input("  Test it? Your key signs for this version. [y/N] ").strip().lower() != "y":
+            continue
+        now = dt.datetime.now(dt.UTC)
+        ap = Approval(request_id=T.request_id(c), capability=T.CAPABILITY, requester="bau",
+                      approver=who, approved_at=now.isoformat(),
+                      expires_at=(now + dt.timedelta(minutes=60)).isoformat(),
+                      scope={"commit": c["inspected"]["commit"]})
+        try:
+            keys = SshApprovals(_allowed_signers())
+            keys.sign(ap, Path(key).expanduser())
+            sc.audit.append("approval.granted", who, {"request_id": ap.request_id,
+                                                      "capability": ap.capability,
+                                                      "expires_at": ap.expires_at})
+            out = T.run(sc, name, ap, keys)
+        except (PermissionError, PermissionDenied, OSError,
+                subprocess.CalledProcessError) as e:
+            print(f"  not run: {e}", file=sys.stderr)
+            code = EXIT_BLOCKED
+            continue
+        print(f"  {out['status'].upper()}: {out['why']}\n  log: {out['log']}")
+        if out["status"] == "passed":
+            print("  Next: the autopilot votes, then it is a card for you to decide.")
+    return code
+
+
 def cmd_scout(a):
     from . import scout as S
     from .assistant import load_env_file
@@ -474,6 +531,8 @@ def cmd_scout(a):
                   "sentinel": c["inspected"]["verdict"], "reasons": c["inspected"]["reasons"],
                   "licence": c["license"], "decision": c["decision"],
                   "still_needed": c["needs"], "blocked": c["blockers"]})
+        elif a.scout_cmd == "test":
+            return _scout_test(sc, a.repo, who, a.key)
         elif a.scout_cmd == "watch":
             from .scout import watch as W
             run = W.watch(sc, searches=a.searches, only=a.category)
@@ -3459,6 +3518,11 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("repo", help="OWNER/NAME")
     x = w.add_parser("inspect", help="download one into quarantine and scan it statically")
     x.add_argument("repo", help="OWNER/NAME")
+    x = w.add_parser("test", help="you: run a project's own tests in the closed sandbox "
+                     "(asks y and your approval key); without a name, every one that waits")
+    x.add_argument("repo", nargs="?", help="OWNER/NAME")
+    x.add_argument("--key", default="~/.ssh/bau_approval_ed25519",
+                   help="your approval key")
     x = w.add_parser("watch", help="the weekly open-source watch across the tracked "
                      "categories (searches and records; installs nothing)")
     x.add_argument("--category", help="only this category (see data/scout_watch.yaml)")

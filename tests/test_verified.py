@@ -80,9 +80,22 @@ def test_a_shift_goes_through_the_mission_check_and_waits_for_review(tmp_path):
     assert out["ran"][0]["status"] == "review"
     job = JobStore(tmp_path).load(next(x for x in W.refresh(tmp_path)["tasks"]
                                        if x["id"] == t["id"])["source_job"])
-    assert job.verification == "FAILED" and job.mission_id == f"workstation:{t['id']}"
+    # New writing cannot be backed by a tool: never VERIFIED, and not a failure (2026-12-31).
+    assert job.verification == "UNCHECKED" and job.mission_id == f"workstation:{t['id']}"
+    from bau import world
+    assert world.column(job, None) == "your review"
+    assert {"step": "Your review", "state": "waiting"}.items() <= next(
+        s for s in world.lifecycle(job, None) if s["step"] == "Your review").items()
+    assert world.place("producer", job, dt.datetime.now(dt.UTC)) == ("approvals",
+                                                                     "waiting for you")
     again = W.run_shift(tmp_path, runner=unchecked)       # never run again by itself
     assert again["ran"] == []
+    r = W.assign(tmp_path, "producer", "find what others charge", "human:owner",
+                 kind="research")                         # anything else is still held to it
+    W.run_shift(tmp_path, runner=unchecked)
+    job = JobStore(tmp_path).load(next(x for x in W.refresh(tmp_path)["tasks"]
+                                       if x["id"] == r["id"])["source_job"])
+    assert job.verification == "FAILED"
 
 
 def test_a_job_record_cannot_hold_a_made_up_verification(tmp_path):
