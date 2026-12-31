@@ -179,7 +179,9 @@ def test_the_workstation_view_carries_the_pace(tmp_path):
 def test_the_extra_standing_jobs_work_toward_the_first_sale():
     # The owner, 2026-12-13: revenue first. Past the four daily jobs, nothing is Fanvue work,
     # and prospects are businesses with their public page, never harvested contact details.
-    extra = D.standing()[4:]
+    # The session pipeline's two workers (the owner, 2026-12-30: an agent team for live
+    # sessions) read and draft only, and work only once he approves their folders.
+    extra = [d for d in D.standing()[4:] if not d["role"].startswith("session-")]
     assert {d["role"] for d in extra} == {"finance", "researcher", "producer"}
     assert not any("fan" in d["objective"].lower().split() or "Fanvue" in d["objective"]
                    for d in extra)
@@ -225,3 +227,25 @@ def test_the_producer_drafts_a_product_gumroad_allows():
     assert job.startswith("Draft one small digital product")
     gumroad.allowed(job.split(":", 1)[1].split("Give its title")[0])
     assert "nothing about AI tools" in job and "no promise of earnings" in job
+
+
+def test_the_session_workers_read_and_draft_only_and_see_the_sessions(tmp_path, monkeypatch):
+    from bau import sessions
+    from bau.gateway import CallRequest
+    from bau.runtime import build_gateway
+    for n in ("session-editor", "session-analyst"):
+        a = AF.load(n, None)
+        assert AF.problems(a) == [] and a.skills
+        assert set(a.tools) <= {"data.sessions", "data.money", "memory.brain",
+                                "artifact.write_draft"}
+    jobs = [d for d in D.standing() if d["role"].startswith("session-")]
+    assert {d["role"] for d in jobs} == {"session-editor", "session-analyst"}
+    assert all(d["kind"] in W.LOW_RISK and not W.EXTERNAL.search(d["objective"]) for d in jobs)
+    monkeypatch.setenv("BAU_HOME", str(tmp_path))
+    src = tmp_path / "rec.mp4"
+    src.write_bytes(b"a recording")
+    job = sessions.add(tmp_path, src, "Liv", "human:owner", consent=True, ai_made=True)
+    got = build_gateway(tmp_path).invoke(CallRequest("agent:session-editor", "data.sessions",
+                                                     {}))
+    assert got["jobs"][0]["job"] == job["job_id"] and got["jobs"][0]["ai_made"] is True
+    assert got["watched_folders"] == 0 and "projected" in got["note"]

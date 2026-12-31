@@ -63,3 +63,14 @@
   kind: draft
   every_hours: 24
   objective: "Draft one freelance marketplace listing for one of the services, taking turns: a title under 80 characters, three packages (basic, standard, premium) each with what it delivers and a delivery time, the questions to ask the buyer, and a short description that says plainly the work is AI-assisted and checked by a person, with no invented reviews or results."
+# The session pipeline (the owner, 2026-12-30: "agent workforce" for live sessions). The code
+# watches, cuts, captions and sends on his Accept; these two add judgment. Drafts and reading
+# only; each works once the owner approves its folder.
+- role: session-editor
+  kind: draft
+  every_hours: 6
+  objective: Draft a title, a caption and the best places for each clip of every session waiting for review, using data.sessions.
+- role: session-analyst
+  kind: review
+  every_hours: 24
+  objective: Read what the session clips did on each platform and write which clip lengths, words and places worked, or say there is too little to tell.

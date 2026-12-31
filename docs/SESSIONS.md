@@ -110,6 +110,19 @@ agreed to being recorded and clipped. Each job made from the folder carries your
 name and the time. Jarvis runs as your login, so he can read your recordings folder; the
 night jobs (autopilot) do not watch it.
 
+## The session workers
+
+Watching, cutting, captions, branding and sending are BAU's own code. Two agent folders add the
+judgment a person would, once you approve each folder on its Jarvis card:
+
+- **session-editor** (every 6 hours): for each session waiting for review, a draft title,
+  caption and the best places for each clip, from what is said in it, for you to use on the
+  session card.
+- **session-analyst** (every day): what the clips did on each platform, by length, words and
+  place, and three changes for the next session; or that there is too little to tell yet.
+
+Both read through `data.sessions` (read only) and write drafts; neither puts anything anywhere.
+
 ## Not done yet
 
 - Views coming back onto each session and clip.

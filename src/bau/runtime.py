@@ -87,6 +87,14 @@ TOOL_SPECS: dict[str, ToolSpec] = {
                               "type": "string", "enum": ["all", "sales", "services",
                                                          "affiliate", "clips", "products",
                                                          "platforms", "floor"]}}}),
+    "data.sessions": ToolSpec("data.sessions", "The creator sessions BAU turned into clips, "
+                              "from its own records: each job's status, creator, AI label, "
+                              "clips with length, start and words, where each clip went and "
+                              "what came back (views when read), and the recorder folders "
+                              "watched. Read only.",
+                              {"type": "object", "properties": {
+                                  "limit": {"type": "integer", "description": "jobs, newest "
+                                            "first, default 10"}}}),
     "media.analyze_audio": ToolSpec("media.analyze_audio", "Analyse a song in the media "
                                     "inbox: tempo, beats, sections, drops.",
                                     {"type": "object", "properties": {
@@ -227,6 +235,30 @@ def build_gateway(home: Path | None = None, trust=None) -> Gateway:
                                           description=TOOL_SPECS["data.money"].description))
     gw.register("data.fanvue", Handler(business_fanvue, "READ_ONLY",
                                            description=TOOL_SPECS["data.fanvue"].description))
+    def business_sessions(limit: int = 10) -> dict[str, Any]:
+        from . import session_watch, sessions
+        out = []
+        for j in sessions.jobs(home)[:max(1, min(int(limit), 50))]:
+            o = j.get("outputs") or {}
+            out.append({
+                "job": j["job_id"], "creator": j["creator"], "status": j["status"],
+                "ai_made": j.get("ai_made"), "started_at": j.get("started_at"),
+                "clips": [{"n": n, "seconds": c.get("seconds"), "start": c.get("start"),
+                           "words": (c.get("words") or "")[:300],
+                           "shapes": sorted(c.get("versions") or {})}
+                          for n, c in enumerate(o.get("clips") or [], 1)],
+                "sent": [{"clip": q["clip"].rsplit("/", 1)[-1], "platform": q["platform"],
+                          "posted": bool(q.get("posted")), "results": q.get("results")}
+                         for q in o.get("queued") or []],
+                "errors": j.get("errors", [])[-2:]})
+        st = session_watch.status(home)
+        return {"jobs": out, "watched_folders": len(st["folders"]), "live_now": len(st["live"]),
+                "note": "results are what each platform reported when last read; nothing is "
+                        "projected"}
+
+    gw.register("data.sessions", Handler(business_sessions, "READ_ONLY",
+                                         description=TOOL_SPECS["data.sessions"].description))
+
     def business_desk(department: str = "all") -> dict[str, Any]:
         from .desk import desk
         return desk(home, department)
