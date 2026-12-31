@@ -103,9 +103,11 @@ CAPABILITIES = {
     "fanvue": ["sign-in", "upload pictures", "post (your Accept, or autopost)", "earnings"],
     "tiktok": ["sign-in", "upload video", "post (your Accept)", "video stats",
                "private posts only until TikTok audits the app"],
+    "youtube": ["sign-in", "upload Shorts", "post (your Accept, privacy picked each time)",
+                "AI-made videos declared and YouTube's answer checked"],
 }
 # Planned, not built: listed so nobody mistakes them for connected.
-PLANNED = ("youtube", "instagram", "facebook", "x", "threads")
+PLANNED = ("instagram", "facebook", "x", "threads")
 
 
 def _fanvue_row(home: Path, check: bool) -> dict[str, Any]:
@@ -145,12 +147,35 @@ def _tiktok_row(home: Path, check: bool) -> dict[str, Any]:
     return row
 
 
+def _youtube_row(home: Path, check: bool) -> dict[str, Any]:
+    from . import youtube
+    try:
+        youtube.app_credentials()
+        keys = "on this computer"
+    except youtube.YouTubeError:
+        keys = "missing"
+    client = youtube.YouTubeClient(home)
+    row: dict[str, Any] = {"app_keys": keys, "sign_in": client.store.state()}
+    if check and row["sign_in"] == "present" and keys != "missing":
+        # BAU reads no channel from YouTube, so the check is Google honouring the sign-in:
+        # an error blocks the row, an answer still leaves it CONNECTED (never LIVE-VERIFIED).
+        try:
+            client.access_token()
+        except (youtube.YouTubeError, OSError) as e:
+            row["error"] = str(e)[:300]
+    row["fix"] = (None if row["sign_in"] == "present" else
+                  "sudo bau keys set YOUTUBE_CLIENT_ID YOUTUBE_CLIENT_SECRET, "
+                  "then bau youtube login" if keys == "missing" else "bau youtube login")
+    return row
+
+
 def connections(home: Path | None = None, check: bool = False) -> list[dict[str, Any]]:
     """Every platform, its true connection state, what BAU can do there, and what the owner
     still has to do. Nothing secret in it."""
     home = home or bau_home()
     rows = []
-    for name, read in (("fanvue", _fanvue_row), ("tiktok", _tiktok_row)):
+    for name, read in (("fanvue", _fanvue_row), ("tiktok", _tiktok_row),
+                       ("youtube", _youtube_row)):
         row = {"platform": name, **read(home, check)}
         policy = PlatformRegistry(home).facts(name)
         row["policy_record"] = ("current" if policy["platform_policy_current"] else
