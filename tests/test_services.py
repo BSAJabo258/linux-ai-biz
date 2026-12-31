@@ -150,3 +150,93 @@ def test_the_owner_sets_a_price_from_the_terminal_and_it_is_audited(tmp_path, mo
     chain = (tmp_path / "audit" / "chain.jsonl").read_text()
     assert "services.price" in chain and "49.00" in chain and "Lead Recovery" not in chain
     capsys.readouterr()
+
+
+def _working(home, about=ABOUT):
+    """A paid order the approved researcher has on her desk."""
+    from bau import agentfolders as AF
+    AF.approve("researcher", OWNER, home)
+    S.set_price(home, "quickstart", "149", OWNER)
+    o = S.order(home, "quickstart", "buyer@example.com", about, OWNER)
+    o["status"] = "paid"
+    S._save(home, o)
+    assert S.tick(home) == 1
+    return S.orders(home)[0]
+
+
+def _run(text=None):
+    """An agent run: ``text`` is her finished report; None is a run that broke down."""
+    from bau.agents import RunResult
+
+    def runner(name, objective, mission_id, job):
+        if text is None:
+            raise RuntimeError("the model stopped answering")
+        return RunResult("COMPLETED", text, 1, [], 0.0, 0, [text])
+    return runner
+
+
+def test_the_customer_gets_the_whole_report_however_long(home):
+    o = _working(home)
+    report = "The shop opens early and sells bread.\n" * 400 + "THE LAST LINE"
+    W.run_shift(home, runner=_run(report), by=OWNER)
+    S.tick(home)
+    o = S.orders(home)[0]
+    assert o["status"] == "report_ready"
+    assert report in (home / o["report_file"]).read_text()
+    from bau.assistant import Assistant
+    card = next(c for c in Assistant(home).setup_waiting() if c["tool"] == "service_deliver")
+    assert "only the start" in card["summary"]                 # he is told to open the file
+
+
+def test_a_long_order_keeps_every_rule_on_her_desk(home):
+    for offer in S.OFFERS:
+        S.set_price(home, offer, "149", OWNER)
+        o = S.order(home, offer, "buyer@example.com", "We sell fresh bread. " * 60, OWNER)
+        t = W.assign(home, "researcher", S.brief(o), "process:autopilot", kind="research")
+        assert t["objective"] == S.brief(o), offer             # not one word cut
+
+
+def test_a_retry_that_works_finishes_the_same_order(home):
+    first = _working(home)["task"]
+    W.run_shift(home, runner=_run(None), by=OWNER)
+    S.tick(home)
+    o = S.orders(home)[0]
+    assert o["status"] == "working" and o["task"] != first     # it follows her second try
+    W.run_shift(home, runner=_run("Five opportunities found."), by=OWNER)
+    S.tick(home)
+    o = S.orders(home)[0]
+    assert o["status"] == "report_ready"
+    assert "Five opportunities" in (home / o["report_file"]).read_text()
+
+
+def test_a_paid_order_that_stops_asks_the_owner_and_starts_again(home):
+    from bau.assistant import Assistant
+    _working(home)
+    for _ in range(2):                                         # her try, then the one retry
+        W.run_shift(home, runner=_run(None), by=OWNER)
+        S.tick(home)
+    o = S.orders(home)[0]
+    assert o["status"] == "stopped" and "stopped answering" in o["note"]
+    j = Assistant(home)
+    card = next(c for c in j.setup_waiting() if c["tool"] == "service_again")
+    assert "buyer@example.com" in card["summary"] and not card["voice"]
+    with pytest.raises(PermissionError):
+        S.again(home, o["id"], "agent:jarvis")
+    j.confirm(card["id"], False, OWNER)                        # Not now: still his, not lost
+    assert S.orders(home)[0]["status"] == "stopped"
+    j2 = Assistant(home)
+    card = next(c for c in j2.setup_waiting() if c["tool"] == "service_again")
+    assert j2.confirm(card["id"], True, OWNER)["done"]
+    S.tick(home)
+    again = S.orders(home)[0]
+    assert again["status"] == "working" and again["task"] != o["task"]
+
+
+def test_a_paid_order_held_on_her_desk_says_why(home):
+    S.set_price(home, "quickstart", "149", OWNER)
+    o = S.order(home, "quickstart", "buyer@example.com", ABOUT, OWNER)
+    o["status"] = "paid"
+    S._save(home, o)
+    S.tick(home)
+    S.tick(home)
+    assert "bau agents approve researcher" in S.orders(home)[0]["note"]

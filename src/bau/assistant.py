@@ -438,6 +438,9 @@ class Assistant:
             "service_deliver": Tool("service_deliver", "The owner delivers a service report.",
                                     _schema({"order": {"type": "string"}}),
                                     self.t_service_deliver, kind="confirm"),
+            "service_again": Tool("service_again", "The owner gives a stopped paid order to "
+                                  "the researcher again.", _schema({"order": {"type": "string"}}),
+                                  self.t_service_again, kind="confirm"),
             "gumroad_publish": Tool("gumroad_publish", "The owner lists a digital product on "
                                     "Gumroad.", _schema({"product": {"type": "string"}}),
                                     self.t_gumroad_publish, kind="confirm"),
@@ -1758,7 +1761,7 @@ class Assistant:
         # Service orders (docs/SERVICES.md): the invoice waits for his Accept, then the report.
         from . import services
         shown = {p.args["order"] for p in self.pending.values()
-                 if p.tool in ("service_invoice", "service_deliver")}
+                 if p.tool in ("service_invoice", "service_deliver", "service_again")}
         for o in services.waiting(self.home, "new"):
             if o["id"] in shown:
                 continue
@@ -1772,7 +1775,10 @@ class Assistant:
         for o in services.waiting(self.home, "report_ready"):
             if o["id"] in shown:
                 continue
-            report = (self.home / o["report_file"]).read_text()[:3000]
+            whole = (self.home / o["report_file"]).read_text()
+            report = whole[:3000] + ("" if len(whole) <= 3000 else
+                                     "\n\n(This is only the start. Open the file below and read "
+                                     "all of it before it goes out.)")
             pid = "sd_" + secrets.token_hex(4)
             self.pending[pid] = Pending(
                 pid, "service_deliver", {"order": o["id"]},
@@ -1783,6 +1789,17 @@ class Assistant:
                  "Accept: you send it to the customer and the order is marked delivered. "
                  "Not now: it stays here until you are happy with it."), _now(),
                 click_only=True)
+        for o in services.waiting(self.home, "stopped"):
+            snooze = self.setup_snoozed.get("order:" + o["id"])
+            if o["id"] in shown or (snooze and time.monotonic() - snooze < SETUP_SNOOZE_S):
+                continue
+            pid = "sa_" + secrets.token_hex(4)
+            self.pending[pid] = Pending(
+                pid, "service_again", {"order": o["id"]},
+                (f"A paid order stopped: {o['name']} for {o['email']}, ${o['price_usd']}.\n"
+                 f"Why: {o['note']}\n\nAccept: the researcher gets it again on the next run. "
+                 "Not now: asked again later. The customer has paid and is waiting."),
+                _now(), click_only=True)
         # Digital products (docs/GUMROAD.md): one card each, listed only on his Accept.
         from . import gumroad
         shown = {p.args["product"] for p in self.pending.values()
@@ -1914,7 +1931,8 @@ class Assistant:
                 if p.tool in ("setup_step", "autopilot_answer", "fanvue_review", "fan_reply",
                               "fanvue_drop", "governor_finding", "clip_post", "clip_batch",
                               "agent_approve",
-                              "service_invoice", "service_deliver", "gig_digest",
+                              "service_invoice", "service_deliver", "service_again",
+                              "gig_digest",
                               "gumroad_publish",
                               "work_review", "work_hold", "upgrade_decide")]
 
@@ -2003,6 +2021,12 @@ class Assistant:
         o = services.deliver(self.home, order, self.owner)
         return {"done": True, "said": f"Marked delivered. Send {self.home / o['report_file']} "
                                       f"to {o['email']}."}
+
+    def t_service_again(self, order: str) -> dict[str, Any]:
+        from . import services
+        services.again(self.home, order, self.owner)
+        return {"done": True, "said": "The researcher gets it again on the next run, within "
+                                      "30 minutes when the autopilot is on."}
 
     def t_gumroad_publish(self, product: str) -> dict[str, Any]:
         from . import gumroad
@@ -2225,6 +2249,8 @@ class Assistant:
             clips.drop(self.home, p.args["clip"], by)
         if not approve and p.tool == "clip_batch":           # Not now: they keep waiting
             self.setup_snoozed["clipbatch:" + p.args["campaign"]] = time.monotonic()
+        if not approve and p.tool == "service_again":        # Not now: asked again later
+            self.setup_snoozed["order:" + p.args["order"]] = time.monotonic()
         if not approve and p.tool == "gumroad_publish":      # Not now: asked again later
             self.setup_snoozed["gumroad:" + p.args["product"]] = time.monotonic()
         if not approve and p.tool == "gig_digest":           # Not now: seen all the same

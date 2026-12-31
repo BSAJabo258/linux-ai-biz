@@ -30,7 +30,7 @@ from .memory import MemoryLane
 
 # Cards whose text is about a fan, a customer or a message to one: only the kind is kept.
 PRIVATE_TOOLS = {"fan_reply", "fanvue_drop", "service_invoice", "service_deliver",
-                 "fanvue_review"}
+                 "service_again", "fanvue_review"}
 ULTRON_URL = "http://127.0.0.1:9999/memory/search"   # this computer only, never elsewhere
 ULTRON_TIMEOUT_S = 8
 # Never sent to Ultron: anything that could be about a person or money.

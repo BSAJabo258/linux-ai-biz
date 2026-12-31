@@ -10,7 +10,9 @@ One order, start to finish:
   paid       each autopilot run asks PayPal for the invoice's status; once PAID, the
              researcher gets the job in her workstation inbox (the productivity manager and
              every gateway check apply as for any task)
-  report     her finished report is saved and put on a card; the owner reads it, and Accept
+  stopped    her work failed and so did its one retry: a card asks the owner, and Accept gives
+             it to her again. A paid order never waits in silence
+  report     her finished report is saved whole and put on a card; the owner reads it, and Accept
              marks the order delivered (the owner sends the file: BAU has no sending account
              yet). Not now keeps it open
 
@@ -89,6 +91,7 @@ OFFERS: dict[str, dict[str, Any]] = {
 PAID = {"PAID", "MARKED_AS_PAID"}
 EMAIL = re.compile(r"^[^@\s]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,}$")
 ROLE = "researcher"
+STOPPED = {"failed", "blocked", "refused", "expired", "declined"}   # work that will not finish
 
 
 class ServiceError(ValueError):
@@ -219,6 +222,31 @@ def brief(o: dict[str, Any]) -> str:
             "contact details a company publishes itself; no promises of results.")
 
 
+def _latest(tasks: list[dict[str, Any]], task_id: str) -> dict[str, Any] | None:
+    """The order's work as it stands: her retry or continuation when there is one."""
+    t = next((t for t in tasks if t["id"] == task_id), None)
+    while t and (nxt := next((n for n in tasks if n.get("follows") == t["id"]), None)):
+        t = nxt
+    return t
+
+
+def _text(home: Path, t: dict[str, Any]) -> str:
+    """Her whole report: the task itself keeps only the start of a long one."""
+    if t.get("report_file"):
+        return (home / t["report_file"]).read_text()
+    return t.get("report") or t.get("result") or ""
+
+
+def again(home: Path, order_id: str, by: str) -> dict[str, Any]:
+    """The owner's Accept on a stopped order: the next autopilot run gives it to her again."""
+    _human(by)
+    o = _get(home, order_id)
+    if o["status"] != "stopped":
+        raise ServiceError(f"order {order_id} is {o['status']}, not stopped")
+    o.update(status="paid", task="", note="")
+    return _save(home, o)
+
+
 def tick(home: Path | None = None, client: Any = None) -> int:
     """The autopilot's turn: invoices paid become the researcher's job; finished jobs become
     the owner's delivery card. Returns how many orders moved."""
@@ -249,15 +277,29 @@ def tick(home: Path | None = None, client: Any = None) -> int:
         o.update(status="working", task=t["id"], note="")
         _save(home, o)
         moved += 1
-    st = W._load(home)
-    for o in waiting(home, "working"):
-        t = next((t for t in st["tasks"] if t["id"] == o["task"]), None)
-        if t is None or t["status"] not in ("done", "review"):
+    working = waiting(home, "working")
+    st = W.refresh(home) if working else {"tasks": []}     # a failed job's retry is made here
+    for o in working:
+        t = _latest(st["tasks"], o["task"])
+        if t is None or t["status"] in STOPPED:
+            o.update(status="stopped", note=str((t or {}).get("result") or (
+                (t or {}).get("manager") or {}).get("reason") or "her work was lost")[:200])
+            _save(home, o)
+            moved += 1
+            continue
+        if t["status"] not in ("done", "review"):
+            held = str((t.get("manager") or {}).get("reason", "")) \
+                if t["status"] == "waiting_owner" else ""
+            note = f"waiting: {held}"[:200] if held else ""
+            if (t["id"], note) != (o["task"], o.get("note")):
+                o.update(task=t["id"], note=note)
+                _save(home, o)
             continue
         f = _dir(home) / "reports" / f"{o['id']}.md"
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(f"# {o['name']}\n\n{t.get('report') or t.get('result') or ''}\n")
-        o.update(status="report_ready", report_file=str(f.relative_to(home)),
+        f.write_text(f"# {o['name']}\n\n{_text(home, t)}\n")
+        o.update(status="report_ready", task=t["id"], note="",
+                 report_file=str(f.relative_to(home)),
                  checked=t["status"] == "done")
         _save(home, o)
         moved += 1

@@ -72,8 +72,12 @@ an outreach message you can use.
 4. **Her report comes back on a card: Report ready.** It shows the report and says whether
    every fact was checked against what her tools found. Read it.
    - **Accept:** the order is marked delivered. Send the file shown on the card to the
-     customer. BAU has no sending account yet, so you send it from your own email.
+     customer. BAU has no sending account yet, so you send it from your own email. A long
+     report shows only its start on the card; the file has all of it.
    - **Not now:** it stays open until you are happy with it.
+
+If her work fails, she tries once more by herself. If that fails too, a card says **A paid
+order stopped** and why. Accept gives it to her again; Not now asks again later.
 
 The money reaches the books through PayPal's payment sync, once (`docs/PAYPAL.md`).
 
