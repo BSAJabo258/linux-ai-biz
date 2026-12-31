@@ -2283,6 +2283,56 @@ def cmd_workstation(a):
     return EXIT_OK
 
 
+def cmd_session(a):
+    """Session to clips (sessions.py): add a recording (you), run its job, see where it stands."""
+    from . import sessions
+    home = bau_home()
+    try:
+        if a.session_cmd == "add":
+            job = sessions.add(home, Path(a.file), a.creator, _human(), a.consent,
+                               started_at=a.started_at, seconds=a.seconds, count=a.count,
+                               ai_made=a.ai_made)
+        elif a.session_cmd == "run":
+            who = ("human:" if sys.stdin.isatty() else "process:") + getpass.getuser()
+            job = sessions.run_job(home, a.job_id, who)
+        elif a.session_cmd == "show":
+            job = sessions.get(home, a.job_id)
+        elif a.session_cmd == "brand":
+            from . import session_media as M
+            _out(M.brand(home, a.creator, _human(), a.handle or "",
+                         Path(a.logo) if a.logo else None, a.color or ""))
+            return EXIT_OK
+        elif a.session_cmd == "watch":
+            from . import session_watch as SW
+            if a.watch_cmd == "add":
+                _out(SW.add_folder(home, Path(a.folder), a.creator, _human(), a.consent,
+                                   ai_made=a.ai_made, seconds=a.seconds, count=a.count,
+                                   settle=a.settle))
+            elif a.watch_cmd == "remove":
+                _out(SW.remove_folder(home, a.folder_id, _human()))
+            elif a.watch_cmd == "tick":
+                _out(SW.tick(home))
+            else:
+                _out(SW.status(home))
+            return EXIT_OK
+        elif a.session_cmd == "queue":
+            job = sessions.queue(home, a.job_id, a.platform, _human(), a.title,
+                                 a.description or "", engine=_engine())
+        else:
+            _out([{k: j.get(k) for k in ("job_id", "creator", "status", "ingested_at")}
+                  | {"clips": len((j.get("outputs") or {}).get("clips") or [])}
+                  for j in sessions.jobs(home)])
+            return EXIT_OK
+    except PermissionError as e:
+        print(f"bau: {e}", file=sys.stderr)
+        return EXIT_BLOCKED
+    except (sessions.SessionError, ValueError, OSError) as e:   # WatchError is a ValueError
+        print(f"bau: {e}", file=sys.stderr)
+        return EXIT_ERROR
+    _out(job)
+    return EXIT_OK
+
+
 def cmd_video(a):
     from .assistant import load_env_file
     from .media.higgsfield import HiggsfieldError
@@ -2830,6 +2880,8 @@ def cmd_jarvis(a):
         _open_browser(url)
     from . import fan_chat  # fans' messages answered every few minutes
     threading.Thread(target=fan_chat.watch, args=(jv.home,), daemon=True).start()
+    from . import session_watch  # the recorder's folder: sessions noticed as they start/end
+    threading.Thread(target=session_watch.watch, args=(jv.home,), daemon=True).start()
     from . import tablet  # BAU Watch through the USB cable when the tablet is plugged in
     threading.Thread(target=tablet.watch, args=(jv.home,), daemon=True).start()
     try:
@@ -3487,6 +3539,58 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("--top", type=int, default=10)
     x.add_argument("--out", help="write the Markdown to this file")
     s.set_defaults(fn=cmd_scout)
+
+    s = sub.add_parser("session", help="a recorded creator session into vertical clips and "
+                       "a highlight reel (docs/SESSIONS.md)")
+    w = s.add_subparsers(dest="session_cmd", required=True)
+    x = w.add_parser("add", help="you: copy one recording into a new job")
+    x.add_argument("file")
+    x.add_argument("--creator", required=True, help="whose session it is")
+    x.add_argument("--consent", action="store_true",
+                   help="everyone in the recording agreed to it being clipped")
+    x.add_argument("--ai-made", action="store_true",
+                   help="the creator or footage is AI-generated: every clip gets the AI label")
+    x.add_argument("--started-at", help="when the session started (ISO time), if known")
+    x.add_argument("--seconds", type=int, default=30, help="length of each clip (5-180)")
+    x.add_argument("--count", type=int, default=3, help="how many clips (1-20)")
+    x = w.add_parser("run", help="do the job's remaining steps (carries on after a failure)")
+    x.add_argument("job_id")
+    x = w.add_parser("show", help="one job's whole record")
+    x.add_argument("job_id")
+    x = w.add_parser("queue", help="you: send a reviewed job's clips to the publishing queues "
+                     "(each platform's card posts, on your Accept)")
+    x.add_argument("job_id")
+    x.add_argument("--platform", action="append", required=True,
+                   choices=["youtube", "tiktok"], help="repeat for several")
+    x.add_argument("--title", required=True)
+    x.add_argument("--description", help="default: what is said in each clip")
+    w.add_parser("list", help="every job, newest first")
+    x = w.add_parser("brand", help="you: a creator's branding on her clips (handle, logo, "
+                     "caption colour)")
+    x.add_argument("creator")
+    x.add_argument("--handle", help="shown in the corner, e.g. @liv")
+    x.add_argument("--logo", help="a .png or .webp picture, bottom right")
+    x.add_argument("--color", help="caption outline colour, #RRGGBB")
+    x = w.add_parser("watch", help="notice sessions on their own: watch your recorder's folder "
+                     "(a new file = live, stops growing = ended, then a job)")
+    ww = x.add_subparsers(dest="watch_cmd", required=True)
+    y = ww.add_parser("add", help="you: watch one folder for one creator")
+    y.add_argument("folder")
+    y.add_argument("--creator", required=True)
+    y.add_argument("--consent", action="store_true",
+                   help="everyone recorded into this folder for this creator agreed to being "
+                        "clipped")
+    y.add_argument("--ai-made", action="store_true",
+                   help="the creator is AI-generated: every clip gets the AI label")
+    y.add_argument("--seconds", type=int, default=30)
+    y.add_argument("--count", type=int, default=3)
+    y.add_argument("--settle", type=int, default=90,
+                   help="seconds without growing before a recording counts as ended")
+    y = ww.add_parser("remove", help="you: stop watching a folder")
+    y.add_argument("folder_id")
+    ww.add_parser("list", help="watched folders, sessions live now, recent ones")
+    ww.add_parser("tick", help="one look now (Jarvis looks every 30 seconds while he runs)")
+    s.set_defaults(fn=cmd_session)
 
     s = sub.add_parser("video", help="paid AI video clips (Higgsfield) under your budget")
     w = s.add_subparsers(dest="video_cmd", required=True)
