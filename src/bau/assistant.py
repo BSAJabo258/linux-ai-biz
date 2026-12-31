@@ -432,6 +432,10 @@ class Assistant:
                                "YouTube Shorts at once.",
                                _schema({"campaign": {"type": "string"}}), self.t_clip_batch,
                                kind="confirm"),
+            "session_review": Tool("session_review", "The owner sends a creator session's "
+                                   "clips out from its one card.",
+                                   _schema({"job": {"type": "string"}}), self.t_session_review,
+                                   kind="confirm"),
             "service_invoice": Tool("service_invoice", "The owner sends a service order's "
                                     "PayPal invoice.", _schema({"order": {"type": "string"}}),
                                     self.t_service_invoice, kind="confirm"),
@@ -1755,6 +1759,28 @@ class Assistant:
                      "options": [[k, v] for k, v in PRIVACY.items()]},
                     {"name": "kids", "label": "Made for kids?",
                      "options": [["no", "No, not made for kids (GTA 6 is rated M)"]]}]})
+        # Sessions (docs/SESSIONS.md): one card per session that is ready, every clip on it.
+        from . import sessions
+        from .youtube import PRIVACY
+        shown = {p.args["job"] for p in self.pending.values() if p.tool == "session_review"}
+        for job in sessions.jobs(self.home):
+            snooze = self.setup_snoozed.get("session:" + job["job_id"])
+            if (job.get("status") != "REVIEW" or job["job_id"] in shown
+                    or (snooze and now - snooze < SETUP_SNOOZE_S)):
+                continue
+            pid = "ss_" + secrets.token_hex(4)
+            self.pending[pid] = Pending(
+                pid, "session_review", {"job": job["job_id"]},
+                sessions.card_summary(self.home, job), _now(),
+                preview=sessions.card_preview(self.home, job), click_only=True,
+                form={"fields": [
+                    {"name": "title", "label": "Title for the clips"},
+                    {"name": "where", "label": "Where do they go?",
+                     "options": sessions.card_options()},
+                    {"name": "privacy", "label": "Who sees them on YouTube?",
+                     "options": [[k, v] for k, v in PRIVACY.items()]},
+                    {"name": "kids", "label": "Made for kids?",
+                     "options": [["no", "No, not made for kids"]]}]})
         # Service orders (docs/SERVICES.md): the invoice waits for his Accept, then the report.
         from . import services
         shown = {p.args["order"] for p in self.pending.values()
@@ -1913,7 +1939,7 @@ class Assistant:
         return [p.public() for p in self.pending.values()
                 if p.tool in ("setup_step", "autopilot_answer", "fanvue_review", "fan_reply",
                               "fanvue_drop", "governor_finding", "clip_post", "clip_batch",
-                              "agent_approve",
+                              "session_review", "agent_approve",
                               "service_invoice", "service_deliver", "gig_digest",
                               "gumroad_publish",
                               "work_review", "work_hold", "upgrade_decide")]
@@ -1990,6 +2016,29 @@ class Assistant:
         if r["stopped"]:
             said += f"\nStopped at {r['stopped']}; the rest wait."
         return {"done": True, "open": r["submit_at"], "said": said}
+
+    def t_session_review(self, job: str, title: str = "", where: str = "", privacy: str = "",
+                         kids: str = "") -> dict[str, Any]:
+        from . import sessions
+        if kids != "no":
+            raise ValueError("answer made-for-kids on the card first")
+        r = sessions.publish(self.home, job, [p for p in where.split(",") if p], self.owner,
+                             title, privacy, hub=self.hub())
+        said = f"{len(r['posted'])} up on YouTube." if r["posted"] else "Nothing posted yet."
+        if r["posted"]:
+            said += "\n" + "\n".join(str(p["url"]) for p in r["posted"])
+            warn = [p["warning"] for p in r["posted"] if p.get("warning")]
+            if warn:
+                said += "\n" + warn[0]
+        if r["stopped"]:
+            said += f"\nStopped at {r['stopped']}; the rest wait in the queue."
+        left = {}
+        for w in r["waiting"]:
+            left[w["platform"]] = left.get(w["platform"], 0) + 1
+        if left:
+            said += "\nWaiting on their own card: " + ", ".join(
+                f"{n} on {sessions.CARD_PLATFORMS.get(k, k)}" for k, n in left.items())
+        return {"done": True, "said": said}
 
     def t_service_invoice(self, order: str) -> dict[str, Any]:
         from . import services
@@ -2225,6 +2274,8 @@ class Assistant:
             clips.drop(self.home, p.args["clip"], by)
         if not approve and p.tool == "clip_batch":           # Not now: they keep waiting
             self.setup_snoozed["clipbatch:" + p.args["campaign"]] = time.monotonic()
+        if not approve and p.tool == "session_review":       # Not now: they keep waiting
+            self.setup_snoozed["session:" + p.args["job"]] = time.monotonic()
         if not approve and p.tool == "gumroad_publish":      # Not now: asked again later
             self.setup_snoozed["gumroad:" + p.args["product"]] = time.monotonic()
         if not approve and p.tool == "gig_digest":           # Not now: seen all the same
