@@ -1,7 +1,9 @@
 """MCP / tool router (spec §50-51): MCP servers are capabilities, not administrators.
 
 A minimal Model Context Protocol client over the stdio transport (newline-delimited
-JSON-RPC 2.0). Only servers whose registry record is APPROVED/ACTIVE are started.
+JSON-RPC 2.0), and over Streamable HTTP for a server that runs on its own on this computer
+(``HttpMcpClient``, a record with ``url`` instead of ``command``: WanGP, the owner's ask
+2026-12-30). Only servers whose registry record is APPROVED/ACTIVE are started.
 Each tool a server exposes is registered on the Universal Gateway as its own
 capability (``run.mcp__<server>__<tool>``), so permission levels, revocation,
 budgets, network trust and audit all apply per tool. Tools default to
@@ -24,6 +26,9 @@ import json
 import os
 import subprocess
 import threading
+import urllib.error
+import urllib.parse
+import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -100,9 +105,7 @@ class McpClient:
 
     def call(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         res = self._request("tools/call", {"name": name, "arguments": arguments})
-        text = "\n".join(c.get("text", "") for c in res.get("content", [])
-                         if c.get("type") == "text")
-        return {"text": text, "is_error": bool(res.get("isError"))}
+        return _result(res)
 
     def close(self) -> None:
         if self.proc.poll() is None:
@@ -113,7 +116,149 @@ class McpClient:
                 self.proc.kill()
 
 
-def _bound_call(client: McpClient, tool: str, server: str = "", pinned: str = "",
+# Streamable HTTP (modelcontextprotocol.io/specification/2025-06-18/basic/transports, read
+# 2026-12-30): every message is its own POST to the one MCP address, with Accept listing both
+# application/json and text/event-stream; a request is answered as one JSON object or as an
+# event stream carrying the response; a notification is answered 202 with no body. A session
+# id sent back in Mcp-Session-Id on the initialize answer goes on every later request, and so
+# does MCP-Protocol-Version with the version agreed at initialize. 404 on a request carrying
+# the session id means the server ended the session. DELETE with the id ends it.
+LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+
+
+def loopback_http(url: str) -> urllib.parse.SplitResult:
+    """Only a server on this computer: a server elsewhere (a rented GPU) comes through an SSH
+    tunnel to 127.0.0.1, as ComfyUI does (media/comfy.py), so nothing goes out unchecked."""
+    u = urllib.parse.urlsplit(url)
+    if (u.scheme != "http" or (u.hostname or "") not in LOOPBACK or u.username or u.password
+            or not u.port):
+        raise PermissionError(f"an HTTP MCP server must be on this computer, like "
+                              f"http://127.0.0.1:7866/mcp (got {url!r}); a server on another "
+                              "machine comes through an SSH tunnel to 127.0.0.1")
+    return u
+
+
+class HttpMcpClient:
+    """The same four calls as ``McpClient`` over Streamable HTTP. Never through a proxy: the
+    address is this computer's own."""
+
+    def __init__(self, url: str, timeout: float = 60.0, opener: Any = None):
+        loopback_http(url)
+        self.url = url
+        self.timeout = timeout
+        self._open = opener or urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+        self.session: str | None = None
+        self.version: str | None = None
+        self._id = 0
+        self._lock = threading.Lock()
+
+    def _post(self, msg: dict[str, Any], timeout: float | None = None) -> list[dict[str, Any]]:
+        headers = {"Content-Type": "application/json",
+                   "Accept": "application/json, text/event-stream"}
+        if self.session:
+            headers["Mcp-Session-Id"] = self.session
+        if self.version:
+            headers["MCP-Protocol-Version"] = self.version
+        req = urllib.request.Request(self.url, data=json.dumps(msg).encode(), headers=headers,
+                                     method="POST")
+        try:
+            with self._open(req, timeout=timeout or self.timeout) as r:
+                sid = r.headers.get("Mcp-Session-Id")
+                ctype = r.headers.get("Content-Type") or ""
+                body = r.read()
+        except urllib.error.HTTPError as e:
+            if e.code == 404 and self.session:
+                raise McpError("the MCP server ended this session (404): connect again") from e
+            raise McpError(f"{msg.get('method')}: HTTP {e.code}") from e
+        except OSError as e:
+            raise McpError(f"{msg.get('method')}: cannot reach {self.url}: {e}") from e
+        if sid:
+            self.session = sid
+        text = body.decode("utf-8", "replace").strip()
+        if not text:
+            return []
+        if "text/event-stream" in ctype:
+            out = []
+            for event in text.replace("\r\n", "\n").split("\n\n"):
+                data = "\n".join(line[5:].lstrip() for line in event.split("\n")
+                                 if line.startswith("data:"))
+                if data:
+                    out.append(json.loads(data))
+            return out
+        doc = json.loads(text)
+        return doc if isinstance(doc, list) else [doc]
+
+    def _request(self, method: str, params: dict[str, Any] | None = None,
+                 timeout: float | None = None) -> Any:
+        with self._lock:
+            self._id += 1
+            rid = self._id
+        msg: dict[str, Any] = {"jsonrpc": "2.0", "id": rid, "method": method}
+        if params is not None:
+            msg["params"] = params
+        for resp in self._post(msg, timeout):
+            if resp.get("id") != rid:
+                continue                # a notification or a request from the server
+            if "error" in resp:
+                raise McpError(f"{method}: {resp['error'].get('message')}")
+            return resp.get("result")
+        raise McpError(f"{method}: the MCP server sent no answer")
+
+    def initialize(self) -> dict[str, Any]:
+        res = self._request("initialize", {"protocolVersion": PROTOCOL_VERSION,
+                                           "capabilities": {},
+                                           "clientInfo": {"name": "bau", "version": __version__}})
+        self.version = (res or {}).get("protocolVersion") or PROTOCOL_VERSION
+        self._post({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        return res
+
+    def list_tools(self) -> list[dict[str, Any]]:
+        tools, cursor = [], None
+        while True:
+            res = self._request("tools/list", {"cursor": cursor} if cursor else {})
+            tools += res.get("tools", [])
+            cursor = res.get("nextCursor")
+            if not cursor:
+                return tools
+
+    def call(self, name: str, arguments: dict[str, Any],
+             timeout: float | None = None) -> dict[str, Any]:
+        res = self._request("tools/call", {"name": name, "arguments": arguments}, timeout)
+        return _result(res)
+
+    def close(self) -> None:
+        if not self.session:
+            return
+        req = urllib.request.Request(self.url, method="DELETE",
+                                     headers={"Mcp-Session-Id": self.session})
+        try:
+            with self._open(req, timeout=5):
+                pass
+        except OSError:                 # 405 (the server keeps sessions) or already gone
+            pass
+        self.session = None
+
+
+def _result(res: dict[str, Any]) -> dict[str, Any]:
+    text = "\n".join(c.get("text", "") for c in res.get("content", [])
+                     if c.get("type") == "text")
+    out = {"text": text, "is_error": bool(res.get("isError"))}
+    if res.get("structuredContent") is not None:        # MCP 2025-06-18 structured results
+        out["structured"] = res["structuredContent"]
+    return out
+
+
+def client_for(record: dict[str, Any]) -> McpClient | HttpMcpClient:
+    """The record's own transport: ``command`` (stdio, BAU starts it) or ``url`` (Streamable
+    HTTP, a server already running on this computer)."""
+    if record.get("url") and record.get("command"):
+        raise ValueError(f"MCP server {record.get('mcp_id')}: give command or url, not both")
+    if record.get("url"):
+        return HttpMcpClient(str(record["url"]))
+    return McpClient(list(record["command"]), env=record.get("env"))
+
+
+def _bound_call(client: McpClient | HttpMcpClient, tool: str, server: str = "", pinned: str = "",
                 live: Callable[[], dict[str, Any] | None] | None = None):
     """Bind the tool name in a closure: arguments from the model can never redirect an
     approved capability to a different (unreviewed) tool. With ``live``, the server's registry
@@ -132,9 +277,10 @@ def _bound_call(client: McpClient, tool: str, server: str = "", pinned: str = ""
     return call
 
 
-def attach(gateway: Gateway, record: dict[str, Any], client: McpClient | None = None,
+def attach(gateway: Gateway, record: dict[str, Any],
+           client: McpClient | HttpMcpClient | None = None,
            live: Callable[[], dict[str, Any] | None] | None = None
-           ) -> tuple[McpClient, dict[str, ToolSpec]]:
+           ) -> tuple[McpClient | HttpMcpClient, dict[str, ToolSpec]]:
     """Start an approved, pinned MCP server and register its tools on the gateway. ``live``
     returns the server's current registry record; every call checks it again."""
     if record.get("status") not in ("APPROVED", "ACTIVE"):
@@ -143,7 +289,7 @@ def attach(gateway: Gateway, record: dict[str, Any], client: McpClient | None = 
     if not record.get("schema_sha256"):
         raise PermissionError(f"MCP server {server} is approved but its tool list is not pinned: "
                               f"run `bau mcp check {server}`, then `bau mcp pin {server}`")
-    client = client or McpClient(list(record["command"]), env=record.get("env"))
+    client = client or client_for(record)
     client.initialize()
     tools = client.list_tools()
     pinned = record.get("schema_sha256")
@@ -191,7 +337,7 @@ def health(home: Path) -> dict[str, Any]:
         return {}
 
 
-def check(record: dict[str, Any], home: Path, client: McpClient | None = None,
+def check(record: dict[str, Any], home: Path, client: McpClient | HttpMcpClient | None = None,
           timeout: float = 30.0, audit: Any = None, actor: str = "human:owner"
           ) -> dict[str, Any]:
     """Health check of one approved server: start it, list its tools, stop it. A server that
@@ -205,7 +351,7 @@ def check(record: dict[str, Any], home: Path, client: McpClient | None = None,
 
     def talk() -> None:
         try:
-            c = client or McpClient(list(record["command"]), env=record.get("env"))
+            c = client or client_for(record)
             box["client"] = c
             box["info"] = c.initialize()
             box["tools"] = c.list_tools()

@@ -1,0 +1,20 @@
+# WanGP (Wan2GP) as an MCP server on this computer (docs/WANGP.md). Add it as REGISTERED:
+#   bau registry add mcp examples/mcp-wangp.yaml
+# then, after reading this record and WanGP's licence yourself, approve and pin it.
+mcp_id: wangp
+version: "API v2.1 (WanGP's default, read 2026-12-30)"
+source: https://github.com/deepbeepmeep/WanGP
+# Read 2026-12-30 (LICENSE.txt, plain-English summary): free to use, also in a company; outputs
+# may be sold, crediting WanGP when an output is sold or licensed; WanGP itself may not be
+# resold or offered as a paid API or hosted service. Models and weights keep their own licences.
+license: WanGP Community License 2.0 (credit WanGP on sold outputs; each model's own licence applies)
+url: http://127.0.0.1:7866/mcp      # the address WanGP prints at startup (its default port is 8000)
+tools: [wangp_generate, wangp_session]
+read_only_tools: []
+permissions: [media.generate]
+network: false                      # 127.0.0.1 only; a GPU elsewhere comes through an SSH tunnel
+data_access: prompts and settings files the owner chooses; outputs saved in WanGP's gallery
+credentials: none (keep the address on 127.0.0.1, or turn on WanGP's MCP OAuth)
+risk: medium
+sandbox: not sandboxed; runs as the owner's own WanGP on the graphics card
+status: REGISTERED

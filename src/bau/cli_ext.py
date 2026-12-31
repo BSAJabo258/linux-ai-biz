@@ -2342,6 +2342,49 @@ def cmd_workstation(a):
     return EXIT_OK
 
 
+def cmd_wangp(a):
+    """One WanGP picture or video (media/wangp.py), the owner's own command: the registry's
+    approved, pinned ``wangp`` record, the settings file the owner exported from WanGP's web UI,
+    the file into BAU_HOME/artifacts/media with its provenance record."""
+    from .media.gateway import MediaGateway
+    from .media.wangp import WanGPAdapter, WanGPError
+    from .registry import CapabilityRegistry
+    try:
+        who = _human()
+    except PermissionError as e:
+        print(f"bau: {e}", file=sys.stderr)
+        return EXIT_BLOCKED
+    rec = CapabilityRegistry().data["mcp"].get(a.mcp_id)
+    if rec is None:
+        print(f"bau: no MCP record {a.mcp_id}: see docs/WANGP.md", file=sys.stderr)
+        return EXIT_ERROR
+    settings = _load(a.settings)
+    name = a.name or Path(a.settings).stem
+    out = bau_home() / "artifacts" / "media" / f"{name}.{a.ext}"
+    if out.exists():
+        print(f"bau: {out} already exists: pick another --name", file=sys.stderr)
+        return EXIT_BLOCKED
+    try:
+        adapter = WanGPAdapter(rec)
+    except PermissionError as e:
+        print(f"bau: {e}", file=sys.stderr)
+        return EXIT_BLOCKED
+    verb = "generate_image" if a.ext in ("png", "jpg", "webp") else "generate_video"
+    try:
+        prov = MediaGateway({"wangp": adapter}).produce(
+            verb, "wangp", out, job_id=f"wangp:{name}",
+            model_id=str((settings or {}).get("model_type") or ""), settings=settings,
+            request_id=name)
+    except (PermissionError, WanGPError) as e:
+        print(f"bau: {e}", file=sys.stderr)
+        return EXIT_BLOCKED
+    finally:
+        adapter.close()
+    AuditLog().append("wangp.made", who, {"file": str(out), "model": prov.model_id})
+    _out({"file": str(out), "model": prov.model_id, "label": prov.visible_disclosure_text})
+    return EXIT_OK
+
+
 def cmd_video(a):
     from .assistant import load_env_file
     from .media.higgsfield import HiggsfieldError
@@ -3551,6 +3594,17 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("--top", type=int, default=10)
     x.add_argument("--out", help="write the Markdown to this file")
     s.set_defaults(fn=cmd_scout)
+
+    s = sub.add_parser("wangp", help="you: one picture or video from WanGP on this computer's "
+                       "graphics card (its MCP server, docs/WANGP.md)")
+    w = s.add_subparsers(dest="wangp_cmd", required=True)
+    x = w.add_parser("generate", help="send a settings file exported from WanGP's web UI, wait, "
+                     "save the file into artifacts/media")
+    x.add_argument("settings", help="JSON settings with model_type and prompt")
+    x.add_argument("--name", help="file name without extension (default: the settings file's)")
+    x.add_argument("--ext", default="mp4", choices=["mp4", "png", "jpg", "webp"])
+    x.add_argument("--mcp-id", default="wangp", help="the registry record (default wangp)")
+    s.set_defaults(fn=cmd_wangp)
 
     s = sub.add_parser("video", help="paid AI video clips (Higgsfield) under your budget")
     w = s.add_subparsers(dest="video_cmd", required=True)
