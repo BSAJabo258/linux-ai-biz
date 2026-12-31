@@ -1,6 +1,7 @@
 """Publishing hub: one place every platform plugs into.
 
-Each platform is an ``Adapter`` with the same four abilities: list what is waiting,
+Platforms: TikTok, Fanvue and YouTube Shorts. Each platform is an ``Adapter`` with the same
+four abilities: list what is waiting,
 build the card the owner confirms (summary, owner-only choices, preview), post after
 the owner confirms. Jarvis, the CLI
 and Mission Control talk to the hub, so adding a platform (Instagram, Facebook,
@@ -165,7 +166,163 @@ class FanvueAdapter(Adapter):
                 "result": done["result"]}
 
 
-ADAPTERS: dict[str, type[Adapter]] = {"tiktok": TikTokAdapter, "fanvue": FanvueAdapter}
+class YouTubeQueue:
+    """Videos waiting for the owner's Accept to go up as YouTube Shorts (outside campaign clips,
+    which keep their own queue in clips.py). One JSON file per item in BAU_HOME/youtube/queue;
+    the video must be inside BAU_HOME/artifacts; posted at most once."""
+
+    def __init__(self, home: Path, audit: AuditLog):
+        self.home, self.audit = home, audit
+        self.dir = home / "youtube" / "queue"
+
+    def add(self, video: Path, title: str, description: str, by: str,
+            synthetic: bool) -> dict[str, Any]:
+        import datetime as dt
+        import hashlib
+        import secrets
+
+        from .home import atomic_write_json
+        from .youtube import YouTubeError
+        arts = (self.home / "artifacts").resolve()
+        video = video.resolve()
+        if not video.is_file() or not video.is_relative_to(arts):
+            raise YouTubeError("video must be a file inside BAU_HOME/artifacts")
+        if video.suffix.lower() != ".mp4":
+            raise YouTubeError("YouTube Shorts from BAU are .mp4 files")
+        if not title.strip():
+            raise YouTubeError("a YouTube video needs a title")
+        item = {"item_id": "yt_" + secrets.token_hex(5), "video": str(video.relative_to(arts)),
+                "sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
+                "title": title.strip()[:100], "description": description[:5000],
+                "synthetic": bool(synthetic), "status": "QUEUED", "added_by": by,
+                "added_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+                "result": {}}
+        atomic_write_json(self.dir / f"{item['item_id']}.json", item)
+        self.audit.append("youtube.queued", by, {"item": item["item_id"],
+                                                 "synthetic": item["synthetic"]})
+        return item
+
+    def get(self, item_id: str) -> dict[str, Any] | None:
+        import json
+        p = self.dir / f"{item_id}.json"
+        if "/" in item_id or not p.is_file():
+            return None
+        return json.loads(p.read_text())
+
+    def save(self, item: dict[str, Any]) -> None:
+        from .home import atomic_write_json
+        atomic_write_json(self.dir / f"{item['item_id']}.json", item)
+
+    def pending(self) -> list[dict[str, Any]]:
+        import json
+        out = []
+        for p in sorted(self.dir.glob("yt_*.json")):
+            it = json.loads(p.read_text())
+            if it.get("status") == "QUEUED":
+                out.append(it)
+        return out
+
+    def path(self, item: dict[str, Any]) -> Path:
+        return self.home / "artifacts" / item["video"]
+
+
+class YouTubeAdapter(Adapter):
+    """YouTube Shorts (src/bau/youtube.py): the owner picks who can see it (no default), the
+    video is not made for kids, an AI-made video is declared as altered or synthetic content
+    and YouTube's answer must echo that; Accept uploads it once."""
+    name, label = "youtube", "YouTube Shorts"
+
+    @property
+    def queue(self) -> YouTubeQueue:
+        return YouTubeQueue(self.home, self.audit)
+
+    @property
+    def client(self):
+        from .youtube import YouTubeClient
+        return self._client or YouTubeClient(self.home)
+
+    def pending(self) -> list[dict[str, Any]]:
+        return [{"platform": self.name, "item_id": i["item_id"], "video": i["video"],
+                 "title": i["title"], "ai_label": i["synthetic"]}
+                for i in self.queue.pending()]
+
+    def _ready(self, item_id: str) -> dict[str, Any]:
+        import hashlib
+        item = self.queue.get(item_id)
+        if item is None or item["status"] != "QUEUED":
+            raise ValueError(f"{item_id} is not waiting in the YouTube queue")
+        video = self.queue.path(item)
+        if not video.is_file() or hashlib.sha256(video.read_bytes()).hexdigest() != item["sha256"]:
+            raise ValueError("the video changed or is gone since it was queued: queue it again")
+        return item
+
+    def card(self, item_id: str) -> dict[str, Any]:
+        from .youtube import PRIVACY
+        item = self._ready(item_id)
+        if not self.client.connected():
+            raise ValueError("YouTube is not connected; run: bau youtube login")
+        summary = (f"Post to YouTube Shorts now?\nTitle: {item['title']}\n"
+                   f"Description:\n{item['description'] or '(none)'}\n"
+                   f"AI-made label (altered or synthetic content): "
+                   f"{'ON' if item['synthetic'] else 'off'}\nMade for kids: no")
+        form = {"fields": [{"name": "privacy", "label": "Who can see this video?",
+                            "options": [[k, v] for k, v in PRIVACY.items()]}]}
+        return {"summary": summary, "form": form, "preview": str(self.queue.path(item))}
+
+    def post(self, item_id: str, choices: dict[str, Any], approver: str) -> dict[str, Any]:
+        from .governor import hold_reason
+        from .youtube import PRIVACY
+        if not approver.startswith("human:"):
+            return {"error": "only the owner posts to YouTube"}
+        if (why := hold_reason(self.home)) is not None:
+            return {"error": f"BAU is on HOLD ({why}): nothing is posted until it is released"}
+        privacy = choices.get("privacy", "")
+        if privacy not in PRIVACY:
+            return {"error": "the owner must choose who can see it"}
+        try:
+            item = self._ready(item_id)
+        except ValueError as e:
+            return {"error": str(e)}
+        q = self.queue
+        item["status"] = "POSTING"                       # never twice
+        q.save(item)
+        try:
+            out = self.client.upload_short(q.path(item), item["title"], item["description"],
+                                           [], privacy, made_for_kids=False,
+                                           synthetic=item["synthetic"])
+        except Exception as e:  # noqa: BLE001  said on the item and to the owner
+            item["status"], item["result"] = "FAILED", {"error": str(e)[:300]}
+            q.save(item)
+            self.audit.append("youtube.failed", approver, {"item": item_id})
+            return {"platform": self.name, "item_id": item_id, "status": "FAILED",
+                    "error": item["result"]["error"]}
+        item["status"], item["result"] = "POSTED", out
+        if item["synthetic"] and not out.get("ai_label"):
+            item["result"]["warning"] = ("YouTube's answer did not confirm the AI label: set "
+                                         "'Altered content' to Yes on the video in YouTube Studio")
+        q.save(item)
+        self.audit.append("youtube.posted", approver, {"item": item_id, "url": out.get("url"),
+                                                       "privacy": privacy})
+        return {"platform": self.name, "item_id": item_id, "status": "POSTED", "result":
+                item["result"]}
+
+
+ADAPTERS: dict[str, type[Adapter]] = {"tiktok": TikTokAdapter, "fanvue": FanvueAdapter,
+                                      "youtube": YouTubeAdapter}
+
+
+def _synthetic(video: Path, is_aigc: bool | None) -> bool:
+    """Label it AI-made unless the owner said it is human-made (--not-ai) or its provenance
+    record says it was not generated: when in doubt, the label stays on."""
+    if is_aigc is not None:
+        return bool(is_aigc)
+    import json
+    side = video.with_suffix(video.suffix + ".provenance.json")
+    try:
+        prov = json.loads(side.read_text())
+    except (OSError, ValueError):
+        return True
+    return bool(prov.get("ai_generated") or prov.get("synthetic_media"))
 
 
 class Hub:
@@ -202,6 +359,13 @@ class Hub:
                 caption = title + (f"\n{description}" if description else "")
                 it = TikTokQueue(self.home, self.audit).add(video, caption[:2200], by,
                                                             is_aigc=is_aigc, engine=engine)
+            elif name == "youtube":
+                yt = YouTubeQueue(self.home, self.audit).add(
+                    video, title, description, by, synthetic=_synthetic(video, is_aigc))
+                out.append({"platform": name, "item_id": yt["item_id"], "ok": True,
+                            "problems": [], "warnings": [],
+                            "ai_label": yt["synthetic"]})
+                continue
             else:
                 raise ValueError(f"{name}: no queue wiring yet")
             out.append({"platform": name, "item_id": it.item_id, "ok": it.checks.get("ok"),

@@ -1,0 +1,280 @@
+"""Session to clips (`bau session`, the owner's ask 2026-12-30: "a live stream is a source of
+future content"): one recording of a creator's session becomes a production job that makes
+short vertical clips of its best moments and one stitched highlight reel.
+
+A job lives in ``BAU_HOME/sessions/<job_id>/``: ``job.json`` (the record), ``source.<ext>``
+(the recording, copied once and never changed: its SHA-256 is checked before every step),
+``clips/`` and ``highlight.mp4``. The same recording added twice is the same job. Each step is
+saved when it finishes, so a job that failed or was stopped carries on from where it stopped;
+a failure is recorded with its step and never touches the source.
+
+Steps: ``analyze`` (the loudness of every second, ffmpeg's own meter, as clips.py does),
+``moments`` (the loudest moments, each far from the others), ``clips`` (one vertical
+1080x1920 clip per moment, clips.render), ``highlight`` (the clips joined in order into one
+reel), ``words`` (what is said in each clip, from the local Whisper on 127.0.0.1:8767 when it
+answers; a clip without words is said, not invented). Then the job waits for the owner's
+review (status REVIEW): nothing here posts anything.
+
+Only recordings the owner adds, from his own computer; nothing is downloaded. The session's
+people must have agreed to be recorded and clipped: the owner says so when adding it
+(``--consent``), and a job without it is refused. A session of an AI-generated creator is added
+with ``--ai-made``, and its clips carry the AI label wherever they go.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+import secrets
+import shutil
+import subprocess
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from . import clips
+from .audit import AuditLog
+from .home import atomic_write_json
+
+Run = Callable[..., subprocess.CompletedProcess]
+STEPS = ("analyze", "moments", "clips", "highlight", "words")
+VIDEO_TYPES = {".mp4", ".mov", ".mkv", ".webm", ".flv", ".ts"}
+MAX_CLIPS = 20
+
+
+class SessionError(ValueError):
+    pass
+
+
+def _dir(home: Path) -> Path:
+    return home / "sessions"
+
+
+def _now() -> str:
+    return dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
+
+
+def _sha256(p: Path) -> str:
+    h = hashlib.sha256()
+    with p.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _audit(home: Path) -> AuditLog:
+    return AuditLog(home / "audit" / "chain.jsonl")
+
+
+def _save(home: Path, job: dict[str, Any]) -> None:
+    job["updated_at"] = _now()
+    atomic_write_json(_dir(home) / job["job_id"] / "job.json", job)
+
+
+def get(home: Path, job_id: str) -> dict[str, Any]:
+    p = _dir(home) / job_id / "job.json"
+    if not p.is_file() or "/" in job_id or job_id.startswith("."):
+        raise SessionError(f"no session job {job_id!r}: bau session list")
+    return json.loads(p.read_text())
+
+
+def jobs(home: Path) -> list[dict[str, Any]]:
+    out = []
+    for p in sorted(_dir(home).glob("*/job.json")):
+        try:
+            out.append(json.loads(p.read_text()))
+        except ValueError:
+            continue
+    return sorted(out, key=lambda j: j.get("ingested_at", ""), reverse=True)
+
+
+def add(home: Path, src: Path, creator: str, by: str, consent: bool,
+        started_at: str | None = None, seconds: int = 30, count: int = 3,
+        ai_made: bool = False, ended_at: str | None = None,
+        consent_record: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Copy one recording into a new job (or return the job that already has it).
+    ``ai_made``: the creator or the footage is AI-generated (a virtual creator such as one made
+    with `bau creator`), so every clip is labeled as AI-made wherever it is posted.
+    ``consent_record``: who said the people agreed, and when (session_watch passes the owner's
+    standing word for the folder); by default the one adding it, now."""
+    if not consent:
+        raise SessionError("say that everyone in the recording agreed to it being clipped "
+                           "(--consent)")
+    src = src.expanduser().resolve()
+    if not src.is_file() or src.suffix.lower() not in VIDEO_TYPES:
+        raise SessionError(f"not a video file: {src} ({', '.join(sorted(VIDEO_TYPES))})")
+    if not creator.strip():
+        raise SessionError("name the creator (--creator)")
+    if not 5 <= seconds <= 180 or not 1 <= count <= MAX_CLIPS:
+        raise SessionError(f"clips are 5 to 180 seconds, 1 to {MAX_CLIPS} of them")
+    sha = _sha256(src)
+    for j in jobs(home):
+        if j["source"]["sha256"] == sha:
+            return j                                 # the same recording: the same job
+    job_id = "ss_" + secrets.token_hex(5)
+    d = _dir(home) / job_id
+    d.mkdir(parents=True)
+    dest = d / f"source{src.suffix.lower()}"
+    shutil.copy2(src, dest)
+    if _sha256(dest) != sha:
+        shutil.rmtree(d)
+        raise SessionError("the copy of the recording does not match it: nothing was kept")
+    job = {"job_id": job_id, "creator": creator.strip(), "added_by": by, "consent": True,
+           "consent_record": consent_record or {"by": by, "at": _now(), "said": "--consent"},
+           "ai_made": bool(ai_made),
+           "source": {"name": src.name, "file": str(dest.relative_to(home)), "sha256": sha,
+                      "bytes": dest.stat().st_size},
+           "started_at": started_at, "ended_at": ended_at, "ingested_at": _now(),
+           "seconds": seconds, "count": count,
+           "status": "NEW", "done": [], "errors": [], "retries": 0, "outputs": {}}
+    _save(home, job)
+    _audit(home).append("session.added", by, {"job": job_id, "creator": job["creator"],
+                                               "sha256": sha})
+    return job
+
+
+def _source(home: Path, job: dict[str, Any]) -> Path:
+    p = home / job["source"]["file"]
+    if not p.is_file() or _sha256(p) != job["source"]["sha256"]:
+        raise SessionError("the job's recording is missing or changed: it is never edited, "
+                           "so the job stops here")
+    return p
+
+
+def _join(paths: list[Path], out: Path, run: Run) -> None:
+    """The clips one after another (they share size and codecs, clips.render makes them)."""
+    lst = out.with_suffix(".txt")
+    lst.write_text("".join(f"file '{p.as_posix()}'\n" for p in paths))
+    r = run(["ffmpeg", "-hide_banner", "-nostats", "-y", "-f", "concat", "-safe", "0",
+             "-i", str(lst), "-c", "copy", "-movflags", "+faststart", str(out)],
+            capture_output=True, text=True, timeout=1800)
+    lst.unlink(missing_ok=True)
+    if r.returncode != 0 or not out.is_file():
+        raise SessionError("ffmpeg could not join the clips: " + (r.stderr or "")[-300:])
+
+
+def _words(clip: Path, run: Run, listen: Callable[[bytes], str]) -> str:
+    wav = clip.with_suffix(".wav")
+    r = run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", str(clip), "-vn",
+             "-ac", "1", "-ar", "16000", str(wav)], capture_output=True, text=True, timeout=300)
+    if r.returncode != 0 or not wav.is_file():
+        raise SessionError("ffmpeg could not take the clip's sound")
+    try:
+        return listen(wav.read_bytes()).strip()
+    finally:
+        wav.unlink(missing_ok=True)
+
+
+def _default_listen(wav: bytes) -> str:
+    from .watch import _listen
+    return _listen(wav)
+
+
+def run_job(home: Path, job_id: str, by: str, run: Run = subprocess.run,
+            listen: Callable[[bytes], str] | None = None) -> dict[str, Any]:
+    """Do every step not done yet, in order, saving after each. A failure is recorded on the
+    job (step, error, time) and raised; running again carries on from that step."""
+    job = get(home, job_id)
+    if job["status"] in ("REVIEW", "DROPPED"):
+        return job
+    d = _dir(home) / job_id
+    if job["errors"]:
+        job["retries"] += 1
+    job["status"] = "RUNNING"
+    _save(home, job)
+    step = ""
+    try:
+        for step in STEPS:
+            if step in job["done"]:
+                continue
+            src = _source(home, job)
+            if step == "analyze":
+                levels = clips.loudness(src, run)
+                if not levels:
+                    raise SessionError("the recording has no sound to find moments in")
+                atomic_write_json(d / "levels.json", levels)
+            elif step == "moments":
+                levels = [tuple(x) for x in json.loads((d / "levels.json").read_text())]
+                found = clips.moments(levels, job["seconds"], job["count"], skip=0.0)
+                if not found:
+                    raise SessionError("no moment found: the recording is shorter than a clip")
+                job["outputs"]["moments"] = [list(m) for m in found]
+            elif step == "clips":
+                (d / "clips").mkdir(exist_ok=True)
+                made = []
+                for n, (start, end) in enumerate(job["outputs"]["moments"], 1):
+                    out = d / "clips" / f"clip_{n:02d}.mp4"
+                    clips.render(src, out, end - start, None, run, skip=start)
+                    made.append({"file": str(out.relative_to(home)), "start": start,
+                                 "end": end, "seconds": round(clips.duration(out, run), 1),
+                                 "sha256": _sha256(out), "shape": "9:16"})
+                job["outputs"]["clips"] = made
+            elif step == "highlight":
+                parts = [home / c["file"] for c in job["outputs"]["clips"]]
+                out = d / "highlight.mp4"
+                _join(parts, out, run)
+                job["outputs"]["highlight"] = {
+                    "file": str(out.relative_to(home)), "sha256": _sha256(out),
+                    "seconds": round(clips.duration(out, run), 1), "shape": "9:16"}
+            elif step == "words":
+                hear = listen or _default_listen
+                for c in job["outputs"]["clips"]:
+                    try:
+                        c["words"] = _words(home / c["file"], run, hear)
+                        c["words_from"] = "local Whisper" if c["words"] else "no speech heard"
+                    except Exception as e:  # noqa: BLE001  the words are optional; say why
+                        c["words"], c["words_from"] = "", f"not available: {str(e)[:120]}"
+            job["done"].append(step)
+            _save(home, job)
+    except Exception as e:
+        job["status"] = "FAILED"
+        job["errors"].append({"step": step, "error": str(e)[:500], "at": _now()})
+        _save(home, job)
+        _audit(home).append("session.failed", by, {"job": job_id, "step": step})
+        raise
+    job["status"] = "REVIEW"
+    _save(home, job)
+    _audit(home).append("session.ready", by, {"job": job_id,
+                                               "clips": len(job["outputs"]["clips"])})
+    return job
+
+
+def queue(home: Path, job_id: str, platforms: list[str], by: str, title: str,
+          description: str = "", hub: Any = None, engine: Any = None) -> dict[str, Any]:
+    """The owner sends a reviewed job's clips to the publishing hub's queues (YouTube Shorts,
+    TikTok). Nothing posts here: each platform's own card and the owner's Accept do that.
+    Each clip is copied once into BAU_HOME/artifacts/media (the queues read only from there),
+    with the job's AI label."""
+    from .publishing import Hub
+    if not by.startswith("human:"):
+        raise PermissionError("only the owner sends a session's clips on")
+    job = get(home, job_id)
+    if job["status"] not in ("REVIEW", "QUEUED"):
+        raise SessionError(f"job {job_id} is {job['status']}: run it to REVIEW first")
+    if not title.strip():
+        raise SessionError("give the clips a title (--title)")
+    hub = hub or Hub(home)
+    media = home / "artifacts" / "media"
+    media.mkdir(parents=True, exist_ok=True)
+    sent = job["outputs"].setdefault("queued", [])
+    already = {(q["clip"], q["platform"]) for q in sent}
+    clip_list = job["outputs"]["clips"]
+    for n, c in enumerate(clip_list, 1):
+        todo = [p for p in platforms if (c["file"], p) not in already]
+        if not todo:
+            continue
+        copy = media / f"{job_id}_clip_{n:02d}.mp4"
+        if not copy.exists():
+            shutil.copy2(home / c["file"], copy)
+        name = title.strip() if len(clip_list) == 1 else f"{title.strip()} ({n}/{len(clip_list)})"
+        words = (description or c.get("words") or "").strip()
+        for r in hub.queue(copy, todo, by, title=name, description=words,
+                           is_aigc=bool(job.get("ai_made")) or None, engine=engine):
+            sent.append({"clip": c["file"], "platform": r["platform"],
+                         "item_id": r.get("item_id"), "ok": r.get("ok", True),
+                         "problems": r.get("problems", [])})
+    job["status"] = "QUEUED"
+    _save(home, job)
+    _audit(home).append("session.queued", by, {"job": job_id, "platforms": platforms})
+    return job
