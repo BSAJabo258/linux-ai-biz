@@ -21,6 +21,16 @@ Facts read 2026-11-24 on Google's own pages:
     PUT the bytes there; 201 Created returns the video resource.
   Shorts (support.google.com/youtube/answer/15424877): a square or vertical video up to three
     minutes is a Short.
+  status.containsSyntheticMedia (developers.google.com/youtube/data/reference/rest/v3/videos,
+    read 2026-12-30): "In a videos.insert or videos.update request, allows the channel owner to
+    disclose that a video contains realistic Altered or Synthetic (A/S) content (echoed in write
+    responses, not returned by videos.list)". BAU sets it for AI-made videos and checks the echo.
+  videos.list (developers.google.com/youtube/data/reference/rest/v3/videos/list, read
+    2026-12-31): GET https://youtube.googleapis.com/youtube/v3/videos?part=statistics&id=<up to
+    50 ids>; needs one of the scopes youtube, youtubepartner, youtube.readonly, youtube.force-ssl
+    (youtube.upload alone is not one, so a channel that signed in before 2026-12-31 signs in
+    once more); inaccessible ids are left out of items. statistics.viewCount (counted the
+    moment a video begins to play, Shorts included), likeCount and commentCount are strings.
   The video resource (updated 2026-11-23) has status.selfDeclaredMadeForKids and
     paidProductPlacementDetails.hasPaidProductPlacement; the page did not say the latter can be
     set on insert, so a paid clip's disclosure is written in its title and description instead
@@ -48,6 +58,8 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"
 UPLOAD_URL = ("https://www.googleapis.com/upload/youtube/v3/videos"
               "?uploadType=resumable&part=snippet,status")
 SCOPE = "https://www.googleapis.com/auth/youtube.upload"
+READ_SCOPE = "https://www.googleapis.com/auth/youtube.readonly"   # views back (videos.list)
+STATS_URL = "https://youtube.googleapis.com/youtube/v3/videos"
 PORT = 3457
 PRIVACY = {"public": "Public", "unlisted": "Unlisted (only people with the link)",
            "private": "Private (only you)"}
@@ -99,11 +111,40 @@ class YouTubeClient:
     def connected(self) -> bool:
         return self.store.state() == "present"
 
+    def can_read(self) -> bool:
+        """Did this sign-in grant reading the channel's videos (views back)?"""
+        try:
+            tok = self.store.load() or {}
+        except CredentialError:
+            return False
+        return READ_SCOPE in str(tok.get("scope", "")).split()
+
+    def stats(self, ids: list[str]) -> dict[str, dict[str, int]]:
+        """Views, likes and comments of the channel's videos, as YouTube reports them now."""
+        if not self.can_read():
+            raise YouTubeError("this sign-in may upload but not read views: run "
+                               "bau youtube login once more")
+        out: dict[str, dict[str, int]] = {}
+        for i in range(0, len(ids), 50):
+            q = urllib.parse.urlencode({"part": "statistics", "id": ",".join(ids[i:i + 50])})
+            code, _, raw = self.http.request("GET", f"{STATS_URL}?{q}", {
+                "Authorization": f"Bearer {self.access_token()}"})
+            if code != 200:
+                raise YouTubeError(f"YouTube did not give the numbers (HTTP {code}): "
+                                   f"{raw[:300].decode(errors='replace')}")
+            for it in json.loads(raw or b"{}").get("items", []):
+                st = it.get("statistics") or {}
+                out[it["id"]] = {k: int(st[f]) for k, f in (("views", "viewCount"),
+                                                            ("likes", "likeCount"),
+                                                            ("comments", "commentCount"))
+                                 if str(st.get(f, "")).isdigit()}
+        return out
+
     # -------------------------------------------------------- sign-in
     def authorize_url(self, redirect: str, state: str, challenge: str) -> str:
         return AUTH_URL + "?" + urllib.parse.urlencode({
             "client_id": self.creds[0], "redirect_uri": redirect, "response_type": "code",
-            "scope": SCOPE, "state": state, "code_challenge": challenge,
+            "scope": f"{SCOPE} {READ_SCOPE}", "state": state, "code_challenge": challenge,
             "code_challenge_method": "S256", "access_type": "offline", "prompt": "consent"})
 
     def _token(self, form: dict[str, str], keep_refresh: str = "") -> dict[str, Any]:
@@ -147,9 +188,11 @@ class YouTubeClient:
     # -------------------------------------------------------- upload
     def upload_short(self, video: Path, title: str, description: str, tags: list[str],
                      privacy: str, made_for_kids: bool,
-                     category: str = GAMING) -> dict[str, Any]:
+                     category: str = GAMING, synthetic: bool = False) -> dict[str, Any]:
         """Resumable upload, one PUT; a 5xx is retried twice from where YouTube says it is.
-        Privacy and the made-for-kids answer are the owner's, from the card (no defaults)."""
+        Privacy and the made-for-kids answer are the owner's, from the card (no defaults).
+        ``synthetic``: an AI-made video, declared as altered or synthetic content; YouTube's
+        answer must echo it, or the upload is reported as not labeled."""
         if privacy not in PRIVACY:
             raise YouTubeError("the owner picks public, unlisted or private")
         body = video.read_bytes()
@@ -157,6 +200,8 @@ class YouTubeClient:
                             "tags": tags[:30], "categoryId": category},
                 "status": {"privacyStatus": privacy,
                            "selfDeclaredMadeForKids": bool(made_for_kids)}}
+        if synthetic:
+            meta["status"]["containsSyntheticMedia"] = True
         code, head, raw = self.http.request("POST", UPLOAD_URL, {
             "Authorization": f"Bearer {self.access_token()}",
             "Content-Type": "application/json; charset=UTF-8",
@@ -174,11 +219,16 @@ class YouTubeClient:
                 headers["Content-Range"] = f"bytes {sent}-{len(body) - 1}/{len(body)}"
             code, head, raw = self.http.request("PUT", session, headers, body[sent:])
             if code in (200, 201):
-                vid = json.loads(raw or b"{}").get("id")
+                res = json.loads(raw or b"{}")
+                vid = res.get("id")
                 if not vid:
                     break
-                return {"id": vid, "url": f"https://www.youtube.com/shorts/{vid}",
-                        "privacy": privacy}
+                out = {"id": vid, "url": f"https://www.youtube.com/shorts/{vid}",
+                       "privacy": privacy}
+                if synthetic:            # YouTube echoes the declaration in its answer
+                    out["ai_label"] = bool((res.get("status") or {})
+                                           .get("containsSyntheticMedia"))
+                return out
             if code < 500 or attempt == 2:
                 break
             self.sleep(2 * (attempt + 1))

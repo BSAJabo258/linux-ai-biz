@@ -265,6 +265,14 @@ def seed(home: Path, days: int = 7) -> int:
         n += clips.tick(home)                 # campaign clips: new streams cut, on cards
     except Exception:  # noqa: BLE001 - the rest of the autopilot's work goes on
         pass
+    from . import sessions
+    try:                                      # session clips' views, every few hours
+        from .youtube import YouTubeClient
+        yt = YouTubeClient(home)
+        if yt.connected() and yt.can_read():
+            sessions.refresh_results(home, yt)
+    except Exception:  # noqa: BLE001 - the rest of the autopilot's work goes on
+        pass
     from . import services
     try:
         n += services.tick(home)              # service orders: paid → researcher → report card

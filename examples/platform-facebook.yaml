@@ -1,0 +1,32 @@
+# Facebook platform policy record (bau platform add examples/platform-facebook.yaml), for
+# session clips as Page Reels (src/bau/meta.py, the publishing hub). Facts checked on 2026-12-30
+# against developers.facebook.com (Reels Publishing API, updated 2026-07-30, and the
+# page/video_reels reference). Re-verify and bump last_verified at least every 90 days.
+platform: facebook
+policy_version: "Facebook Reels Publishing API, Graph API v27.0 (checked 2026-12-30)"
+ai_content_policy: >-
+  The publish call takes is_ai_generated, "a boolean flag for developers to self-claim whether
+  the video was created with AI". BAU sets it for every AI-made clip and also writes
+  "AI-generated" in the description and into the picture. Not documented to be echoed back.
+copyright_policy: >-
+  Meta runs a copyright check at upload; GET /{video-id}?fields=copyright_check_information
+  shows matches (pages_read_engagement). Other copyright rules: Not read yet on Meta's own pages: unknown. Read it there before relying on it.
+music_policy: "Not read yet on Meta's own pages: unknown. Read it there before relying on it."
+advertising_policy: "Not read yet on Meta's own pages: unknown. Read it there before relying on it."
+commercial_content_policy: "Not read yet on Meta's own pages: unknown. Read it there before relying on it."
+api_policy: >-
+  Facebook Login with pages_show_list, pages_read_engagement, pages_manage_posts and a Page
+  token from someone with the CREATE_CONTENT task. Reels go to Pages only: start a session on
+  /{page-id}/video_reels, upload to rupload.facebook.com, check the video's status, finish with
+  video_state=PUBLISHED. The app should show how the reel is used and the audience; on a Page
+  the audience is public, the only option.
+automation_policy: >-
+  BAU posts only on the owner's Accept on the session card, once per clip, and says on the card
+  that the reel is public on his Page.
+account_limits: >-
+  30 API-published reels per 24 hours; 3 to 90 seconds; 9:16, at least 540x960; 24 to 60 fps;
+  H.264, AAC stereo 48 kHz.
+appeal_process: "Not read yet on Meta's own pages: unknown. Read it there before relying on it."
+requires_ai_label: true
+source_url: https://developers.facebook.com/docs/video-api/guides/reels-publishing
+last_verified: 2026-12-30

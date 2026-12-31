@@ -26,7 +26,10 @@ App keys on their own never count as connected.
 |---|---|---|---|
 | Fanvue | sign in, upload pictures, post (your Accept or autopost), bring in earnings | your app keys (`sudo bau keys set FANVUE_CLIENT_ID FANVUE_CLIENT_SECRET`), then sign in from the **Connect Fanvue** card or `bau fanvue login` | not live-verified from here; see [FANVUE.md](FANVUE.md) |
 | TikTok | sign in, upload video, post (your Accept), video stats | your app keys, then `bau tiktok login`; every post stays private until TikTok audits the app (TikTok's rule, read 2026-10-05) | not live-verified |
-| YouTube, Instagram, Facebook, X, Threads | nothing yet | an adapter, built only after its official API facts are checked (`.claude/skills/platform-facts/`) | not implemented |
+| YouTube | sign in, upload Shorts, post (your Accept, privacy picked each time), AI-made videos declared with `status.containsSyntheticMedia` and YouTube's answer checked (Google's videos page, read 2026-12-30) | your app keys (`sudo bau keys set YOUTUBE_CLIENT_ID YOUTUBE_CLIENT_SECRET`), then `bau youtube login`; the check only confirms Google honours the sign-in, so it never shows live-verified | not live-verified |
+| Instagram | sign in through the Facebook Page, post Reels (your Accept), AI-made reels flagged `is_ai_generated` (Meta's pages, read 2026-12-30) | your app keys (`sudo bau keys set META_APP_ID META_APP_SECRET`), then `bau meta login`; see [META.md](META.md) | not live-verified |
+| Facebook | sign in, post Page Reels (your Accept, public on the Page), AI-made reels flagged | the same Meta app and sign-in | not live-verified |
+| X, Threads | nothing yet | an adapter, built only after its official API facts are checked (`.claude/skills/platform-facts/`) | not implemented |
 
 ## One sign-in system for every platform
 

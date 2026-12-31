@@ -321,6 +321,25 @@ def channels(home: Path, probe: Probe | None = None) -> list[dict[str, Any]]:
              "bau gigs scan"),
     ], f"{len(gigs.new_gigs(home))} new gig(s) on your card", None,
         "scout only, your choice: claiming waits on your wallet decision (docs/GIGS.md)")
+
+    from . import session_watch, sessions
+    yt = youtube.YouTubeClient(home)
+    rs = sessions.results_summary(home)
+    seen = ", ".join(f"{v['posted']} posted on {k}" + (f" ({v['views']} views on {v['read']} read "
+                                              f"{v['last_read'][:16]})" if v["read"] else "")
+                     for k, v in sorted(rs["platforms"].items()))
+    add("Creator sessions (clips from her live sessions)", [
+        link("a recorder folder watched", bool(session_watch.load(home)["folders"]),
+             f"{len(session_watch.load(home)['folders'])} folder(s)",
+             "bau session watch add FOLDER --creator NAME --consent (docs/SESSIONS.md)"),
+        link("YouTube connected", yt.connected(),
+             "connected" if yt.connected() else "not connected", "bau youtube login"),
+        link("YouTube views readable", yt.can_read(),
+             "yes" if yt.can_read() else "upload only",
+             "bau youtube login once more (reading views needs it)"),
+        agent("session-editor", "drafts titles and captions"),
+    ], f"{rs['sessions']} session(s)" + (f"; {seen}" if seen else "; nothing posted yet"),
+        None, "views as each platform reported them when last read, never projected")
     return out
 
 
