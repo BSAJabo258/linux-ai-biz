@@ -600,13 +600,15 @@ def run_shift(home: Path | None = None, audit: Any = None, runner: Callable[...,
             coach = worker.pop("coaching", None)     # strike 1's diagnosis, used once
             objective = f"{coach}\n\n{task['objective']}" if coach else task["objective"]
             checked = run_checked(home, task["role"], objective,
-                                  f"workstation:{task['id']}", runner)
+                                  f"workstation:{task['id']}", runner,
+                                  draft=task["kind"] == "draft")
             status, text = checked["status"], checked["report"] or ""
             ok = checked["verified"]
             task.update(status="done" if ok else
                         "review" if status == "COMPLETED" else "failed",
                         finished=_now(), source_job=checked["job_id"],
                         result=(text if ok else checked["why_not_verified"] or text)[:600],
+                        saved="artifact.write_draft" in checked["tools_used"],
                         report=text[:4000])   # what the owner reads on the delivered card
             linked = next((j for j in JobStore(home).all()
                            if j.job_id == checked["job_id"]), None)
@@ -637,9 +639,12 @@ def run_shift(home: Path | None = None, audit: Any = None, runner: Callable[...,
                 worker["health"] = max(0, int(worker["health"]) - 20)
                 _event(st, "failed", worker, f"shift failed: {e}"[:180], task=task["id"])
         why = str(task.get("result") or "")
+        written = why.startswith("a draft for you to read")
         said = f"{why} {task.get('report') or ''}"   # the checker's reason and the run's words
-        # One task, one strike: its automatic retry or continuation does not add another.
-        if (task["status"] == "review" or task["status"] == "failed"
+        # One task, one strike: its automatic retry or continuation does not add another. New
+        # writing is no mistake: until 2026-12-31 every caption and offer page was a strike
+        # (no tool can back a new sentence), so the producer always ended retired.
+        if (task["status"] == "review" and not written or task["status"] == "failed"
                 and not BLOCKER.search(said)) and task["kind"] not in ("retry", "continue") \
                 and _living(st, worker["role"]) is worker:
             strike(st, worker, home, task, ("its result failed the check: " if

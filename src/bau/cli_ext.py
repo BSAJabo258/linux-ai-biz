@@ -8,6 +8,7 @@ import errno
 import getpass
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -438,6 +439,62 @@ def cmd_spatial(a):
 
 # ------------------------------------------------------------------ repo scout
 
+def _scout_test(sc, repo, who, key):
+    """The owner's y and signature before somebody else's code runs, even in the sandbox."""
+    from .cli import _allowed_signers
+    from .scout import trial as T
+    from .security.permissions import Approval, PermissionDenied, SshApprovals
+    plans = [repo] if repo else [p["repo"] for p in T.waiting(sc.home)]
+    if not plans:
+        print("nothing waits to be tested")
+        return EXIT_OK
+    if not sys.stdin.isatty():
+        print("run this yourself at a terminal: it asks you first", file=sys.stderr)
+        return EXIT_BLOCKED
+    if os.geteuid() == 0:
+        print("run it as yourself, not with sudo: the sandbox must not have root",
+              file=sys.stderr)
+        return EXIT_BLOCKED
+    if not shutil.which("podman"):
+        print("Podman, the sandbox program, is not installed: sudo apt install podman",
+              file=sys.stderr)
+        return EXIT_BLOCKED
+    code = EXIT_OK
+    for name in plans:
+        c = sc.candidates().get(name.lower())
+        problem = T.why_not(c, T.quarantine(sc.home, c["full_name"] if c else name))
+        if problem:
+            print(f"{name}: {problem}", file=sys.stderr)
+            code = EXIT_BLOCKED
+            continue
+        print(f"\n{c['full_name']}: {(c.get('claimed') or {}).get('description') or ''}\n"
+              f"  licence {c['license'].get('detected')}, version {c['inspected']['commit'][:12]}")
+        print("  Its own tests run in a closed box: no internet, none of your files.")
+        if input("  Test it? Your key signs for this version. [y/N] ").strip().lower() != "y":
+            continue
+        now = dt.datetime.now(dt.UTC)
+        ap = Approval(request_id=T.request_id(c), capability=T.CAPABILITY, requester="bau",
+                      approver=who, approved_at=now.isoformat(),
+                      expires_at=(now + dt.timedelta(minutes=60)).isoformat(),
+                      scope={"commit": c["inspected"]["commit"]})
+        try:
+            keys = SshApprovals(_allowed_signers())
+            keys.sign(ap, Path(key).expanduser())
+            sc.audit.append("approval.granted", who, {"request_id": ap.request_id,
+                                                      "capability": ap.capability,
+                                                      "expires_at": ap.expires_at})
+            out = T.run(sc, name, ap, keys)
+        except (PermissionError, PermissionDenied, OSError,
+                subprocess.CalledProcessError) as e:
+            print(f"  not run: {e}", file=sys.stderr)
+            code = EXIT_BLOCKED
+            continue
+        print(f"  {out['status'].upper()}: {out['why']}\n  log: {out['log']}")
+        if out["status"] == "passed":
+            print("  Next: the autopilot votes, then it is a card for you to decide.")
+    return code
+
+
 def cmd_scout(a):
     from . import scout as S
     from .assistant import load_env_file
@@ -474,6 +531,8 @@ def cmd_scout(a):
                   "sentinel": c["inspected"]["verdict"], "reasons": c["inspected"]["reasons"],
                   "licence": c["license"], "decision": c["decision"],
                   "still_needed": c["needs"], "blocked": c["blockers"]})
+        elif a.scout_cmd == "test":
+            return _scout_test(sc, a.repo, who, a.key)
         elif a.scout_cmd == "watch":
             from .scout import watch as W
             run = W.watch(sc, searches=a.searches, only=a.category)
@@ -746,6 +805,20 @@ def cmd_money(a):
     print(money.report(bau_home()))
     s = money.summary(bau_home())
     return EXIT_OK if s.get("station") or s["ready"] == s["of"] else EXIT_BLOCKED
+
+
+def cmd_ram(a):
+    """Memory on this computer (docs/RAM.md): what fills it, and with `guard` (root) each BAU
+    model capped so it, never the desktop, is stopped when memory runs out."""
+    from . import ram
+    if a.ram_cmd == "guard":
+        if os.geteuid() != 0:
+            print("bau ram guard: run it with sudo: sudo bau ram guard", file=sys.stderr)
+            return EXIT_BLOCKED
+        _out(ram.guard())
+        return EXIT_OK
+    _out(ram.report())
+    return EXIT_OK
 
 
 def cmd_desk(a):
@@ -2621,6 +2694,9 @@ def cmd_platform(a):
     p = PlatformRegistry()
     if a.pl_cmd == "add":
         _out(p.upsert(_load(a.file)))
+    elif a.pl_cmd == "status":
+        from .platforms import connections
+        _out(connections(check=a.check))
     else:
         _out(p.facts(a.platform))
     return EXIT_OK
@@ -2788,9 +2864,10 @@ def cmd_jarvis(a):
         from .ui.jarvis_server import service_key
         r = phone.report(service_key(key_file))
         if r["check"] == "ok":
-            print("Your iPhone link (works on any network, through Tailscale):\n  " + r["link"]
-                  + "\nOn the iPhone: Tailscale on, open the link in Safari, then Share > Add to"
-                  " Home Screen.\nThe link holds Jarvis's key: keep it to yourself.")
+            print("Your two phone apps (any network, through Tailscale):\n"
+                  f"  BAU World  {r['link']}\n  BAU Tech   {r['tech']}\n"
+                  "On the iPhone: Tailscale on, open each link in Safari, then Share > Add to"
+                  " Home Screen.\nThe links hold Jarvis's key: keep them to yourself.")
             return EXIT_OK
         if r["check"] == "open":
             print(f"STOP: https://{r['name']}/world answered without Jarvis's key. Turn it off:"
@@ -3484,6 +3561,11 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("repo", help="OWNER/NAME")
     x = w.add_parser("inspect", help="download one into quarantine and scan it statically")
     x.add_argument("repo", help="OWNER/NAME")
+    x = w.add_parser("test", help="you: run a project's own tests in the closed sandbox "
+                     "(asks y and your approval key); without a name, every one that waits")
+    x.add_argument("repo", nargs="?", help="OWNER/NAME")
+    x.add_argument("--key", default="~/.ssh/bau_approval_ed25519",
+                   help="your approval key")
     x = w.add_parser("watch", help="the weekly open-source watch across the tracked "
                      "categories (searches and records; installs nothing)")
     x.add_argument("--category", help="only this category (see data/scout_watch.yaml)")
@@ -3607,6 +3689,13 @@ def register(sub: argparse._SubParsersAction) -> None:
     s = sub.add_parser("money", help="is the money machine running: every link from the "
                        "creator to Fanvue earnings, read live, with the fix (docs/MONEY.md)")
     s.set_defaults(fn=cmd_money)
+
+    s = sub.add_parser("ram", help="memory on this computer: what fills it and what to do "
+                                   "(docs/RAM.md)")
+    w = s.add_subparsers(dest="ram_cmd")
+    w.add_parser("guard", help="root: cap each BAU model service so a full memory stops the "
+                               "model, never the desktop")
+    s.set_defaults(fn=cmd_ram)
 
     s = sub.add_parser("desk", help="each department's desk: what it does, what you do, where "
                        "its work stands, the next step; read only (docs/DESK.md)")
@@ -4433,6 +4522,9 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("file")
     x = ps.add_parser("check")
     x.add_argument("platform")
+    x = ps.add_parser("status", help="every platform: connected or not, what BAU can do there, "
+                      "what is still yours to do (no secrets); --check asks each platform")
+    x.add_argument("--check", action="store_true")
     s.set_defaults(fn=cmd_platform)
 
     s = sub.add_parser("network", help="network trust")

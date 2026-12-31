@@ -64,7 +64,7 @@ class FakeGitHub:
 
 def catalog():
     return {"checked": "2026-10-13",
-            "integrated": ["ggml-org/llama.cpp"],
+            "integrated": {"ggml-org/llama.cpp": "image/inside.sh"},
             "categories": {
                 "agents": {"title": "AI agents and orchestration", "why": "digital workforce",
                            "priority": 3, "queries": ["multi agent orchestration"],
@@ -105,7 +105,10 @@ def test_the_shipped_catalog_tracks_the_owners_nine_categories():
         assert c["priority"] in (1, 2, 3), key
         for s in c.get("seeds", []):
             assert S.NAME.match(s), s
-    assert "ggml-org/llama.cpp" in cat["integrated"]       # what BAU already runs
+    root = Path(__file__).resolve().parents[1]              # what BAU already runs, proved
+    assert len(cat["integrated"]) >= 10
+    for repo, where in cat["integrated"].items():
+        assert repo.split("/")[1].lower() in (root / where).read_text().lower(), repo
     assert cat["checked"]
     # The less-restricted models category is judged like any other: licence and limits.
     assert "licen" in cat["categories"]["open_models"]["why"].lower()

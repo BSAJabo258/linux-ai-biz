@@ -77,6 +77,11 @@ STEPS = (
          "The autopilot: every 30 minutes Jarvis scans GitHub, inspects what he finds and "
          "votes on what to add, and asks you only about money, posting and legal. A "
          "terminal opens; type your password."),
+    Step("scout_test", "Test the free tools Jarvis found",
+         "Jarvis found projects worth using, but they stop here until their own tests have "
+         "run on this computer, in a closed box with no internet and none of your files. A "
+         "terminal opens and asks you y or n for each one. A tool that passes comes back to "
+         "you as a card to decide."),
     Step("creator", "Create her profile",
          "Every Fanvue step waits for your creator's profile, and there is none on this "
          "computer yet. Accept puts the starter one in place: Aria Vale, a fictional adult "
@@ -326,6 +331,9 @@ def _done(step: str, home: Path, probe: Probe) -> bool | None:
         return probe("update") == "auto"
     if step == "autopilot":
         return bool(probe("autopilot"))
+    if step == "scout_test":              # shown only while a tested-nothing project waits
+        from .scout.trial import waiting as untested
+        return False if untested(home) else None
     if step == "fanvue_app":              # the money loop's first link (found 2026-11-10)
         from . import fanvue
         if _profile(home) is None:
@@ -438,11 +446,32 @@ def _command(step: str, home: Path) -> str:
         return f"sudo bash {q(str(script('bau-video-setup.sh')))}"
     if step == "search":
         return f"sudo bash {q(str(script('bau-search-setup.sh')))}"
+    if step == "scout_test":
+        return "bau scout test"
     if step == "updates":
         return "sudo bau update auto"
     if step == "autopilot":
         return f"sudo bash {q(str(script('bau-autopilot-setup.sh')))}"
     raise ValueError(step)
+
+
+# The owner's business choices; every other setup step is technical (docs/IPHONE.md).
+CHOICES = frozenset({"autopost", "automaton", "grow", "prices", "clip_price", "boundaries",
+                     "creator"})
+
+
+def technical(tool: str, args: dict[str, object], home: Path) -> dict[str, object]:
+    """Does this card belong in the Tech app, and which command does it stand for? Setup that
+    needs a terminal, a sign-in at the computer or a repair; never a business decision."""
+    if tool == "governor_finding":
+        return {"tech": True, "command": None}
+    step = str(args.get("step", ""))
+    if tool != "setup_step" or step in CHOICES:
+        return {"tech": False, "command": None}
+    try:
+        return {"tech": True, "command": _command(step, home)}
+    except ValueError:                    # done by the card itself: laws, api_keys
+        return {"tech": True, "command": None}
 
 
 def _refresh_laws(home: Path) -> None:

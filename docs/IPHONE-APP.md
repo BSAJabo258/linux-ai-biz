@@ -39,8 +39,8 @@ iPhone's browser.)
   the same full screen view on Workstation, to assign work and approve.
 - **My laptop:** when the laptop is on and Tailscale runs on both, this tab opens the
   laptop over the whole screen, laid out like BAU Watch on the tablet: the laptop's own
-  pages edge to edge, and a bar along the bottom with **World**, **Workstation**, **Tasks**
-  and **Jarvis**, the status (live, or not connected and why; it tries again every 15
+  pages edge to edge, and a bar along the bottom with **World**, **Workstation**, **Tasks**,
+  **Tech** and **Jarvis**, the status (live, or not connected and why; it tries again every 15
   seconds), **Full screen** and **Close**. In full screen the bar goes and **Exit full
   screen** stays in the top corner. It remembers the last view and full screen, upright or
   sideways. It opens only the laptop's own https address.

@@ -94,6 +94,14 @@ LOCAL_ANSWER = 2048      # the longest answer asked of the local model in one st
 CUT = "\n[... cut to fit the model's window ...]\n"
 
 
+EVIDENCE_CHARS = 8000        # of each tool answer, kept for the fact check: a whole read page
+NOT_STARTED = ("You have only read your instructions; the job itself is not done. Do it now "
+               "with your tools, then give the finished result, not a plan. Your tools: ")
+
+TYPED_CALL = ("That was a tool call typed as text, so nothing ran. Call the tool itself, then "
+              "give the finished result in plain words.")
+
+
 def fit_local(spec: AgentSpec, system: str, messages: list[dict[str, Any]],
               tools: list[ToolSpec]) -> int:
     """Make the next request fit the local server's real window, as Jarvis's chat does
@@ -151,6 +159,7 @@ def run(spec: AgentSpec, objective: str, provider: Provider, gateway: Gateway,
     evidence: list[str] = []
     seen: Counter[str] = Counter()
     tainted = False                  # set once a tool brings outside content into this run
+    nudged = False
     def cancelled() -> bool:
         # The owner's cancel is written to the job by another process (`bau mission cancel`):
         # read it before every step and before every save, so it is seen and never overwritten.
@@ -173,8 +182,12 @@ def run(spec: AgentSpec, objective: str, provider: Provider, gateway: Gateway,
             job.next_action = f"{why}: optimize, change model, or request approval"
             jobs.checkpoint(job)
             return RunResult("PAUSED", why, step - 1, log, cost, flags, evidence)
-        answer = fit_local(spec, system, messages, tools)
-        resp: ModelResponse = provider.complete(system, messages, tools, answer)
+        # What the gateway would refuse anyway is not offered: on the real model (2026-12-31)
+        # the marketer spent its last steps trying to save a plan it could never save.
+        offer = tools if not tainted else [
+            t for t in tools if gateway.may_follow_outside(_capability(t.name))]
+        answer = fit_local(spec, system, messages, offer)
+        resp: ModelResponse = provider.complete(system, messages, offer, answer)
         step_cost = estimate_usd(spec.model, resp.tokens_in, resp.tokens_out)
         cost += step_cost
         if step_cost:
@@ -195,6 +208,21 @@ def run(spec: AgentSpec, objective: str, provider: Provider, gateway: Gateway,
                              or [{"type": "text", "text": resp.text}]})
         if not resp.tool_calls:
             final = resp.text
+            did = {e["capability"] for e in log if e.get("ok")}
+            work = [c for c in spec.tools if c in spec.tool_specs and c != "inspect.skill"]
+            typed = re.match(r'\s*(```\w*\s*)?\{\s*"(name|arguments)"\s*:', final or "")
+            if typed and offer and not nudged and step < spec.max_steps:
+                # A small model typed its tool call out as text instead of making it.
+                nudged = True
+                messages.append({"role": "user", "content": TYPED_CALL})
+                continue
+            if work and did == {"inspect.skill"} and not nudged and step < spec.max_steps:
+                # Only instructions opened, then a plan handed in as the answer: the real
+                # researcher did this (2026-12-31) and its job was never done. Asked once.
+                nudged = True
+                messages.append({"role": "user", "content": NOT_STARTED + ", ".join(
+                    _tool_name(c) for c in work)})
+                continue
             break
         sigs = [f"{c.name}:{json.dumps(c.input, sort_keys=True, default=str)}"
                 for c in resp.tool_calls]
@@ -220,7 +248,7 @@ def run(spec: AgentSpec, objective: str, provider: Provider, gateway: Gateway,
                 text = out if isinstance(out, str) else json.dumps(out, default=str)[:20000]
                 wrapped, flagged = untrusted(cap, text)
                 flags += flagged
-                evidence.append(text[:4000])
+                evidence.append(text[:EVIDENCE_CHARS])
                 entry.update(ok=True, injection_suspected=flagged)
                 results.append((call, wrapped, False))
             except GatewayDenied as e:

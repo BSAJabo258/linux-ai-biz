@@ -8,7 +8,6 @@ writes an adoption proposal, never an installation."""
 from __future__ import annotations
 
 import datetime as dt
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +22,7 @@ def _scout(home: Path) -> Any:
 
 
 def handlers(home: Path, sc: Any = None, gh: Any = None) -> dict[str, A.Handler]:
+    from .scout import trial
     from .scout import watch as W
     box: dict[str, Any] = {"sc": sc, "gh": gh}
 
@@ -51,67 +51,38 @@ def handlers(home: Path, sc: Any = None, gh: Any = None) -> dict[str, A.Handler]
         c = scout().inspect(task["detail"]["repo"])
         ins = c.get("inspected", {})
         lic = c["license"].get("detected") or c["license"].get("declared")
-        clean = (c["security"]["status"] == "COMMERCIAL_OK" and not ins.get("install_hooks")
-                 and not ins.get("secrets"))
-        follow = [("sandbox_test", task["title"],
-                   {"repo": c["full_name"], "commit": ins.get("commit"), "licence": lic,
-                    "security": "clean"})] if clean else []
+        # Sentinel's own words ("ELIGIBLE_FOR_SANDBOX"); this compared with a licence's word
+        # until 2026-12-31, so no project ever went on.
+        problem = trial.why_not(c, trial.quarantine(home, c["full_name"]))
+        follow = [] if problem else [
+            ("sandbox_test", task["title"], {"repo": c["full_name"],
+                                             "commit": ins.get("commit"), "licence": lic})]
         return {"ok": True, "evidence": (f"Sentinel: {c['security']['status']}, licence {lic}"
-                                         + ("" if clean else "; not taken further")),
+                                         + (f"; not taken further: {problem}" if problem
+                                            else "")),
                 "follow_ups": follow}
 
-    def _repo_dir(repo: str) -> Path:
-        return home / "scout" / "quarantine" / repo.replace("/", "__")
-
-    def _test_command(path: Path) -> list[str]:
-        """A conservative guess at the project's own test command. It is a plan, not a run."""
-        if any((path / f).exists() for f in ("pyproject.toml", "setup.py", "setup.cfg",
-                                             "pytest.ini", "tox.ini")) or \
-                (path / "tests").is_dir():
-            return ["python3", "-m", "pytest", "-q"]
-        if (path / "package.json").is_file():
-            return ["npm", "test"]
-        if (path / "Makefile").is_file():
-            return ["make", "test"]
-        return []
-
     def sandbox_test(task: dict[str, Any]) -> dict[str, Any]:
-        """Write a runnable sandbox test plan. Running untrusted code needs the owner's
-        signed approval, so this job never executes it."""
-        import shlex
-
+        """Put the test in front of the owner (a card in BAU Tech, `bau scout test`). It runs
+        somebody else's code, so this job never does it."""
         from .home import atomic_write_json
 
         repo = str(task["detail"].get("repo", ""))
         c = scout().candidates().get(repo.lower())
-        if c is None or not (c.get("inspected") or {}).get("commit"):
-            return {"ok": False, "evidence": "inspect the repository before planning a test"}
-        if c["security"]["status"] != "COMMERCIAL_OK":
-            return {"ok": False, "evidence": f"Sentinel: {c['security']['status']}"}
-        path = _repo_dir(c["full_name"])
-        if not path.is_dir():
-            return {"ok": False, "evidence": "the quarantine copy is missing; inspect again"}
-        cmd = _test_command(path)
-        podman = shutil.which("podman")
-        plan = {"repo": c["full_name"], "commit": c["inspected"]["commit"],
-                "quarantine": str(path), "test_command": cmd, "intake_state": "QUARANTINED",
-                "network": "none", "memory": "2g", "cpus": "2", "timeout_s": 900,
-                "podman": podman, "approved": False, "created": A._now()}
-        if cmd:
-            plan["run_after_signed_approval"] = (
-                f"bau sandbox {shlex.quote(str(path))} --intake-state QUARANTINED "
-                f"--approved --execute -- {shlex.join(cmd)}")
-        dest = home / "scout" / "test_plans" / (c["full_name"].replace("/", "__") + ".json")
+        problem = trial.why_not(c, trial.quarantine(home, c["full_name"] if c else repo))
+        if problem:
+            return {"ok": False, "evidence": problem}
+        old = c.get("validation") or {}
+        if old.get("commit") == c["inspected"]["commit"]:
+            return {"ok": True, "evidence": f"already tested at this commit: {old['status']}"}
+        plan = {"repo": c["full_name"], "commit": c["inspected"]["commit"], "runnable": True,
+                "created": A._now(), "command": f"bau scout test {c['full_name']}"}
+        dest = trial._plan_file(home, c["full_name"])
         dest.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_json(dest, plan)
-        A._audit(home, "sandbox_plan", "autopilot",
-                 {"repo": c["full_name"], "plan": str(dest), "command": cmd,
-                  "podman": bool(podman)})
-        if not cmd:
-            return {"ok": True, "evidence": f"test plan saved to {dest}; no test command found"}
-        if not podman:
-            return {"ok": True, "evidence": f"test plan saved to {dest}; podman is not installed"}
-        return {"ok": True, "evidence": f"test plan ready at {dest}; signed approval still needed"}
+        A._audit(home, "sandbox_plan", "autopilot", {"repo": c["full_name"],
+                                                     "plan": str(dest)})
+        return {"ok": True, "evidence": f"ready to test; waits for you: {plan['command']}"}
 
     def add_tool(task: dict[str, Any]) -> dict[str, Any]:
         """Record an adoption proposal after the vote. Installing is a coding task for a
@@ -141,7 +112,7 @@ def handlers(home: Path, sc: Any = None, gh: Any = None) -> dict[str, A.Handler]
             "source_url": f"https://github.com/{d.get('repo')}" if d.get("repo") else "",
             "current_version": "none", "proposed_version": str(d.get("commit") or ""),
             "licence": str(d.get("licence") or ""),
-            "testing": "its own tests passed in the autopilot's sandbox"},
+            "testing": str(d.get("tests") or "its own tests passed in the sandbox")},
             "process:autopilot", origin=task["id"])
         return {"ok": True, "evidence": f"adoption proposal saved to {dest}; upgrade "
                                         f"proposal {up['id']} waits for Jarvis's details "

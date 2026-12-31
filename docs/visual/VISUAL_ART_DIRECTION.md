@@ -23,6 +23,15 @@ tall windows and glass panels with neon edges. It is the style of the HQ view
 |---|---|---|
 | 4 | A neon HQ: title banner, JARVIS AGENTS (left), SYSTEM STATUS and CURRENT TASKS (right), OUR VIRTUAL WORLD room tiles (bottom left), neon script lines, a BAU BSA mug, a bottom bar; purple, cyan, pink and gold on near-black glass | the HQ view's layout and colours; the text-free `hq` scene behind it; the neon portraits (`--style neon`); every panel filled from `/api/world` only |
 
+## The 3D headquarters (2026-12-27)
+
+The floor is now drawn in 3D (`src/bau/ui/world3d/`); the pixel floor described below stays as
+the flat map. What carries over, and is checked the same way: the rooms and their light colours,
+the core in the centre, the dark night palette, each assistant's hair, skin and colours, and the
+honesty rules. What is different: a free camera, whole outer walls that hide on the camera's
+side, always night, and fitted suits with lit piping instead of two-pieces. Plan, doors, desks
+and routes live in `layout.js`; the people in `people.js`; rooms, light and camera in `scene.js`.
+
 ## World identity
 
 One building, seen from above at an isometric angle, cut open so every room shows. It is

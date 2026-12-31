@@ -1,6 +1,6 @@
 ---
 name: ask-before-guessing
-description: Turn a vague request into the right questions before researching. Use at the start of every task.
+description: Turn a vague request into the right questions. Use only when the task has no sensible meaning; a clear task needs no questions, so start working.
 ---
 # Ask before guessing
 

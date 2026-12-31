@@ -89,4 +89,5 @@ def report(key: str) -> dict:
     result = probe(name) if served else None
     return {"name": name, "served": served, "check": result,
             "link": f"https://{name}/world?k={key}" if name else None,
+            "tech": f"https://{name}/tech?k={key}" if name else None,
             "todo": steps(name, served, result)}

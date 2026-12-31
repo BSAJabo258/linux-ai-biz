@@ -272,6 +272,8 @@ class Scout:
         c["license"]["files"] = rep.license["files"]
         c["security"] = {"status": rep.verdict, "by": "Sentinel static scan",
                          "at": _now(), "commit": commit}
+        if (c.get("validation") or {}).get("commit") not in (None, commit):
+            c["validation"] = {"status": "not tested"}     # that result was another version
         c["last_reviewed_at"] = _now()
         evaluate(c, c.get("keywords", []), self.cfg)
         store[c["id"]] = c
