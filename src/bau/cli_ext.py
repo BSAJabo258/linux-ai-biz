@@ -748,6 +748,20 @@ def cmd_money(a):
     return EXIT_OK if s.get("station") or s["ready"] == s["of"] else EXIT_BLOCKED
 
 
+def cmd_ram(a):
+    """Memory on this computer (docs/RAM.md): what fills it, and with `guard` (root) each BAU
+    model capped so it, never the desktop, is stopped when memory runs out."""
+    from . import ram
+    if a.ram_cmd == "guard":
+        if os.geteuid() != 0:
+            print("bau ram guard: run it with sudo: sudo bau ram guard", file=sys.stderr)
+            return EXIT_BLOCKED
+        _out(ram.guard())
+        return EXIT_OK
+    _out(ram.report())
+    return EXIT_OK
+
+
 def cmd_desk(a):
     """Each department's desk, read only (docs/DESK.md)."""
     from .desk import desk
@@ -2578,6 +2592,9 @@ def cmd_platform(a):
     p = PlatformRegistry()
     if a.pl_cmd == "add":
         _out(p.upsert(_load(a.file)))
+    elif a.pl_cmd == "status":
+        from .platforms import connections
+        _out(connections(check=a.check))
     else:
         _out(p.facts(a.platform))
     return EXIT_OK
@@ -3555,6 +3572,13 @@ def register(sub: argparse._SubParsersAction) -> None:
                        "creator to Fanvue earnings, read live, with the fix (docs/MONEY.md)")
     s.set_defaults(fn=cmd_money)
 
+    s = sub.add_parser("ram", help="memory on this computer: what fills it and what to do "
+                                   "(docs/RAM.md)")
+    w = s.add_subparsers(dest="ram_cmd")
+    w.add_parser("guard", help="root: cap each BAU model service so a full memory stops the "
+                               "model, never the desktop")
+    s.set_defaults(fn=cmd_ram)
+
     s = sub.add_parser("desk", help="each department's desk: what it does, what you do, where "
                        "its work stands, the next step; read only (docs/DESK.md)")
     s.add_argument("department", nargs="?", default="all",
@@ -4380,6 +4404,9 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("file")
     x = ps.add_parser("check")
     x.add_argument("platform")
+    x = ps.add_parser("status", help="every platform: connected or not, what BAU can do there, "
+                      "what is still yours to do (no secrets); --check asks each platform")
+    x.add_argument("--check", action="store_true")
     s.set_defaults(fn=cmd_platform)
 
     s = sub.add_parser("network", help="network trust")
