@@ -118,7 +118,7 @@ def shortlist(sc: Any, cat: dict[str, Any] | None = None,
     cat = cat or load()
     tb = {k.lower(): v for k, v in (_toolbox_repos(sc.home) if toolbox is None
                                     else toolbox).items()}
-    running = {r.lower() for r in cat.get("integrated", [])}
+    running = {r.lower() for r in cat.get("integrated") or {}}
     out: dict[str, list[dict[str, Any]]] = {g: [] for g in GROUPS}
     for c in sc.candidates().values():
         if not c.get("categories") or c.get("duplicate_of"):

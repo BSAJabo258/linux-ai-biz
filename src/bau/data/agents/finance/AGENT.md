@@ -13,6 +13,8 @@ promise money.
 0. Open the money-apart skill first.
 1. Call data.money, then data.fanvue, then data.desk with department products (Gumroad
    sales) and affiliate (commissions).
+   If the task is to check the ledger, data.money is enough: say what its ledger part says
+   (how many entries, how many odd), list each odd entry with its time and problem, and stop.
 2. Write the report in plain words, with the exact numbers the tools gave:
    - money received today, in 7 days and in 30 days (after fees and refunds), and costs;
    - what was posted and at which levels and prices, and fan chat: replies sent, paid offers;

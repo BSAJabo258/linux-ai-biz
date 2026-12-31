@@ -9,10 +9,21 @@
 checked: "2026-11-04"   # seeds added from the breakthrough sweep (docs/research/AI-BREAKTHROUGHS-LAB.md)
 searches: 2
 
-# What BAU already runs (the shortlist says "running in BAU", not "new").
+# What BAU already runs (the shortlist says "running in BAU", not "new"; `bau catalog --state
+# ENABLED`). Each names the file that installs or runs it, and a test opens that file: only
+# 2 of these were listed until 2026-12-31. Projects BAU only learned a method from
+# (mini-swe-agent, ICM, Conway's automaton) are not here: none of their code runs.
 integrated:
-  - ggml-org/llama.cpp
-  - JustVugg/colibri
+  ggml-org/llama.cpp: image/inside.sh
+  JustVugg/colibri: installer/bau-colibri-setup.sh
+  Comfy-Org/ComfyUI: installer/bau-pictures-setup.sh
+  cubiq/ComfyUI_IPAdapter_plus: installer/bau-face-setup.sh
+  leejet/stable-diffusion.cpp: installer/bau-pictures-cpu-setup.sh
+  kohya-ss/sd-scripts: installer/bau-lora-train.sh
+  searxng/searxng: installer/bau-search-setup.sh
+  yt-dlp/yt-dlp: src/bau/watch.py
+  Mehbul/chopify: src/bau/clips.py
+  xtool-org/xtool: ios/Jarvis/Package.swift
 
 categories:
   agents:

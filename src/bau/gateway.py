@@ -121,8 +121,7 @@ class Gateway:
                 and not h.safe_on_hold:
             raise self._deny(req, "governor_hold", f"BAU is on HOLD ({held}); "
                              "only read-only actions run until a human releases it")
-        if req.tainted and req.approval is None and not h.safe_on_hold \
-                and self.table.levels.get(req.capability, h.level) != "READ_ONLY":
+        if req.tainted and req.approval is None and not self.may_follow_outside(req.capability):
             raise self._deny(req, "untrusted_read", "this run read outside content (a web "
                              "page, a screen, a tool's answer), so it may only read until the "
                              "owner approves this action")
@@ -180,6 +179,12 @@ class Gateway:
             "ms": int((time.monotonic() - started) * 1000),
             "at": dt.datetime.now(dt.UTC).isoformat()})
         return result
+
+    def may_follow_outside(self, capability: str) -> bool:
+        """May a run that read outside content still use this without the owner?"""
+        h = self.handlers.get(capability)
+        return bool(h and (h.safe_on_hold
+                           or self.table.levels.get(capability, h.level) == "READ_ONLY"))
 
     def brings_outside_content(self, capability: str) -> bool:
         """Its answer comes from outside this computer: a page, a server, a browser."""

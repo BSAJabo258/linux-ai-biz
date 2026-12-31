@@ -220,14 +220,16 @@ def check_result(res: Any, objective: str) -> dict[str, Any]:
 
 
 def run_checked(home: Path, name: str, objective: str, mission_id: str,
-                run_one: Any, brief: str = "", known: list[str] | tuple[str, ...] = ()
-                ) -> dict[str, Any]:
+                run_one: Any, brief: str = "", known: list[str] | tuple[str, ...] = (),
+                draft: bool = False) -> dict[str, Any]:
     """One agent run through the executive controller (one job, HOLD and the owner's cancel
     honoured), then the check, recorded on the job: COMPLETED says the agent finished,
     ``verification`` says whether the result passed. Used by missions and the workstation.
     A team member (coordinator.py) also gets ``brief`` (its part and its teammates' reports)
     after the objective; the check still reads the objective alone, and ``known`` is what
-    the teammates' own tools returned, so a fact they found counts as backed."""
+    the teammates' own tools returned, so a fact they found counts as backed.
+    A ``draft`` (captions, an offer page) is new writing: it has no fact to back, so the fact
+    check can neither pass nor fail it. It stays UNCHECKED for the owner to read."""
     from .adapters.agent_folder import AgentFolderAdapter
     from .executive import ExecutiveController, TaskContract
     from .governor import hold_reason
@@ -243,17 +245,25 @@ def run_checked(home: Path, name: str, objective: str, mission_id: str,
         raise RuntimeError("; ".join(out.errors) or "the agent did not run")
     check = check_result(replace(res, evidence=[*known, *res.evidence]) if known else res,
                          objective)
+    if draft and not check["verified"] and res.status == "COMPLETED" \
+            and (res.final_text or "").strip():
+        check.update(verified=False, why_not_verified="a draft for you to read" + (
+            ". Not found in what her tools returned: " + ", ".join(check["unbacked_facts"][:5])
+            if check["unbacked_facts"] else ""))
+    else:
+        draft = False                   # it passed, or nothing was written: as any other job
     tools = [c.get("capability") for c in res.tool_calls if c.get("ok")]
     job = store.load(job_id)
     job.tools = sorted({t for t in tools if t})
     if job.status == "COMPLETED":
-        job.verification = "VERIFIED" if check["verified"] else "FAILED"
+        job.verification = ("UNCHECKED" if draft else
+                            "VERIFIED" if check["verified"] else "FAILED")
         job.next_action = ("delivered and checked" if check["verified"] else
                            "the owner reviews it: " + check["why_not_verified"])
     store.checkpoint(job)
     return {"agent": name, "job_id": job_id, "status": res.status,
             "report": (res.final_text or "")[:4000], "cost_usd": res.cost_usd,
-            "tools_used": tools, **check}
+            "tools_used": tools, "draft": draft, **check}
 
 
 def agent_executor(home: Path, audit: Any, jarvis: Any = None, factory: Any = None,

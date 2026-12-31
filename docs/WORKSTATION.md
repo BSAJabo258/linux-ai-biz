@@ -55,9 +55,9 @@ Four agents work for the company every day, each in its own room of the world:
 | Agent | Room | Daily work | Reads |
 |---|---|---|---|
 | finance | Finance Office | today's earnings report | the ledger and Fanvue records (`data.money`, `data.fanvue`), Gumroad sales and commissions (`data.desk`) |
-| marketer | Market | this week's promotion plan | Fanvue activity, money, every channel's desk (`data.desk`), the web |
-| researcher | Research library | one new legitimate way to earn, with links | memory, the business's own desks (`data.desk`), the web |
-| producer | Creative Studio | three caption ideas for tomorrow | the Second Brain, the desk for the copy's department (`data.desk`) |
+| marketer | Market | this week's promotion plan | Fanvue activity, money, every channel's desk (`data.desk`), the web (searches, and opens pages) |
+| researcher | Research library | one new legitimate way to earn, with links | memory, the business's own desks (`data.desk`), the web (searches, and opens pages) |
+| producer | Creative Studio | three caption ideas for tomorrow | the creator's voice and latest captions (`data.fanvue`), the Second Brain, the desk for the copy's department (`data.desk`) |
 
 How it runs, with nothing new to switch on:
 1. **Approve each agent once:** a card "New worker for your company" pops up (in Jarvis and
@@ -71,10 +71,23 @@ How it runs, with nothing new to switch on:
    gateway; its result goes through the same fact check as a mission.
 4. **Work delivered** pops up with the report: checked (every fact backed by its tools) or
    "not checked: read it carefully". Accept files it as good, Not now as not good enough.
-   The full draft is in your drafts folder. Either way the department's next daily task can
-   come.
+   The full draft is in your drafts folder. A card you have not answered holds back only
+   that one job: she keeps working on her others, and pauses when three of her results wait
+   for you (until 2026-12-31 a single unanswered card stopped her completely).
 
 They only read and draft: no agent posts, sends, pays or signs anything.
+
+**New writing is yours to judge (2026-12-31).** Captions, offer pages and listings are new
+sentences, so no tool can back them and the fact check could never pass them: each one was a
+strike, and three strikes retire a worker. A draft now waits on its card as "a draft for you
+to read", with anything the tools did not back named, and costs no strike and no health.
+Reports and research are checked as strictly as before.
+
+Found the same day by running the workers on a real small model, and fixed: the researcher
+opened its instruction sheets, wrote a plan and stopped (it is now sent back once to do the
+job); the marketer tried to save a file after reading the web, which is always refused (that
+tool is no longer offered then); finance was asked to check entries it was never shown (it
+now gets the last 15, and what looks odd, with no buyer named).
 
 ## Health, death and the successor
 

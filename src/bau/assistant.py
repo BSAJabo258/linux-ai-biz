@@ -1866,9 +1866,12 @@ class Assistant:
                 (f"{t['role']} delivered: {t['objective']}\n"
                  + ("Checked: every fact is backed by what its tools found."
                     if t["status"] == "done" else
+                    (t["result"][:1].upper() + t["result"][1:300] + ".")
+                    if str(t.get("result")).startswith("a draft for you") else
                     "Not checked: read it carefully. " + (t.get("result") or "")[:200])
                  + f"\n\n{(t.get('report') or t.get('result') or '')[:3000]}"
-                 + "\n\nThe full draft is in your drafts folder. Accept: filed as good. "
+                 + ("\n\nThe full draft is in your drafts folder." if t.get("saved") else "")
+                 + "\n\nAccept: filed as good. "
                  "Not now: filed as not good enough."),
                 _now())
         # Work the productivity manager held: the office stops here for his yes, and only

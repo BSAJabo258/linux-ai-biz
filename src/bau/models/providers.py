@@ -194,7 +194,14 @@ class LocalHTTPProvider(Provider):
             body["tools"] = [{"type": "function", "function": {
                 "name": t.name, "description": t.description,
                 "parameters": t.input_schema}} for t in tools]
-        data = self._post(self.chat_path, body)
+        try:
+            data = self._post(self.chat_path, body)
+        except urllib.error.HTTPError as e:
+            # llama-server answers 500 when the model wrote a tool call that is not valid
+            # JSON; the next try is written afresh (the marketer's job died on it, 2026-12-31).
+            if e.code != 500:
+                raise
+            data = self._post(self.chat_path, body)
         # llama-server's own measurements (prompt_ms, predicted_ms, predicted_n,
         # predicted_per_second), read by the model lab.
         self.last_timings = data.get("timings") if isinstance(data, dict) else None

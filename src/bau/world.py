@@ -125,6 +125,14 @@ def _when(s: str) -> dt.datetime | None:
     return t if t.tzinfo else t.replace(tzinfo=dt.UTC)
 
 
+def _for_owner(job: Any) -> bool:
+    """Finished, and its result waits for the owner: it failed the check, or it is new writing
+    no check can pass (jarvis.run_checked, draft)."""
+    return job.status == "COMPLETED" and (
+        getattr(job, "verification", "") == "FAILED"
+        or (getattr(job, "next_action", "") or "").startswith("the owner reviews it: a draft"))
+
+
 def place(name: str, job: Any, now: dt.datetime) -> tuple[str, str]:
     """(room, state) for an agent from its latest job; ``job`` None means it has none."""
     if job is None:
@@ -136,8 +144,7 @@ def place(name: str, job: Any, now: dt.datetime) -> tuple[str, str]:
     if job.status in WORKING:         # started: she has walked to her department's desk
         return DESK.get(name, "forge"), "working"
     # Finished but its result failed the check: the owner reviews it, it is not delivered.
-    if job.status == "WAITING_FOR_APPROVAL" or (
-            job.status == "COMPLETED" and getattr(job, "verification", "") == "FAILED"):
+    if job.status == "WAITING_FOR_APPROVAL" or _for_owner(job):
         return "approvals", "waiting for you"
     if job.status in STOPPED:
         return "repair", job.status.lower().replace("_", " ")
@@ -170,12 +177,13 @@ def lifecycle(job: Any, mission: dict[str, Any] | None) -> list[dict[str, str]]:
         out.append(step("Checked (manager)", {"VERIFIED": "done", "FAILED": "stopped"}.get(
             ver, "not needed"), {"VERIFIED": "every fact backed by what the tools returned",
                                  "FAILED": job.next_action or "a fact no tool backs",
-                                 }.get(ver, "this kind of job is not checked")))
+                                 }.get(ver, "new writing: yours to judge" if _for_owner(job)
+                                      else "this kind of job is not checked")))
     elif ended:
         out.append(step("Result", "stopped", "; ".join(job.errors[-1:]) or st.lower()))
     if ended:
         mst = (mission or {}).get("status")
-        if ver == "FAILED" or mst == "PAUSED":
+        if ver == "FAILED" or mst == "PAUSED" or _for_owner(job):
             out.append(step("Your review", "waiting",
                             "read the result, then plan it again or drop it"))
         elif st == "COMPLETED":
@@ -198,7 +206,7 @@ def column(job: Any, mission: dict[str, Any] | None) -> str:
         return "waiting"
     if st in WORKING:
         return "working"
-    if st == "WAITING_FOR_APPROVAL" or ver == "FAILED" or (
+    if st == "WAITING_FOR_APPROVAL" or ver == "FAILED" or _for_owner(job) or (
             st == "COMPLETED" and (mission or {}).get("status") == "PAUSED"):
         return "your review"
     if st == "COMPLETED":

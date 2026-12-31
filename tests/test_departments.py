@@ -39,7 +39,8 @@ def test_the_new_agents_are_valid_read_and_draft_only(name):
     a = AF.load(name, None)
     assert AF.problems(a) == []
     assert set(a.tools) <= {"data.money", "data.fanvue", "data.desk", "memory.search",
-                            "memory.brain", "search.web", "artifact.write_draft"}
+                            "memory.brain", "search.web", "browser.read_page",
+                            "artifact.write_draft"}
 
 
 def test_every_standing_objective_passes_the_productivity_manager():
@@ -93,16 +94,88 @@ def test_a_job_an_outside_failure_stopped_comes_back_within_the_hour(tmp_path):
     assert [t["objective"] for t in again] == [made[0]["objective"]]
 
 
-def test_no_new_standing_work_while_the_owner_has_her_card(tmp_path):
+def test_one_waiting_card_does_not_stop_her_other_jobs_but_three_do(tmp_path):
+    """The owner, 2026-12-31: the workstation "is supposed to actually be working". One
+    unanswered card used to stop every other job of that worker."""
+    AF.approve("producer", "human:owner", tmp_path)
+    jobs = [d["objective"] for d in D.standing() if d["role"] == "producer"]
+    assert len(jobs) > D.MAX_WAITING
+    now, waiting = dt.datetime.now(dt.UTC), set()
+    for turn in range(1, 4):                                         # none is ever answered
+        now += dt.timedelta(hours=30)
+        made = D.due(tmp_path, now=now)
+        assert made and not {t["objective"] for t in made} & waiting  # never the same again
+        st = W._load(tmp_path)
+        for t in st["tasks"]:
+            if t["id"] == made[0]["id"]:
+                t["status"] = "review"
+                waiting.add(t["objective"])
+            elif t["status"] == "approved":
+                t["status"] = "done"
+        W._save(tmp_path, st)
+        assert len(waiting) == turn
+    assert D.due(tmp_path, now=now + dt.timedelta(hours=30)) == []   # no pile of cards
+
+
+def _finished(text, evidence=(), tools=()):
+    from bau.agents import RunResult
+    return lambda name, objective, mission_id, job: RunResult(
+        "COMPLETED", text, 2, [{"capability": c, "ok": True} for c in tools], 0.0, 0,
+        list(evidence))
+
+
+def test_new_writing_is_the_owners_to_read_and_never_a_strike(tmp_path):
+    """Every caption counted as a failed fact check: three strikes and the producer was
+    retired (found on a real model, 2026-12-31). A report with invented facts still is one."""
+    from bau.assistant import Assistant
+    AF.approve("producer", "human:owner", tmp_path)
     AF.approve("finance", "human:owner", tmp_path)
     D.due(tmp_path)
     st = W._load(tmp_path)
-    for t in st["tasks"]:
-        t["status"] = "done"
-    st["tasks"][0]["status"] = "waiting_owner"
+    health = {w["role"]: w["health"] for w in st["workers"]}
+    n = sum(t["role"] == "producer" for t in st["tasks"])
+    st["tasks"].sort(key=lambda t: t["role"] != "producer")
     W._save(tmp_path, st)
-    later = dt.datetime.now(dt.UTC) + dt.timedelta(hours=30)
-    assert D.due(tmp_path, now=later) == []                          # no pile of cards
+    W.run_shift(tmp_path, runner=_finished("Golden hour, my favourite outfit. $77", tools=[
+        "artifact.write_draft"]), max_tasks=n)
+    st = W._load(tmp_path)
+    mine = [t for t in st["tasks"] if t["role"] == "producer"]
+    assert n >= 2 and all(t["status"] == "review" and t["saved"] for t in mine)
+    girl = next(w for w in st["workers"] if w["role"] == "producer")
+    assert not girl.get("strikes") and girl["health"] == health["producer"]
+    assert girl["stats"]["delivered"] == 0                    # nor is it "checked" work
+    card = next(p for p in Assistant(tmp_path).setup_waiting() if p["tool"] == "work_review")
+    assert "draft for you to read" in card["summary"] and "$77" in card["summary"]
+    W.run_shift(tmp_path, runner=_finished("You earned $900 today."), max_tasks=1)
+    fin = next(w for w in W._load(tmp_path)["workers"] if w["role"] == "finance")
+    assert len(fin["strikes"]) == 1 and fin["health"] < health["finance"]
+
+
+def test_finance_sees_the_entries_and_what_is_odd_never_a_buyer(tmp_path, monkeypatch):
+    from bau.gateway import CallRequest
+    from bau.runtime import build_gateway
+    monkeypatch.setenv("BAU_HOME", str(tmp_path))
+    (tmp_path / "economics").mkdir()
+    now = dt.datetime.now(dt.UTC).isoformat()
+    rows = [{"ts": now, "gross_usd": 9.0, "platform_fee": 1.0, "factory": "gumroad",
+             "customer_ref": "buyer-77"}] * 2 + [{"ts": now, "gross_usd": 5.0}]
+    (tmp_path / "economics" / "revenue.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in rows))
+    led = build_gateway(tmp_path).invoke(CallRequest("agent:finance", "data.money", {}))["ledger"]
+    assert [o["problem"] for o in led["odd_entries"]] == ["the same entry twice",
+                                                          "no channel named"]
+    assert led["checked"].startswith("3 entries") and "buyer-77" not in json.dumps(led)
+
+
+def test_the_producer_is_given_the_creators_voice(tmp_path, monkeypatch):
+    from bau.cli import main
+    from bau.gateway import CallRequest
+    from bau.runtime import build_gateway
+    monkeypatch.setenv("BAU_HOME", str(tmp_path))
+    main(["creator", "init"])
+    out = build_gateway(tmp_path).invoke(CallRequest("agent:producer", "data.fanvue", {}))
+    assert out["creator"]["voice"] and out["creator"]["age"] >= 21
+    assert "data.fanvue" in AF.load("producer", None).tools
 
 
 def test_the_world_puts_finance_and_marketing_in_their_rooms():
