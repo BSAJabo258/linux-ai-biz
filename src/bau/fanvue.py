@@ -189,8 +189,17 @@ class FanvueClient:
             tok = self._load()                    # another process may have just refreshed
             if time.time() < tok["access_expires_at"]:
                 return tok["access_token"]
-            return self._token({"grant_type": "refresh_token",
-                                "refresh_token": tok["refresh_token"]})["access_token"]
+            try:
+                return self._token({"grant_type": "refresh_token",
+                                    "refresh_token": tok["refresh_token"]})["access_token"]
+            except FanvueError as e:
+                # Said where every status reads it (integrations.state: REVOKED), so `bau
+                # money` and the governor stop calling a refused sign-in "connected" (the
+                # owner's laptop, 2026-12-14: refused for days, shown as connected).
+                from . import integrations as ig
+                ig.record_api_check("fanvue", self.tokens.path.parent.parent, False,
+                                    via="refresh", error=str(e))
+                raise
 
     # -------------------------------------------------------- API
     def call(self, method: str, path: str, payload: dict[str, Any] | None = None,
