@@ -159,7 +159,7 @@ def test_every_channel_is_read_with_its_next_fix_and_its_own_money(tmp_path):
     ledger.sale(12.5, factory="affiliate")
     cs = {c["channel"].split(" (")[0]: c for c in money.channels(home, probe())}
     assert set(cs) == {"Services", "Digital products", "Fanvue", "Campaign clips",
-                       "Affiliate offers", "Paid-task scout"}
+                       "Affiliate offers", "Paid-task scout", "Creator sessions"}
     s = cs["Services"]
     assert not s["firing"] and s["next_fix"].startswith("bau services offer OFFER --price")
     assert s["happened"].startswith("0 prospect(s)")
@@ -170,7 +170,7 @@ def test_every_channel_is_read_with_its_next_fix_and_its_own_money(tmp_path):
     a = cs["Affiliate offers"]
     assert a["received_usd"] == 12.5 and a["next_fix"].startswith("bau trends cap")
     text = "\n".join(money.channels_report(home, probe()))
-    assert "0 of 6 channels firing" in text and "money not tracked here" in text
+    assert "0 of 7 channels firing" in text and "money not tracked here" in text
     assert "Not built yet: outreach" in text and "digital products" not in text.split(
         "Not built yet")[1]
 

@@ -419,3 +419,75 @@ def publish(home: Path, job_id: str, platforms: list[str], by: str, title: str,
                                                    "waiting": len(waiting)})
     return {"job": job_id, "posted": posted, "stopped": stopped,
             "waiting": [{"platform": q["platform"], "clip": q["clip"]} for q in waiting]}
+
+
+# ---------------------------------------------------------------- results back
+RESULTS_EVERY_H = 6
+NOT_READ = {"instagram": "not read yet: BAU does not read Instagram views",
+            "facebook": "not read yet: BAU does not read Facebook views",
+            "tiktok": "not read here (TikTok's own queue keeps its numbers)"}
+
+
+def refresh_results(home: Path, youtube: Any = None, now: Any = None,
+                    force: bool = False) -> dict[str, Any]:
+    """Views, likes and comments of every posted session clip, as each platform reports them
+    now, written on the job with the time read (data.sessions and bau money show them).
+    YouTube only for now; other platforms say plainly that they are not read."""
+    import datetime as dtm
+    t = now or dtm.datetime.now(dtm.UTC)
+    posted = []
+    for j in jobs(home):
+        for q in (j.get("outputs") or {}).get("queued") or []:
+            if q.get("posted"):
+                posted.append((j, q))
+    if not posted:
+        return {"read": 0, "note": "no posted session clips yet"}
+    stamp = t.isoformat(timespec="seconds")
+    due = [(j, q) for j, q in posted if force or not (q.get("results") or {}).get("read_at")
+           or dtm.datetime.fromisoformat(q["results"]["read_at"]) <= t - dtm.timedelta(
+               hours=RESULTS_EVERY_H)]
+    out: dict[str, Any] = {"read": 0, "problems": []}
+    yt = [(j, q) for j, q in due if q["platform"] == "youtube" and (q.get("result") or {}).get(
+        "id")]
+    if yt:
+        if youtube is None:
+            from .youtube import YouTubeClient
+            youtube = YouTubeClient(home)
+        try:
+            got = youtube.stats([q["result"]["id"] for _, q in yt])
+        except Exception as e:  # noqa: BLE001  said, and tried again next time
+            got = None
+            out["problems"].append(f"YouTube: {str(e)[:200]}")
+        if got is not None:
+            for _, q in yt:
+                r = got.get(q["result"]["id"])
+                q["results"] = ({**r, "read_at": stamp, "from": "YouTube"} if r is not None
+                                else {"read_at": stamp, "note": "YouTube no longer shows it "
+                                      "(removed or private)"})
+                out["read"] += r is not None
+    for _, q in due:
+        if q["platform"] in NOT_READ and not q.get("results"):
+            q["results"] = {"note": NOT_READ[q["platform"]]}
+    for j in {id(j): j for j, _ in due}.values():
+        _save(home, j)
+    return out
+
+
+def results_summary(home: Path) -> dict[str, Any]:
+    """For bau money: sessions, clips posted per platform and the views last read."""
+    per: dict[str, dict[str, Any]] = {}
+    sessions_n = 0
+    for j in jobs(home):
+        sessions_n += 1
+        for q in (j.get("outputs") or {}).get("queued") or []:
+            if not q.get("posted"):
+                continue
+            p = per.setdefault(q["platform"], {"posted": 0, "views": 0, "read": 0,
+                                               "last_read": None})
+            p["posted"] += 1
+            r = q.get("results") or {}
+            if "views" in r:
+                p["views"] += r["views"]
+                p["read"] += 1
+                p["last_read"] = max(p["last_read"] or "", r["read_at"])
+    return {"sessions": sessions_n, "platforms": per}

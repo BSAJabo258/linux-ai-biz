@@ -110,6 +110,18 @@ agreed to being recorded and clipped. Each job made from the folder carries your
 name and the time. Jarvis runs as your login, so he can read your recordings folder; the
 night jobs (autopilot) do not watch it.
 
+## Views back
+
+Once clips are up, the autopilot reads their YouTube views, likes and comments every 6 hours
+and writes them on each clip with the time read; `bau session results` reads them now
+(`--now` to read again sooner). `bau money` shows the sessions channel: clips posted per
+platform and the views last read. Instagram and Facebook views are not read yet, and each such
+clip says so instead of showing a number.
+
+Reading views needs one more permission than uploading. A YouTube sign-in made before
+2026-12-31 can upload but not read: run `bau youtube login` once more, and `bau money` shows
+"YouTube views readable" until you do.
+
 ## The session workers
 
 Watching, cutting, captions, branding and sending are BAU's own code. Two agent folders add the
@@ -125,4 +137,4 @@ Both read through `data.sessions` (read only) and write drafts; neither puts any
 
 ## Not done yet
 
-- Views coming back onto each session and clip.
+- Instagram and Facebook views (YouTube's come back).

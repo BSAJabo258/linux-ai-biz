@@ -2322,6 +2322,10 @@ def cmd_session(a):
             job = sessions.run_job(home, a.job_id, who)
         elif a.session_cmd == "show":
             job = sessions.get(home, a.job_id)
+        elif a.session_cmd == "results":
+            _out({"read": sessions.refresh_results(home, force=a.now),
+                  "summary": sessions.results_summary(home)})
+            return EXIT_OK
         elif a.session_cmd == "brand":
             from . import session_media as M
             _out(M.brand(home, a.creator, _human(), a.handle or "",
@@ -3589,6 +3593,9 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("--title", required=True)
     x.add_argument("--description", help="default: what is said in each clip")
     w.add_parser("list", help="every job, newest first")
+    x = w.add_parser("results", help="views of posted session clips (YouTube), read now if "
+                     "due; the autopilot reads them every 6 hours")
+    x.add_argument("--now", action="store_true", help="read again even if read recently")
     x = w.add_parser("brand", help="you: a creator's branding on her clips (handle, logo, "
                      "caption colour)")
     x.add_argument("creator")
