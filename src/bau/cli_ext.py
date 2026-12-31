@@ -2283,6 +2283,35 @@ def cmd_workstation(a):
     return EXIT_OK
 
 
+def cmd_session(a):
+    """Session to clips (sessions.py): add a recording (you), run its job, see where it stands."""
+    from . import sessions
+    home = bau_home()
+    try:
+        if a.session_cmd == "add":
+            job = sessions.add(home, Path(a.file), a.creator, _human(), a.consent,
+                               started_at=a.started_at, seconds=a.seconds, count=a.count,
+                               ai_made=a.ai_made)
+        elif a.session_cmd == "run":
+            who = ("human:" if sys.stdin.isatty() else "process:") + getpass.getuser()
+            job = sessions.run_job(home, a.job_id, who)
+        elif a.session_cmd == "show":
+            job = sessions.get(home, a.job_id)
+        else:
+            _out([{k: j.get(k) for k in ("job_id", "creator", "status", "ingested_at")}
+                  | {"clips": len((j.get("outputs") or {}).get("clips") or [])}
+                  for j in sessions.jobs(home)])
+            return EXIT_OK
+    except PermissionError as e:
+        print(f"bau: {e}", file=sys.stderr)
+        return EXIT_BLOCKED
+    except (sessions.SessionError, ValueError, OSError) as e:
+        print(f"bau: {e}", file=sys.stderr)
+        return EXIT_ERROR
+    _out(job)
+    return EXIT_OK
+
+
 def cmd_video(a):
     from .assistant import load_env_file
     from .media.higgsfield import HiggsfieldError
@@ -3487,6 +3516,26 @@ def register(sub: argparse._SubParsersAction) -> None:
     x.add_argument("--top", type=int, default=10)
     x.add_argument("--out", help="write the Markdown to this file")
     s.set_defaults(fn=cmd_scout)
+
+    s = sub.add_parser("session", help="a recorded creator session into vertical clips and "
+                       "a highlight reel (docs/SESSIONS.md)")
+    w = s.add_subparsers(dest="session_cmd", required=True)
+    x = w.add_parser("add", help="you: copy one recording into a new job")
+    x.add_argument("file")
+    x.add_argument("--creator", required=True, help="whose session it is")
+    x.add_argument("--consent", action="store_true",
+                   help="everyone in the recording agreed to it being clipped")
+    x.add_argument("--ai-made", action="store_true",
+                   help="the creator or footage is AI-generated: every clip gets the AI label")
+    x.add_argument("--started-at", help="when the session started (ISO time), if known")
+    x.add_argument("--seconds", type=int, default=30, help="length of each clip (5-180)")
+    x.add_argument("--count", type=int, default=3, help="how many clips (1-20)")
+    x = w.add_parser("run", help="do the job's remaining steps (carries on after a failure)")
+    x.add_argument("job_id")
+    x = w.add_parser("show", help="one job's whole record")
+    x.add_argument("job_id")
+    w.add_parser("list", help="every job, newest first")
+    s.set_defaults(fn=cmd_session)
 
     s = sub.add_parser("video", help="paid AI video clips (Higgsfield) under your budget")
     w = s.add_subparsers(dest="video_cmd", required=True)
